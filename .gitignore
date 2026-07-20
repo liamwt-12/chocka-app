@@ -6,3 +6,9 @@ node_modules/
 
 # Live GBP test-matrix harness — captured refresh tokens (secrets)
 .gbp-tokens.json
+
+# Local Netlify folder
+.netlify
+
+# Supabase CLI local scratch
+supabase/.temp
