@@ -117,13 +117,13 @@ begin
     if nulls <> 0 then raise exception 'VERIFY FAIL: %.tenant_id has % null row(s)', t, nulls; end if;
 
     execute format('select count(distinct tenant_id) from public.%I', t) into distincts;
-    if distincts <> 1 then raise exception 'VERIFY FAIL: %.tenant_id distinct = % (expected 1)', t, distincts; end if;
+    if distincts > 1 then raise exception 'VERIFY FAIL: %.tenant_id distinct = % (expected 0 for empty or 1)', t, distincts; end if;
 
     execute format('select count(*) from public.%I', t) into post;
     select c into pre from _pre_counts where tbl = t;
     if pre <> post then raise exception 'VERIFY FAIL: % row count changed % -> %', t, pre, post; end if;
   end loop;
-  raise notice 'VERIFY PASS: 8 tables — 0 null tenant_id, 1 distinct tenant, row counts unchanged';
+  raise notice 'VERIFY PASS: 8 tables — 0 null tenant_id, <=1 distinct tenant, row counts unchanged';
 end $$;
 
 commit;
