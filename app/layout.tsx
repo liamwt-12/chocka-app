@@ -1,4 +1,6 @@
 import './globals.css';
+// Stellar only: every rule in it is scoped to html[data-brand="stellar"] or an .sl- class.
+import './stellar.css';
 import type { Metadata } from 'next';
 import { tenantCssVars } from '@/lib/tenant';
 import { getRequestTenant } from '@/lib/tenant-request';
@@ -33,7 +35,7 @@ export function generateMetadata(): Metadata {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const tenant = getRequestTenant();
   return (
-    <html lang="en">
+    <html lang={tenant.slug === 'stellar' ? 'en-GB' : 'en'} data-brand={tenant.slug}>
       <head>
         <style dangerouslySetInnerHTML={{ __html: `:root{${tenantCssVars(tenant)}}` }} />
       </head>

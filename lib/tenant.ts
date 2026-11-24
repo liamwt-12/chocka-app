@@ -274,42 +274,48 @@ const STELLAR_BASE: Omit<Tenant, 'appUrl' | 'appHost' | 'emailFrom'> = {
     // they cannot — two contradictory messages on one screen. This copy is the
     // salvaged Stellar positioning (see FOLLOWUPS) and stays true whether the
     // reader has an invite or not.
-    headline: ['GET FOUND.', 'GET THE PHONE', 'RINGING.'],
-    sub: 'We look after your shop\'s presence on Google, so more local customers find you and call.',
+    // Brand rebuild (Nov 2026): no promised result ("so more customers call") and
+    // nothing about cost or who pays; Tarkett asked for neither to be said.
+    headline: ['YOUR SHOP', 'ON GOOGLE,', 'LOOKED AFTER.'],
+    sub: 'Stellar Local looks after your Google listing: the panel customers see when they search for you on Google or Google Maps.',
     // No numeric proof. The Stellar baseline (mean 75.3 across 169 verified)
     // carries four mandatory conditions — including that it is NEVER shown next
     // to an in-app score, which this page displays. Stating no number is the
     // only safe option here; see FOLLOWUPS "Hard rule".
-    proofClaim: 'Free for Tarkett retailers — Tarkett pays for it',
+    proofClaim: 'For retailers in the Tarkett network',
     avgScoreAfter8Weeks: null,
   },
   meta: {
-    title: 'Stellar Local · Get found',
+    title: 'Stellar Local',
     description:
-      'Stellar Local looks after your shop\'s presence on Google so more local customers find you and call. Free — Tarkett pays for it.',
+      'Stellar Local looks after the Google listings of retailers in the Tarkett network.',
   },
-  // Lato throughout, matching stellar-site/styles.css. Loaded in globals.css.
+  // Lato throughout, self-hosted from public/fonts/lato (app/stellar.css).
   fontHeading: "'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
   fontBody: "'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
   iconSvg: '/stellar-star.svg',
   iconPng: '/stellar-icon-512.png',
+  // The Stellar Brand Book v13: black and white first, charcoal for secondary
+  // text (#333333, UNCONFIRMED: the book also prints 58595B for that swatch),
+  // grey D1D3D4 for rules only. The legacy key names (orange, cream, charcoal)
+  // are Chocka-era; for Stellar they carry these values.
   palette: {
-    brand: '#B8923C', // --gold
-    brandDark: '#9C7C33', // derived: --gold at 85% lightness
-    brandLight: 'rgba(184,146,60,0.06)', // derived: --gold at 6% alpha
-    brandStrong: '#B8923C', // Stellar has one accent, not Chocka's two
-    brandStrongDark: '#9C7C33', // derived
-    brandStrongLight: '#FAF5EA', // derived: pale gold wash for fills
-    routeAccent: '#B8923C', // --gold
-    charcoal: '#171717', // --ink
-    cream: '#FCFBF9', // --paper
-    orange: '#B8923C', // legacy key name; carries --gold
-    gold: '#B8923C', // --gold
-    green: '#2D8B4E', // semantic (success), shared with Chocka
-    red: '#B4372B', // stellar-site .gate .msg.error
-    grey: '#8A8680', // --ink-faint
-    text: '#55524E', // --ink-soft
-    warmBg: '#F1EFE9', // --panel from the retired /stellar page (a designed value)
+    brand: '#000000',
+    brandDark: '#333333',
+    brandLight: '#F4F4F4', // a pale neutral fill, never text
+    brandStrong: '#000000',
+    brandStrongDark: '#333333',
+    brandStrongLight: '#F4F4F4',
+    routeAccent: '#000000',
+    charcoal: '#000000', // ink
+    cream: '#FFFFFF', // paper
+    orange: '#000000', // legacy key name; carries ink
+    gold: '#000000',
+    green: '#000000', // no semantic green on Stellar: states are said in words
+    red: '#B4372B', // errors; 5.6:1 on white
+    grey: '#333333', // secondary text, so it must pass AA on white
+    text: '#333333',
+    warmBg: '#FFFFFF',
   },
 };
 
