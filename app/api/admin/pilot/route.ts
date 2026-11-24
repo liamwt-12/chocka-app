@@ -1,3 +1,4 @@
+import { campaignsEnabled, parseCampaign, parseRegion, listCampaignsWithEffect } from '@/lib/campaign-data';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getTenantBySlug } from '@/lib/tenant';
@@ -96,6 +97,29 @@ export async function POST(request: NextRequest) {
           .select('id');
         if (error) return NextResponse.json({ error: error.message }, { status: 500 });
         return NextResponse.json({ revoked: (data || []).length });
+      }
+
+      // Campaigns and regions (CAMPAIGNS=on only): lib/campaign-data.ts, lib/campaign-effect.ts.
+      case 'campaign_save':
+      case 'campaign_list':
+      case 'set_region': {
+        if (!campaignsEnabled()) return NextResponse.json({ error: 'Campaigns are switched off (CAMPAIGNS).' }, { status: 404 });
+        if (body.action === 'set_region') {
+          const region = parseRegion(body.region);
+          if (region === undefined) return NextResponse.json({ error: 'A region is a short name, such as North West, or empty to clear.' }, { status: 400 });
+          const { data, error } = await supabaseAdmin.from('retailers').update({ region }).eq('id', body.retailerId).eq('tenant_id', tenantRow.id).select('id, region');
+          if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+          if (!data?.length) return NextResponse.json({ error: 'Retailer not found' }, { status: 404 });
+          return NextResponse.json({ updated: data[0] });
+        }
+        if (body.action === 'campaign_save') {
+          const parsed = parseCampaign(body);
+          if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+          const { data, error } = await supabaseAdmin.from('campaigns').insert({ ...parsed.row, tenant_id: tenantRow.id, created_by: 'operator' }).select('id').single();
+          if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+          return NextResponse.json({ saved: data });
+        }
+        return NextResponse.json({ campaigns: await listCampaignsWithEffect(supabaseAdmin, tenantRow.id) });
       }
 
       case 'set_ad_start': {

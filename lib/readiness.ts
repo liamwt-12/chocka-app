@@ -100,6 +100,9 @@ export const SCHEMA_PROBES: Array<{ migration: string; label: string; table: str
   { migration: '20261119100000_review_snapshot', label: 'Review totals per listing (network rating)', table: 'profiles', columns: 'review_rating, review_count, reviews_read, reviews_answered, review_snapshot_at' },
   { migration: '20261119090000_automation_mode', label: 'Hands-off or ask me first, and Pause', table: 'users', columns: 'automation_mode, automation_mode_chosen_at, automation_consent_at, automation_consent_version, automation_paused_at' },
   { migration: '20261121090000_connection_lost_notice_marker', label: 'Connection-lost email marker', table: 'users', columns: 'connection_lost_notice_at' },
+  { migration: '20261124120000_performance_campaigns', label: 'Monthly search terms', table: 'search_keywords_monthly', columns: 'profile_id, tenant_id, month, keyword, value, threshold' },
+  { migration: '20261124120000_performance_campaigns', label: 'Campaigns', table: 'campaigns', columns: 'name, regions, start_date, end_date, spend_pence, created_by' },
+  { migration: '20261124120000_performance_campaigns', label: 'Shop regions', table: 'retailers', columns: 'region' },
   { migration: '20261124110000_score_snapshots', label: 'Score history', table: 'score_snapshots', columns: 'profile_id, tenant_id, measured_at, total, checks, source' },
   { migration: '20261124100000_terms_acceptance', label: 'Terms acceptance (time and version)', table: 'users', columns: 'terms_accepted_at, terms_version' },
   // Needed only once review requests are switched on: until then a missing table is a note, not a cross.

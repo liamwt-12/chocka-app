@@ -4,6 +4,7 @@ import StellarAdminSkin from '@/components/stellar/AdminSkin';
 import { useState, useMemo } from 'react';
 import PhotoPanel from '@/components/admin/PhotoPanel';
 import ReviewRequestPanel from '@/components/admin/ReviewRequestPanel';
+import CampaignPanel from '@/components/admin/CampaignPanel';
 import { needsHelpCsv } from '@/lib/needs-help-csv';
 import VoiceFields, { draftFromVoice, EMPTY_DRAFT, type VoiceDraft } from '@/components/VoiceFields';
 
@@ -374,6 +375,7 @@ export default function PilotAdminPage() {
             <ReviewRequestPanel shop={{ id: requestsFor.id, name: requestsFor.name }} password={password} onClose={() => setRequestsFor(null)} />
           </div>
         )}
+          <CampaignPanel password={password} />
 
         {voiceFor && (
           <div style={{ ...card, border: `2px solid ${C.text}` }}>
