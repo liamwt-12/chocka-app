@@ -1130,6 +1130,75 @@ describe('dummy run on staging', () => {
       need(sessionShop.status === 401 || sessionShop.status === 403, 'a shop\'s own login opened the Tarkett console');
       return `7 shops; A: ${by('a').postsLast30} posts, ${by('a').repliesLast30} replies in 30 days, actions ${by('a').actionsChange}%; G (not joined): no figures; league: ${data.data.league.ranked.length} ranked (top: ${JSON.stringify(data.data.league.ranked[0] ?? null).replace(/"retailerId":"[^"]+",?/, '').slice(0, 170)}), ${data.data.league.excluded.length} left out (${Array.from(new Set(data.data.league.excluded.map((x: any) => x.reason))).join('; ').slice(0, 140)}); link is one-use; a shop login cannot open it; everything compared with the same weeks last year; network rating ${sum.reviews.rating} from ${sum.reviews.totalReviews} reviews, ${sum.reviews.shareAnswered}% answered, from ${sum.reviews.ratedShops} live shops`;
     });
+    await step('console', 'the extended console: reps from a CSV, score by month, funnel, who needs a call, campaigns, the audit log; nothing about customers', async () => {
+      process.env.TARKETT_CONSOLE_ENABLED = 'on';
+      process.env.CAMPAIGNS = 'on';
+      try {
+        const { createFunderSession } = await mod('lib/funder-auth.ts');
+        const { data: funder } = await db.from('funder_users').select('id').eq('email', FUNDER_EMAIL).single();
+        const cookie = `stellar_funder_session=${createFunderSession(funder.id)}`;
+        // The operator imports reps (dry run first; a file with a problem is never written).
+        const csv = `shop_name,rep_name,rep_email,region\n${shops.a.name},${TEST_PREFIX}Rep One,rep.one@invalid.example,North\n${shops.b.name},${TEST_PREFIX}Rep Two,,South\n`;
+        const dry = await admin('admin/pilot', { action: 'reps_import', csv });
+        need(dry.status === 200 && dry.data.dryRun === true && dry.data.matched === 2, `reps dry run: ${dry.text.slice(0, 200)}`);
+        const badFile = await admin('admin/pilot', { action: 'reps_import', csv: `${csv}Nobody Here,Rep,,\n`, commit: true });
+        need(badFile.data.dryRun === true && badFile.data.problems.length === 1, `a file with a problem was written: ${badFile.text.slice(0, 200)}`);
+        const { count: none } = await db.from('shop_reps').select('retailer_id', { count: 'exact', head: true }).in('retailer_id', [shops.a.retailerId, shops.b.retailerId]);
+        need(none === 0, 'the dry run wrote reps');
+        const done = await admin('admin/pilot', { action: 'reps_import', csv, commit: true });
+        need(done.status === 200 && done.data.imported === 2, `reps import: ${done.text.slice(0, 200)}`);
+        const views0 = (await db.from('console_views').select('id', { count: 'exact', head: true }).eq('funder_user_id', funder.id)).count ?? 0;
+        const data = await call('console/data', 'GET', '/api/console/data?view=console', { cookie });
+        need(data.status === 200, `console data gave ${data.status}`);
+        const d = data.data;
+        const by = (k: string) => d.shops.find((x: any) => x.retailerId === shops[k].retailerId);
+        need(by('a').rep === `${TEST_PREFIX}Rep One` && by('a').region === 'North' && by('b').region === 'South', `reps and regions: ${JSON.stringify([by('a').rep, by('a').region, by('b').region])}`);
+        need(by('a').latestScore !== null && typeof by('a').scoreMovement === 'number', `shop A score now ${by('a').latestScore}, movement ${by('a').scoreMovement}`);
+        need(by('g').latestScore === null && by('g').scoreMovement === null, 'a shop that has not joined shows a score');
+        need(d.trend.length === 12 && d.trend[11].shops >= 1 && d.trend[11].average !== null, `score by month: ${JSON.stringify(d.trend.slice(-2))}`);
+        const f = Object.fromEntries(d.funnel.map((x: any) => [x.key, x.count]));
+        need(f.network === 7 && f.invited <= 7 && f.connected <= f.opened && f.live <= f.connected && f.active <= f.live, `funnel: ${JSON.stringify(f)}`);
+        need(Array.isArray(d.needsCall) && d.needsCall.every((c: any) => c.reasons.length > 0 && !('email' in c)), `who needs a call: ${JSON.stringify(d.needsCall).slice(0, 200)}`);
+        need(d.campaigns?.some((c: any) => c.row.name === 'ZZ-TEST North campaign'), 'the campaign from the operator is not in the console');
+        // Tarkett adds a campaign itself.
+        const added = await call('console/campaigns', 'POST', '/api/console/campaigns', { cookie, body: { name: `${TEST_PREFIX}Tarkett spring`, regions: '', startDate: AD_START, endDate: AD_START } });
+        need(added.status === 200 && added.data.saved?.id, `Tarkett campaign: ${added.text.slice(0, 160)}`);
+        const noCookie = await call('console/campaigns', 'POST', '/api/console/campaigns', { body: { name: `${TEST_PREFIX}x`, startDate: AD_START, endDate: AD_START } });
+        need(noCookie.status === 401, `adding a campaign without signing in gave ${noCookie.status}`);
+        // Nothing about customers, review requests or Google logins, anywhere.
+        const { FORBIDDEN_CONSOLE_FIELDS } = await mod('lib/console-data.ts');
+        for (const k of FORBIDDEN_CONSOLE_FIELDS) need(!data.text.includes(`"${k}"`), `the console response has a "${k}" field`);
+        need(!/@|email_hash|refresh_token|ya29\./.test(data.text.replace(/"viewer":"[^"]*"/, '')), 'the console response contains an address, a review-request code or a Google login');
+        need(d.shops.every((x: any) => !Object.keys(x).some((key) => /review|rating/i.test(key))), 'a shop row carries a review figure');
+        // The audit log: who looked at what.
+        const views1 = (await db.from('console_views').select('id', { count: 'exact', head: true }).eq('funder_user_id', funder.id)).count ?? 0;
+        need(views1 >= views0 + 2, `console views logged: ${views0} then ${views1}`);
+        const log = await admin('admin/pilot', { action: 'console_log' });
+        need(log.status === 200 && log.data.views.some((v: any) => v.who === `${TEST_PREFIX}Funder` && v.view === 'campaign_added') && !/@/.test(log.text), `console log: ${log.text.slice(0, 200)}`);
+        return `reps imported for 2 shops (dry run first; a file with a problem writes nothing); trend ${d.trend[11].label} ${d.trend[11].average} across ${d.trend[11].shops}; funnel ${JSON.stringify(f)}; ${d.needsCall.length} worth a call; Tarkett added a campaign; ${views1 - views0} views logged`;
+      } finally { delete process.env.CAMPAIGNS; }
+    });
+    await step('console', 'the monthly summary email: off by default; on, one email per named recipient, plain text with a link, once a month', async () => {
+      process.env.TARKETT_CONSOLE_ENABLED = 'on';
+      try {
+        const em0 = world.emails.length;
+        const off = await cron('console-summary');
+        need(off.status === 200 && off.data.skipped && world.emails.length === em0, `with the switch off: ${off.text.slice(0, 120)}`);
+        process.env.CONSOLE_SUMMARY_EMAILS = 'on';
+        const nobody = await cron('console-summary');
+        need(nobody.data.sent === 0, `sent to someone who is not a recipient: ${nobody.text}`);
+        await db.from('funder_users').update({ receives_summary: true }).eq('email', FUNDER_EMAIL);
+        const first = await cron('console-summary');
+        const mail = world.emails.slice(em0);
+        need(first.data.sent === 1 && mail.length === 1 && mail[0].to === FUNDER_EMAIL, `summary emails: ${mail.length}, ${first.text}`);
+        const m = mail[0] as any;
+        need(/^Stellar Local: the network in /.test(m.subject) && /WHO NEEDS A CALL/.test(m.text) && /\/console\/summary/.test(m.text) && /<img[^>]+logo/.test(m.html), `summary email: ${m.subject} / ${String(m.text).slice(0, 160)}`);
+        need(!/—|\bfree\b/i.test(m.text + m.html) && !/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/.test(m.text), 'the summary has a dash, the word free or an address');
+        const again = await cron('console-summary');
+        need(again.data.sent === 0 && world.emails.length === em0 + 1, `a second run sent ${again.data.sent}`);
+        return `off: nothing; on: 1 email to the named recipient (${m.subject}); a second run sends nothing`;
+      } finally { delete process.env.CONSOLE_SUMMARY_EMAILS; }
+    });
     await step('console', 'with the flag off again, everything is a 404', async () => {
       delete process.env.TARKETT_CONSOLE_ENABLED;
       const data = await call('console/data', 'GET', '/api/console/data');

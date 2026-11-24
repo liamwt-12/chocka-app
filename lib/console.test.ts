@@ -313,3 +313,39 @@ describe('league ranks improvement on last year, not size', () => {
     expect([30, 10, 0, -10].map(improvementBand)).toEqual(['Strong rise', 'Rising', 'Steady', 'Falling']);
   });
 });
+
+describe('console extension (Nov 2026): what Tarkett can never see', () => {
+  it('no customer details, review-request data or Google login appears anywhere in the console data, whatever the database holds', async () => {
+    const was = process.env.TARKETT_CONSOLE_ENABLED; process.env.TARKETT_CONSOLE_ENABLED = 'on';
+    try {
+    handlers.funder_users = () => ({ data: { id: FUNDER, tenant_id: 't', name: 'Z', active: true }, error: null });
+    handlers.retailers = () => ({ data: [
+      { id: 'r1', name: 'Testwell', town: 'Leeds', region: 'North', user_id: 'u1', connection_status: 'connected', contact_email: 'owner@testwell.example' },
+    ], error: null });
+    handlers.retailer_invites = () => ({ data: [{ retailer_id: 'r1', opened_at: '2026-09-01T00:00:00Z' }], error: null });
+    handlers.users = () => ({ data: [{ id: 'u1', email: 'owner@testwell.example', google_refresh_token: 'v1.secret-refresh', token_status: 'valid', phone_number: '07700900000', profiles: [{ id: 'p1', created_at: '2026-09-01T00:00:00Z', audit_score: 40, audit_score_after: 55, review_rating: 4.6, reviews_read: 10, reviews_answered: 6, google_location_name: 'locations/1' }] }], error: null });
+    handlers.shop_reps = () => ({ data: [{ retailer_id: 'r1', rep_name: 'Rep One', rep_email: 'rep.one@tarkett.example' }], error: null });
+    handlers.score_snapshots = () => ({ data: [{ profile_id: 'p1', measured_at: '2026-10-05T00:00:00Z', total: 55 }], error: null });
+    // Present in the database, and never to be read by the console:
+    handlers.review_requests = () => ({ data: [{ email_hash: 'a'.repeat(64), retailer_id: 'r1' }], error: null });
+    handlers.review_request_history = () => ({ data: [{ email_hash: 'b'.repeat(64) }], error: null });
+    handlers.review_request_suppressions = () => ({ data: [{ email_hash: 'c'.repeat(64) }], error: null });
+    handlers.scheduled_posts = () => ({ data: null, error: null, count: 4 });
+    handlers.review_replies = () => ({ data: null, error: null, count: 2 });
+    handlers.daily_metrics = () => ({ data: [], error: null });
+    handlers.console_views = () => ({ data: null, error: null });
+    const res = await dataGET(req('/api/console/data?view=console', { headers: { cookie: `${FUNDER_COOKIE}=${createFunderSession(FUNDER)}` } }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const text = JSON.stringify(body);
+    for (const f of FORBIDDEN_CONSOLE_FIELDS) expect(text).not.toContain(`"${f}"`);
+    for (const secret of ['owner@testwell', 'v1.secret-refresh', '07700900000', 'a'.repeat(64), 'b'.repeat(64), 'c'.repeat(64), 'rep.one@tarkett']) expect(text).not.toContain(secret);
+    expect(text).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/);
+    const shop = body.shops[0];
+    expect(shop).toMatchObject({ region: 'North', rep: 'Rep One', scoreAtActivation: 40, latestScore: 55, scoreMovement: 15, unanswered: 4 });
+    expect(Object.keys(shop).some((k) => /review|rating/i.test(k))).toBe(false);
+    expect(Array.isArray(body.trend) && body.funnel.length === 6 && Array.isArray(body.needsCall)).toBe(true);
+    expect(body.needsCall.find((c: any) => c.retailerId === 'r1')?.reasons).toContain('4 reviews without a reply');
+    } finally { if (was === undefined) delete process.env.TARKETT_CONSOLE_ENABLED; else process.env.TARKETT_CONSOLE_ENABLED = was; }
+  });
+});

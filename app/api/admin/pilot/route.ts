@@ -1,3 +1,4 @@
+import { parseRepCsv } from '@/lib/console-extra';
 import { campaignsEnabled, parseCampaign, parseRegion, listCampaignsWithEffect } from '@/lib/campaign-data';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
@@ -99,6 +100,24 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ revoked: (data || []).length });
       }
 
+      // The rep-to-shop list (and regions) for the console, from a CSV. Dry run unless commit is true.
+      case 'reps_import': {
+        const { data: shops } = await supabaseAdmin.from('retailers').select('id, name, town').eq('tenant_id', tenantRow.id);
+        const parsed = parseRepCsv(String(body.csv || ''), (shops || []) as any);
+        if (!body.commit || parsed.problems.length) return NextResponse.json({ dryRun: true, ...parsed, matched: parsed.rows.length });
+        for (const r of parsed.rows) {
+          const { error } = await supabaseAdmin.from('shop_reps').upsert({ retailer_id: r.retailerId, tenant_id: tenantRow.id, rep_name: r.repName, rep_email: r.repEmail, updated_at: new Date().toISOString() });
+          if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+          if (r.region) await supabaseAdmin.from('retailers').update({ region: r.region }).eq('id', r.retailerId).eq('tenant_id', tenantRow.id);
+        }
+        return NextResponse.json({ imported: parsed.rows.length });
+      }
+      // Who has looked at the console, and when (the audit log). Operator only.
+      case 'console_log': {
+        const { data, error } = await supabaseAdmin.from('console_views').select('view, viewed_at, funder_users ( name )').eq('tenant_id', tenantRow.id).order('viewed_at', { ascending: false }).limit(200);
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+        return NextResponse.json({ views: (data || []).map((v: any) => ({ who: v.funder_users?.name || 'unnamed', view: v.view, at: v.viewed_at })) });
+      }
       // Campaigns and regions (CAMPAIGNS=on only): lib/campaign-data.ts, lib/campaign-effect.ts.
       case 'campaign_save':
       case 'campaign_list':
