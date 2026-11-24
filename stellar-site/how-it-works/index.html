@@ -5,87 +5,136 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>How Stellar Local works</title>
   <meta name="description" content="What happens when Tarkett invites your shop to Stellar Local, step by step.">
-  <!-- Not to be indexed until it has been agreed with Tarkett and published. -->
-  <meta name="robots" content="noindex">
+  <!-- Not to be indexed: unpublished until agreed with Tarkett. -->
+  <meta name="robots" content="noindex, nofollow">
   <link rel="icon" href="/assets/star-black.svg" type="image/svg+xml">
   <style>
-    @font-face { font-family: 'Lato'; font-weight: 300; font-display: swap; src: url('/assets/fonts/lato-light.woff2') format('woff2'); }
-    @font-face { font-family: 'Lato'; font-weight: 400; font-display: swap; src: url('/assets/fonts/lato-normal.woff2') format('woff2'); }
-    @font-face { font-family: 'Lato'; font-weight: 700; font-display: swap; src: url('/assets/fonts/lato-bold.woff2') format('woff2'); }
-    :root { --ink: #000; --paper: #fff; --charcoal: #333333; --grey: #D1D3D4; --gutter: 20px; }
-    @media (min-width: 900px) { :root { --gutter: 48px; } }
-    * { box-sizing: border-box; }
-    html { -webkit-text-size-adjust: 100%; }
-    body { margin: 0; background: var(--paper); color: var(--ink); font-family: 'Lato', -apple-system, 'Segoe UI', sans-serif; font-size: 18px; line-height: 1.6; }
-    a { color: inherit; text-underline-offset: 4px; text-decoration-thickness: 1px; }
-    a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-    .skip { position: absolute; left: -9999px; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; background: #000; color: #fff; } .skip:focus { left: 8px; top: 8px; }
-    header { border-bottom: 1px solid var(--ink); display: flex; justify-content: center; }
-    header img { display: block; width: 160px; height: auto; margin: 20px; }
-    main { max-width: 1120px; margin: 0 auto; padding: 0 var(--gutter); }
-    section { padding: 40px 0; border-top: 1px solid var(--ink); }
-    section:first-child { border-top: 0; }
-    @media (min-width: 900px) { section { padding: 64px 0; } }
-    .eyebrow { font-size: 16px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; margin: 0; }
-    h1 { font-weight: 300; font-size: clamp(44px, 7vw, 88px); line-height: 1.04; margin: 12px 0 0; }
-    h2 { font-weight: 300; font-size: clamp(28px, 3.2vw, 40px); line-height: 1.15; margin: 0 0 24px; }
-    h3 { font-weight: 700; font-size: 19px; line-height: 1.3; margin: 0 0 6px; }
-    .lead { font-weight: 300; font-size: clamp(20px, 2vw, 26px); line-height: 1.45; max-width: 34em; margin: 24px 0 0; }
-    p { margin: 0 0 12px; max-width: 40em; } .muted { color: var(--charcoal); }
-    ol.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 32px; }
-    ol.steps li { display: grid; grid-template-columns: 56px 1fr; gap: 8px; align-content: start; }
-    .n { font-size: 40px; font-weight: 300; line-height: 1; }
-    @media (min-width: 900px) { ol.steps { grid-template-columns: repeat(3, 1fr); column-gap: 48px; row-gap: 48px; } ol.steps li { grid-template-columns: 1fr; } }
-    ul.plain { list-style: none; padding: 0; margin: 0; max-width: 44em; }
-    ul.plain li { padding: 14px 0; border-bottom: 1px solid var(--grey); }
-    ul.plain li:last-child { border-bottom: 0; }
-    .two { display: grid; gap: 32px; } @media (min-width: 900px) { .two { grid-template-columns: 1fr 1fr; column-gap: 64px; } }
-    footer { border-top: 1px solid var(--ink); padding: 12px 0 48px; }
-    footer .in { max-width: 1120px; margin: 0 auto; padding: 0 var(--gutter); display: flex; flex-wrap: wrap; gap: 0 24px; align-items: center; }
-    footer a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
-    .end { display: block; width: 36px; height: 36px; margin-top: 32px; }
-  </style>
+@font-face { font-family: 'Lato'; font-weight: 300; font-display: swap; src: url('/assets/fonts/lato-light.woff2') format('woff2'); }
+@font-face { font-family: 'Lato'; font-weight: 400; font-display: swap; src: url('/assets/fonts/lato-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Lato'; font-weight: 700; font-display: swap; src: url('/assets/fonts/lato-bold.woff2') format('woff2'); }
+:root { --ink: #000; --paper: #fff; --charcoal: #333333; --grey: #D1D3D4; --gutter: 20px; }
+@media (min-width: 900px) { :root { --gutter: 48px; } }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: 'Lato', -apple-system, 'Segoe UI', sans-serif; font-size: 18px; line-height: 1.6; }
+a { color: inherit; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.skip { position: absolute; left: -9999px; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; background: #000; color: #fff; } .skip:focus { left: 8px; top: 8px; }
+header { border-bottom: 1px solid var(--ink); display: flex; justify-content: center; }
+header img { display: block; width: 160px; height: auto; margin: 20px; }
+main { max-width: 1120px; margin: 0 auto; padding: 0 var(--gutter); }
+section { padding: 40px 0; border-top: 1px solid var(--ink); }
+section:first-child { border-top: 0; }
+@media (min-width: 900px) { section { padding: 64px 0; } }
+.eyebrow { font-size: 16px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; margin: 0; }
+h1 { font-weight: 300; font-size: clamp(44px, 7vw, 88px); line-height: 1.04; margin: 12px 0 0; }
+h2 { font-weight: 300; font-size: clamp(28px, 3.2vw, 40px); line-height: 1.15; margin: 8px 0 16px; }
+.lead { font-weight: 300; font-size: clamp(20px, 2vw, 26px); line-height: 1.45; max-width: 34em; margin: 24px 0 0; }
+p { margin: 0 0 12px; max-width: 40em; } .muted { color: var(--charcoal); }
+.status { display: inline-block; border: 1px solid var(--ink); padding: 2px 10px; font-size: 16px; font-weight: 700; margin: 0 0 8px; }
+.status.ready { background: var(--grey); border-color: var(--grey); }
+.step { display: grid; gap: 24px; }
+@media (min-width: 900px) { .step { grid-template-columns: 5fr 7fr; column-gap: 64px; align-items: start; } }
+.shots { display: flex; flex-wrap: wrap; gap: 24px; }
+figure { margin: 0; width: min(100%, 360px); }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--grey); }
+figure.wide { width: 100%; }
+figcaption { font-size: 16px; color: var(--charcoal); margin-top: 8px; }
+ul.plain { list-style: none; padding: 0; margin: 0; max-width: 44em; }
+ul.plain li { padding: 14px 0; border-bottom: 1px solid var(--grey); }
+ul.plain li:last-child { border-bottom: 0; }
+.two { display: grid; gap: 32px; } @media (min-width: 900px) { .two { grid-template-columns: 1fr 1fr; column-gap: 64px; } }
+footer { border-top: 1px solid var(--ink); padding: 12px 0 48px; }
+footer .in { max-width: 1120px; margin: 0 auto; padding: 0 var(--gutter); display: flex; flex-wrap: wrap; gap: 0 24px; align-items: center; }
+footer a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+.end { display: block; width: 36px; height: 36px; margin-top: 32px; }
+.gate { max-width: 1120px; margin: 0 auto; padding: 64px var(--gutter); }
+.gate label { display: block; font-weight: 700; margin: 24px 0 8px; }
+.gate input { font: inherit; font-size: 18px; border: 1px solid var(--ink); border-radius: 0; padding: 12px 14px; min-height: 52px; width: min(100%, 360px); }
+.gate button { font: inherit; font-weight: 700; background: var(--ink); color: var(--paper); border: 0; min-height: 52px; padding: 0 24px; margin-top: 16px; cursor: pointer; display: block; }
+.gate .err { font-weight: 700; color: #B4372B; margin-top: 12px; }
+@media print { .step, figure { break-inside: avoid; } section { break-before: page; } section:first-child { break-before: auto; } }
+</style>
 </head>
 <body>
   <a class="skip" href="#main">Skip to the content</a>
   <header><img src="/assets/logo-secondary-black.svg" width="160" height="46" alt="Stellar, a brand by Tarkett"></header>
+  
+  <div id="gate" class="gate">
+    <p class="eyebrow">How Stellar Local works</p>
+    <h1>This page is not public yet</h1>
+    <p class="lead">If you were sent a code with the link, enter it to see the page.</p>
+    <form id="gate-form" novalidate>
+      <label for="gate-code">Access code</label>
+      <input id="gate-code" name="code" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <button type="submit">Show the page</button>
+      <p id="gate-err" class="err" role="alert" hidden>That code is not right. Please check it and try again.</p>
+    </form>
+  </div>
+  <noscript><style>#gate { display: none; } #journey { display: block !important; }</style></noscript>
+  <div id="journey" hidden>
   <main id="main">
     <section>
       <p class="eyebrow">For retailers in the Tarkett network</p>
       <h1>How Stellar Local works</h1>
-      <p class="lead">Stellar Local looks after your Google listing: the panel customers see when they search for your shop on Google or Google Maps. Here is what happens, from the invitation to the monthly report.</p>
+      <p class="lead">Stellar Local looks after your Google listing: the panel customers see when they search for your shop on Google or Google Maps. Here is the whole journey, from the invitation to the monthly report.</p>
+      <p class="muted" style="margin-top:24px">Every screen here is from the real service, with a made-up shop. Steps marked &ldquo;Built, ready to switch on&rdquo; are built and tested, and are switched on when Tarkett and Stellar Local agree. The screens show the new Stellar design.</p>
     </section>
 
-    <section aria-labelledby="steps">
-      <h2 id="steps">Step by step</h2>
-      <ol class="steps">
-        <li><span class="n" aria-hidden="true">1</span><div><h3>Tarkett sends you an invitation</h3><p class="muted">An email from Tarkett with a link made for your shop. The link opens a page with your shop's name and one button.</p></div></li>
-        <li><span class="n" aria-hidden="true">2</span><div><h3>You connect, in about two minutes</h3><p class="muted">Sign in with the Google account that looks after your listing. Google asks your permission; tick the box about business listings. It does not give anyone access to your emails, photos or files.</p></div></li>
-        <li><span class="n" aria-hidden="true">3</span><div><h3>Nothing changes until you say so</h3><p class="muted">We suggest improvements to your listing: a description, your services, replies to good reviews. You read each one and tick the ones you want. Opening hours are only ever the ones you type in.</p></div></li>
-        <li><span class="n" aria-hidden="true">4</span><div><h3>You choose how hands-on to be</h3><p class="muted">Hands-off: we post and reply for you until you say otherwise. Ask me first: nothing goes on your listing unless you have said yes to it. You can change your mind, or pause everything, at any time.</p></div></li>
-        <li><span class="n" aria-hidden="true">5</span><div><h3>Every change is logged</h3><p class="muted">Your home page lists everything we have changed on your listing, newest first, and you can undo any of it yourself.</p></div></li>
-        <li><span class="n" aria-hidden="true">6</span><div><h3>A report on the 1st of each month</h3><p class="muted">A short email with what we did and how people found you on Google, and a button to the full report: your score, Google's own figures, and how many posts and replies we made.</p></div></li>
-      </ol>
+    <section aria-labelledby="invite-h" class="step">
+      <div><p class="eyebrow">Step 1</p><h2 id="invite-h">Tarkett sends you an invitation</h2><p class="status">Live today</p><p class="muted">An email from Tarkett with a link made for your shop. The link opens a page with your shop&#x27;s name and one button.</p></div>
+      <div class="shots"><figure><img src="img/invite-1.png" width="390" height="1100" alt="The invitation email from Tarkett, with a button to connect." loading="lazy"><figcaption>The invitation email from Tarkett, with a button to connect.</figcaption></figure><figure><img src="img/invite-2.png" width="390" height="1250" alt="The invitation page with the shop&#x27;s name and a button to connect its Google listing." loading="lazy"><figcaption>The invitation page with the shop&#x27;s name and a button to connect its Google listing.</figcaption></figure></div>
+    </section>
+    <section aria-labelledby="connect-h" class="step">
+      <div><p class="eyebrow">Step 2</p><h2 id="connect-h">You connect, in about two minutes</h2><p class="status">Live today</p><p class="muted">Sign in with the Google account that looks after your listing, and accept the terms, which say plainly what Tarkett receives. Nothing changes on your listing at this point.</p></div>
+      <div class="shots"><figure><img src="img/connect-1.png" width="390" height="1211" alt="The &quot;You&#x27;re connected&quot; page, with the tick to accept the terms." loading="lazy"><figcaption>The &quot;You&#x27;re connected&quot; page, with the tick to accept the terms.</figcaption></figure></div>
+    </section>
+    <section aria-labelledby="score-h" class="step">
+      <div><p class="eyebrow">Step 3</p><h2 id="score-h">The scoring moment</h2><p class="status ready">Built, ready to switch on</p><p class="muted">We read your listing as customers see it and show you its score out of 100, check by check: each check says what we found and how many of its points you have. The floor of tiles fills in, one tile for each point.</p></div>
+      <div class="shots"><figure><img src="img/score-1.png" width="390" height="1400" alt="The score reveal: a floor of 100 tiles and each check with its points." loading="lazy"><figcaption>The score reveal: a floor of 100 tiles and each check with its points.</figcaption></figure></div>
+    </section>
+    <section aria-labelledby="fixes-h" class="step">
+      <div><p class="eyebrow">Step 4</p><h2 id="fixes-h">First fixes, checked on Google</h2><p class="status">Live today</p><p class="muted">We suggest improvements: a description, replies to reviews, a first post. You tick the ones you want. We make each change, then read your listing back from Google to check it is there, and show your score before and after.</p></div>
+      <div class="shots"><figure><img src="img/fixes-1.png" width="390" height="1360" alt="All done: the score before and after, and each change marked as on the listing." loading="lazy"><figcaption>All done: the score before and after, and each change marked as on the listing.</figcaption></figure></div>
+    </section>
+    <section aria-labelledby="post-h" class="step">
+      <div><p class="eyebrow">Step 5</p><h2 id="post-h">A post, when you say yes</h2><p class="status">Live today</p><p class="muted">A short weekly post, written to sound like your shop. Your first three wait for you: approve it, change the wording or skip it. Nothing goes up until you press Approve.</p></div>
+      <div class="shots"><figure><img src="img/post-1.png" width="390" height="1078" alt="A post waiting for approval, with Approve, Change the wording and Skip this one." loading="lazy"><figcaption>A post waiting for approval, with Approve, Change the wording and Skip this one.</figcaption></figure></div>
+    </section>
+    <section aria-labelledby="hours-h" class="step">
+      <div><p class="eyebrow">Step 6</p><h2 id="hours-h">Your opening hours, never guessed</h2><p class="status">Live today</p><p class="muted">We only ever put up the hours you type in. Once you press the button, we make the change and check Google has it, day by day.</p></div>
+      <div class="shots"><figure><img src="img/hours-1.png" width="390" height="907" alt="The opening hours, filled in by the shop for Monday to Saturday." loading="lazy"><figcaption>The opening hours, filled in by the shop for Monday to Saturday.</figcaption></figure><figure><img src="img/hours-2.png" width="390" height="1150" alt="The opening hours on the listing, checked, with the score before and after." loading="lazy"><figcaption>The opening hours on the listing, checked, with the score before and after.</figcaption></figure></div>
+    </section>
+    <section aria-labelledby="replies-h" class="step">
+      <div><p class="eyebrow">Step 7</p><h2 id="replies-h">Replies to reviews</h2><p class="status">Live today</p><p class="muted">We reply to 4 and 5 star reviews. A 1, 2 or 3 star review always waits for you, with a short, careful reply in the same words every time, asking the customer to get in touch. Approve it, or handle it yourself.</p></div>
+      <div class="shots"><figure><img src="img/replies-1.png" width="390" height="806" alt="A careful reply to a 2 star review, waiting for the shop to approve it." loading="lazy"><figcaption>A careful reply to a 2 star review, waiting for the shop to approve it.</figcaption></figure></div>
+    </section>
+    <section aria-labelledby="requests-h" class="step">
+      <div><p class="eyebrow">Step 8</p><h2 id="requests-h">Asking your customers for reviews</h2><p class="status ready">Built, ready to switch on</p><p class="muted">Add a customer, or a list, and we send each one email from your shop asking how their experience was, with a button to your Google listing. You confirm they are your own customers first. Nobody is sent a reminder, nobody is asked twice in a year, and anyone can unsubscribe. We keep no list of your customers, and Tarkett never sees any of it.</p></div>
+      <div class="shots"><figure><img src="img/requests-1.png" width="390" height="1750" alt="Ask your customers for a review: one customer added, checked, and the email they would get." loading="lazy"><figcaption>Ask your customers for a review: one customer added, checked, and the email they would get.</figcaption></figure></div>
+    </section>
+    <section aria-labelledby="report-h" class="step">
+      <div><p class="eyebrow">Step 9</p><h2 id="report-h">A report on the 1st of each month</h2><p class="status">Live today</p><p class="muted">A short email with what we did and how people found you on Google, and a button to the full report: your score, Google&#x27;s own figures, and the posts and replies we made.</p></div>
+      <div class="shots"><figure><img src="img/report-1.png" width="390" height="800" alt="The monthly report email." loading="lazy"><figcaption>The monthly report email.</figcaption></figure><figure><img src="img/report-2.png" width="390" height="1500" alt="The monthly report page." loading="lazy"><figcaption>The monthly report page.</figcaption></figure></div>
     </section>
 
-    <section aria-labelledby="do">
+
+    <section aria-labelledby="stays">
       <div class="two">
         <div>
-          <h2 id="do">What we do</h2>
+          <h2 id="stays">What stays with you</h2>
           <ul class="plain">
-            <li>Put a short post on your Google listing each week, written to sound like your shop. You see each one before it goes up and can stop it.</li>
-            <li>Reply to your 4 and 5 star reviews.</li>
-            <li>Leave replies to 1, 2 and 3 star reviews to you, unless you choose Hands-off. Then we post one short, careful reply asking the customer to get in touch with you, in the same words every time.</li>
-            <li>Remind you when a bank holiday is coming and your listing would show your normal hours.</li>
+            <li>You stay the owner of your Google listing. You can remove us at any time, in Google.</li>
+            <li>Every change we make is on your home page, newest first, and you can undo any of it yourself.</li>
+            <li>We never guess your opening hours.</li>
+            <li>We cannot remove a review. Only Google, or the person who wrote it, can.</li>
           </ul>
         </div>
         <div>
-          <h2>What stays with you</h2>
+          <h2>What Tarkett sees</h2>
           <ul class="plain">
-            <li>You stay the owner of your Google listing. You can remove us at any time, in Google.</li>
-            <li>We never guess your opening hours.</li>
-            <li>We do not add photos, set the area you cover, or tick extra details such as card payments. Those are quick to do in Google.</li>
-            <li>We cannot remove a review. Only Google, or the person who wrote it, can.</li>
+            <li>Your shop's name and listing details, your score and how it changes, what we do on your listing, your Google rating and your Google figures.</li>
+            <li>Never your customers' details, any list of customers you give us, or your Google login.</li>
           </ul>
         </div>
       </div>
@@ -98,5 +147,28 @@
     </section>
   </main>
   <footer><div class="in"><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div></footer>
+  </div>
+  <script>
+    /*
+     * A SOFT GATE. THIS IS NOT SECURITY.
+     * The whole page, its pictures and this code are in this file and on the server.
+     * Anyone can read them without the code: view the source, turn scripts off, or open
+     * an image address directly. The gate only keeps a casual visitor who was sent the
+     * link by mistake from reading on. Nothing here is confidential: every shop, person
+     * and figure on the page is made up. Do not put anything behind it that matters.
+     */
+    (function () {
+      var CODE = 'kettleford';
+      var gate = document.getElementById('gate'), page = document.getElementById('journey');
+      var open = function () { gate.hidden = true; page.hidden = false; };
+      try { if (sessionStorage.getItem('sl-explainer') === 'open') open(); } catch (e) {}
+      document.getElementById('gate-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var v = document.getElementById('gate-code').value.trim().toLowerCase();
+        if (v === CODE) { try { sessionStorage.setItem('sl-explainer', 'open'); } catch (e2) {} open(); window.scrollTo(0, 0); }
+        else { document.getElementById('gate-err').hidden = false; }
+      });
+    })();
+  </script>
 </body>
 </html>
