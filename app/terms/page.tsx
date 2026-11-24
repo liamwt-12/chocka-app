@@ -1,4 +1,5 @@
 import { getRequestTenant } from '@/lib/tenant-request';
+import { StellarLegal } from '@/components/stellar/Message';
 
 // Resolved per request, not per process — see the note in app/privacy/page.tsx.
 export default function TermsPage() {
@@ -6,7 +7,7 @@ export default function TermsPage() {
   // Written for a paid subscription. On a free tenant the payment terms describe
   // a transaction that does not exist — see the note in app/privacy/page.tsx.
   const paid = t.priceMonthlyGbp > 0;
-  return (
+  const page = (
     <div className="max-w-2xl mx-auto px-6 py-16">
       <a href="/" className="text-brand font-extrabold text-xl">{t.brandName}</a>
       <h1 className="text-3xl font-extrabold text-charcoal mt-8 mb-8">Terms of Service</h1>
@@ -102,4 +103,6 @@ export default function TermsPage() {
       </div>
     </div>
   );
+  // Stellar: the same words, in Stellar's page and type (components/stellar/Message).
+  return t.slug === 'stellar' ? <StellarLegal>{page}</StellarLegal> : page;
 }

@@ -54,7 +54,9 @@ describe('the notices are plain text', () => {
   });
   it('are sent as text with no HTML part, and the sender refuses an email with neither', () => {
     const email = src('./email.ts');
-    expect(email).toMatch(/\.\.\.\(text \? \{ text \} : \{ html \}\)/);
+    // Text alone when only text is given. (Both parts only when a caller passes both,
+    // which only the Stellar report email does; these notices pass text only.)
+    expect(email).toMatch(/\.\.\.\(text && html \? \{ text, html \} : text \? \{ text \} : \{ html \}\)/);
     expect(email).toMatch(/if \(!html && !text\)/);
     for (const f of ['../app/api/cron/review-alerts/route.ts', '../app/api/cron/post-previews/route.ts']) {
       expect(src(f)).toMatch(/sendEmail\(\{ to[^}]*text: n\.text/);

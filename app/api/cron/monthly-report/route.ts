@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifyCronSecret, unauthorizedResponse, getActiveUsersWithProfiles } from '@/lib/cron';
-import { sendEmail, monthlyReportEmail } from '@/lib/email';
+import { sendEmail, monthlyReportEmail, stellarMonthlyReportEmail } from '@/lib/email';
 import { sendSMS, logSMS } from '@/lib/twilio';
 import { getTenantForRow } from '@/lib/tenant';
 import { refreshAccessToken } from '@/lib/google';
@@ -181,7 +181,14 @@ export async function GET(request: NextRequest) {
           continue;
         }
 
-        const delivered = await sendEmail({
+        // Stellar (brand rebuild): a plain email with the logo, one sentence and a
+        // button to the report on the web, with a plain-text part. Chocka's is unchanged.
+        const stellarMail = t.slug === 'stellar' ? stellarMonthlyReportEmail({
+          businessName: profile.business_name, month: monthName, monthKey,
+          postsPublished: postsPublished || 0, reviewsReplied: reviewsReplied || 0,
+          totalViews, totalCalls, totalDirections, totalWebsiteClicks, tenant: t,
+        }) : null;
+        const delivered = stellarMail ? await sendEmail({ to: user.email, subject: stellarMail.subject, html: stellarMail.html, text: stellarMail.text, tenant: t }) : await sendEmail({
           to: user.email,
           subject: `Your ${monthName} report — ${profile.business_name}`,
           html: monthlyReportEmail({

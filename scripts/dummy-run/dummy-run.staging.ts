@@ -919,6 +919,17 @@ describe('dummy run on staging', () => {
       need(missing.length === 0, `the report does not show the true figure for: ${missing.map(([k, n]) => `${k} (${n})`).join(', ')}`);
       const fourTimes = Object.entries(want).filter(([, n]) => has(n * 4) && !has(n));
       need(fourTimes.length === 0, 'the report shows four times the true figure');
+      // Stellar (brand rebuild): the email has a plain-text part and a button to the report on
+      // the web, and the web report shows the same figures as the email.
+      const monthKey = `${first.getUTCFullYear()}-${String(first.getUTCMonth() + 1).padStart(2, '0')}`;
+      need(mine[0].text && mine[0].text.includes(`/report?month=${monthKey}`) && html.includes(`/report?month=${monthKey}`), 'the report email has no plain-text part, or no link to the report on the web');
+      need(!/\u2014|\bfree\b/i.test(mine[0].subject + mine[0].html + mine[0].text), 'the report email has a dash or the word free in it');
+      const web = await call('report', 'GET', `/api/report?month=${monthKey}`, { cookie: A().cookie });
+      need(web.status === 200 && web.data.report?.figures, `the web report gave ${web.status} ${web.text.slice(0, 160)}`);
+      const wf = web.data.report.figures;
+      need(wf.calls === want.calls && wf.websiteClicks === want.website && wf.directions === want.directions && wf.views === want.views, `the web report's figures differ from the email's: ${JSON.stringify(wf)}`);
+      const stranger = await call('report', 'GET', `/api/report?month=${monthKey}`, {});
+      need(stranger.status === 401, `the web report answered ${stranger.status} without a session`);
       return `shop A: views ${want.views}, calls ${want.calls}, website clicks ${want.website}, directions ${want.directions}: all match; ${sent.length} reports captured (not sent), all to test addresses`;
     });
     await step('report', 'the report is sent once: every listing is marked for the month, and a second run sends nothing', async () => {

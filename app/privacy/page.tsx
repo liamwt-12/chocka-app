@@ -1,4 +1,5 @@
 import { getRequestTenant } from '@/lib/tenant-request';
+import { StellarLegal } from '@/components/stellar/Message';
 
 // Resolved per request, not per process: this page names the data controller a
 // retailer is consenting to, so it has to match the brand they arrived through.
@@ -13,7 +14,7 @@ export default function PrivacyPage() {
   // rather than from the retailer — see Tenant.dataSource. Undefined on Chocka,
   // which renders none of the two sections below and is unchanged by this file.
   const src = t.dataSource;
-  return (
+  const page = (
     <div className="max-w-2xl mx-auto px-6 py-16">
       <a href="/" className="text-brand font-extrabold text-xl">{t.brandName}</a>
       <h1 className="text-3xl font-extrabold text-charcoal mt-8 mb-8">Privacy Policy</h1>
@@ -172,4 +173,6 @@ export default function PrivacyPage() {
       </div>
     </div>
   );
+  // Stellar: the same words, in Stellar's page and type (components/stellar/Message).
+  return t.slug === 'stellar' ? <StellarLegal>{page}</StellarLegal> : page;
 }

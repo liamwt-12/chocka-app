@@ -2,6 +2,7 @@
 
 import { useTenant } from '@/lib/tenant-context';
 import { SHOP_MESSAGES } from '@/lib/ownership';
+import { StellarMessage } from '@/components/stellar/Message';
 
 const V = { bg:'#F0EDE8',card:'#FAFAF8',orange:'var(--brand-strong)',orangeLight:'var(--brand-strong-light)',text:'#1A1A1A',textSoft:'#999',border:'rgba(0,0,0,0.07)',shadow:'0 2px 12px rgba(0,0,0,0.06)' };
 const sans = "'DM Sans',sans-serif";
@@ -10,6 +11,16 @@ const barlow = "'Barlow Condensed',sans-serif";
 
 export default function NoProfilePage() {
   const tenant = useTenant();
+  if (tenant.slug === 'stellar') {
+    return (
+      <StellarMessage
+        title={SHOP_MESSAGES.no_access.title}
+        lines={[SHOP_MESSAGES.no_access.message, SHOP_MESSAGES.no_access.nextStep]}
+        action={{ label: 'Try a different Google account', href: '/api/auth/callback/google?action=login' }}
+        help={<>Stuck? Write to <a className="sl-inline-link" href={`mailto:${tenant.supportEmail}`}>{tenant.supportEmail}</a> or ask your Tarkett rep.</>}
+      />
+    );
+  }
   return (
     <div style={{ minHeight:'100vh', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:'1.5rem', background:V.bg, fontFamily:sans }}>
       <div style={{ width:'100%', maxWidth:380 }}>

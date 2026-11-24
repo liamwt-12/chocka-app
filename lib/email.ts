@@ -1,5 +1,6 @@
 import { getTenant, type Tenant } from './tenant';
 import { redact } from './redact';
+import { reportSummary } from './report-data';
 import { presenceComparison } from './presence-score';
 
 const RESEND_API = 'https://api.resend.com/emails';
@@ -69,7 +70,9 @@ export async function sendEmail({ to, subject, html, text, tenant, fromName, rep
         from: fromName ? fromWithName(t.emailFrom, fromName) : t.emailFrom,
         to,
         subject,
-        ...(text ? { text } : { html }),
+        // Both parts when both are given (the Stellar report: HTML with a plain-text
+        // alternative). No caller passed both before, so nothing else changes.
+        ...(text && html ? { text, html } : text ? { text } : { html }),
         ...(replyTo && !/[\r\n]/.test(replyTo) ? { reply_to: replyTo } : {}),
         ...(extra ? { headers: extra } : {}),
       }),
@@ -99,6 +102,65 @@ function emailWrapper(content: string, tenant?: Tenant): string {
       </div>
     </div>
   `;
+}
+
+// ── The Stellar monthly report email ──────────────────────────────────────
+// Plain: the logo, one sentence, a button to the report on the web, and the same
+// in plain text. No score in the email: the web report shows it with the floor of
+// tiles, measured the same way as the home page. No dashes and no price talk.
+const escHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
+
+export interface StellarReportEmail { subject: string; html: string; text: string }
+
+export function stellarMonthlyReportEmail(p: { businessName: string; month: string; monthKey: string; postsPublished: number; reviewsReplied: number; totalViews: number | null; totalCalls: number | null; totalDirections?: number | null; totalWebsiteClicks?: number | null; tenant: Tenant }): StellarReportEmail {
+  const t = p.tenant;
+  const url = `${t.appUrl}/report?month=${encodeURIComponent(p.monthKey)}`;
+  const figures = typeof p.totalViews === 'number' && typeof p.totalCalls === 'number' && typeof p.totalDirections === 'number'
+    && typeof p.totalWebsiteClicks === 'number'
+    ? { views: p.totalViews, calls: p.totalCalls, directions: p.totalDirections, websiteClicks: p.totalWebsiteClicks } : null;
+  const summary = reportSummary(p.month, p.postsPublished, p.reviewsReplied, figures);
+  const subject = `Your ${p.month} report for ${p.businessName}`;
+  const logo = `${t.appUrl}/brand/stellar/logo-email.png`;
+  const font = "'Lato', Arial, Helvetica, sans-serif";
+  const html = `<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only">
+<title>${escHtml(subject)}</title></head>
+<body style="margin:0;padding:0;background:#ffffff;color:#000000;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;"><tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;">
+<tr><td align="center" style="padding:8px 0 32px;border-bottom:1px solid #000000;">
+<img src="${logo}" width="160" height="46" alt="STELLAR" style="display:block;border:0;width:160px;height:46px;font-family:${font};font-size:22px;line-height:46px;letter-spacing:6px;text-align:center;color:#000000;">
+</td></tr>
+<tr><td style="padding:32px 0 0;font-family:${font};">
+<p style="margin:0 0 8px;font-size:14px;letter-spacing:2px;text-transform:uppercase;font-weight:bold;color:#000000;">Monthly report for ${escHtml(p.businessName)}</p>
+<h1 style="margin:0 0 20px;font-size:34px;line-height:1.15;font-weight:normal;color:#000000;">${escHtml(p.month)}</h1>
+<p style="margin:0 0 28px;font-size:18px;line-height:1.55;color:#000000;">${escHtml(summary)}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#000000" style="background:#000000;">
+<a href="${url}" style="display:inline-block;padding:16px 28px;font-family:${font};font-size:18px;font-weight:bold;color:#ffffff;text-decoration:none;">See your ${escHtml(p.month)} report</a>
+</td></tr></table>
+<p style="margin:16px 0 0;font-size:16px;line-height:1.5;color:#333333;">Your score, your figures from Google and everything we did are on that page.</p>
+</td></tr>
+<tr><td style="padding:40px 0 0;font-family:${font};">
+<p style="margin:0;padding-top:16px;border-top:1px solid #D1D3D4;font-size:16px;line-height:1.5;color:#333333;">Questions? Reply to this email, or write to <a href="mailto:${t.supportEmail}" style="color:#000000;">${t.supportEmail}</a>.</p>
+<p style="margin:8px 0 0;font-size:16px;line-height:1.5;color:#333333;">${escHtml(t.brandName)} &middot; <a href="${t.appUrl}/privacy" style="color:#333333;">Privacy</a></p>
+</td></tr>
+</table></td></tr></table>
+</body></html>`;
+  const text = [
+    'STELLAR, a brand by Tarkett',
+    '',
+    `Monthly report for ${p.businessName}: ${p.month}`,
+    '',
+    summary,
+    '',
+    `See your ${p.month} report: ${url}`,
+    'Your score, your figures from Google and everything we did are on that page.',
+    '',
+    `Questions? Reply to this email, or write to ${t.supportEmail}.`,
+    `${t.brandName}. Privacy: ${t.appUrl}/privacy`,
+  ].join('\n');
+  return { subject, html, text };
 }
 
 export function monthlyReportEmail(params: {

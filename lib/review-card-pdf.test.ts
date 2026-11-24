@@ -221,8 +221,11 @@ describe('Stellar styling', () => {
     const t = getTenantBySlug('stellar');
     expect(STYLE).toEqual({ colours: { ink: t.palette.charcoal, paper: t.palette.cream, accent: t.palette.gold, soft: t.palette.text }, wordmark: 'STELLAR LOCAL' });
     const content = cardContent({ name: 'Bare Carpets', town: 'Leeds', link: LINK }, STYLE);
-    expect(content).toContain('0.72 0.57 0.24 rg'); // the gold
-    expect(content).toContain('0.09 0.09 0.09 rg'); // the ink
+    // Brand rebuild (Nov 2026): Stellar is black and white, with charcoal for the small text.
+    expect(content).toContain('0 0 0 rg'); // the ink and the accent: black
+    expect(content).toContain('1 1 1 rg'); // the paper: white
+    expect(content).toContain('0.2 0.2 0.2 rg'); // charcoal #333333
+    expect(content).not.toContain('0.72 0.57 0.24 rg'); // no gold
   });
 });
 
