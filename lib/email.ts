@@ -112,7 +112,7 @@ const escHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<'
 
 export interface StellarReportEmail { subject: string; html: string; text: string }
 
-export function stellarMonthlyReportEmail(p: { businessName: string; month: string; monthKey: string; postsPublished: number; reviewsReplied: number; totalViews: number | null; totalCalls: number | null; totalDirections?: number | null; totalWebsiteClicks?: number | null; tenant: Tenant }): StellarReportEmail {
+export function stellarMonthlyReportEmail(p: { businessName: string; month: string; monthKey: string; postsPublished: number; reviewsReplied: number; totalViews: number | null; totalCalls: number | null; totalDirections?: number | null; totalWebsiteClicks?: number | null; adComparisonHtml?: string; adComparisonText?: string; tenant: Tenant }): StellarReportEmail {
   const t = p.tenant;
   const url = `${t.appUrl}/report?month=${encodeURIComponent(p.monthKey)}`;
   const figures = typeof p.totalViews === 'number' && typeof p.totalCalls === 'number' && typeof p.totalDirections === 'number'
@@ -136,6 +136,7 @@ export function stellarMonthlyReportEmail(p: { businessName: string; month: stri
 <p style="margin:0 0 8px;font-size:14px;letter-spacing:2px;text-transform:uppercase;font-weight:bold;color:#000000;">Monthly report for ${escHtml(p.businessName)}</p>
 <h1 style="margin:0 0 20px;font-size:34px;line-height:1.15;font-weight:normal;color:#000000;">${escHtml(p.month)}</h1>
 <p style="margin:0 0 28px;font-size:18px;line-height:1.55;color:#000000;">${escHtml(summary)}</p>
+${p.adComparisonHtml ?? ''}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#000000" style="background:#000000;">
 <a href="${url}" style="display:inline-block;padding:16px 28px;font-family:${font};font-size:18px;font-weight:bold;color:#ffffff;text-decoration:none;">See your ${escHtml(p.month)} report</a>
 </td></tr></table>
@@ -154,6 +155,7 @@ export function stellarMonthlyReportEmail(p: { businessName: string; month: stri
     '',
     summary,
     '',
+    ...(p.adComparisonText ? [p.adComparisonText, ''] : []),
     `See your ${p.month} report: ${url}`,
     'Your score, your figures from Google and everything we did are on that page.',
     '',
