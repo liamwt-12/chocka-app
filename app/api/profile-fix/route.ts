@@ -1,3 +1,4 @@
+import { recordScoreSnapshot } from '@/lib/score-snapshots';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin as supaAdmin } from '@/lib/supabase';
 import { refreshAccessToken, isDeadGrant } from '@/lib/google';
@@ -78,6 +79,7 @@ export async function POST(request: NextRequest) {
       try { measured = await measureListing(ctx); } catch (e) { console.error('[profile-fix] could not re-score after changes:', String((e as any)?.message).slice(0, 200)); }
       if (measured) {
         const { error } = await supaAdmin.from('profiles').update({ audit_score_after: measured.audit.score }).eq('id', profile.id);
+        await recordScoreSnapshot(supaAdmin, profile.id, profile.tenant_id, measured.audit, 'manual');
         if (error) console.error('[profile-fix] could not save the measured score:', error.message);
       }
       await supaAdmin.from('users').update({ onboarding_step: 'complete' }).eq('id', userId);

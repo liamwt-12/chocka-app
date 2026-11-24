@@ -12,7 +12,9 @@ const sans = "'DM Sans',sans-serif";
 const mono = "'DM Mono',monospace";
 const barlow = "'Barlow Condensed',sans-serif";
 
-const STEPS = ['Connecting to your Google profile','Reading your business information','Checking your opening hours','Scanning your reviews','Counting your photos','Checking your services','Analysing your visibility','Comparing against top profiles','Building your report'];
+// What /api/audit really reads, in plain words. The audit looks only at the shop's own
+// listing: nothing is compared with other businesses, so nothing here says so.
+const STEPS = ['Opening your Google listing','Reading your description and categories','Checking your opening hours and holiday hours','Reading your reviews and replies','Counting your photos','Checking your services, phone number and website','Looking at your recent posts','Adding up your score'];
 
 type Phase = 'select'|'analysing'|'score'|'voice'|'phone'|'improve';
 
@@ -387,13 +389,13 @@ export default function OnboardingPage() {
 
     const progress = Math.min(((aIdx+1)/STEPS.length)*100,100);
     const showStillWorking = aIdx >= STEPS.length - 1 && !auditReady && !auditError;
-    if (stellar) return <StellarAnalysing steps={STEPS} index={aIdx} done={doneSt} stillWorking={showStillWorking} />;
+    if (stellar) return <StellarAnalysing steps={STEPS} stillWorking={showStillWorking} />;
     return (
       <div style={{minHeight:'100vh',fontFamily:sans,background:V.bg,color:V.text,display:'flex',justifyContent:'center'}}>
         <div style={{width:'100%',maxWidth:460,padding:'80px 1.25rem 2rem'}}>
           <div style={{marginBottom:32}}>
             <div style={logoStyle}>{tenant.wordmark}</div>
-            <h2 style={{fontFamily:barlow,fontSize:28,fontWeight:800,textTransform:'uppercase',lineHeight:1,margin:'12px 0 4px',color:V.text}}>Analysing your<br/>Google profile</h2>
+            <h2 style={{fontFamily:barlow,fontSize:28,fontWeight:800,textTransform:'uppercase',lineHeight:1,margin:'12px 0 4px',color:V.text}}>Reading your<br/>Google profile</h2>
             <p style={{fontSize:13,color:V.textSoft,marginTop:4}}>This takes about 15 seconds.</p>
           </div>
           <div style={{width:'100%',height:4,background:V.border,borderRadius:2,marginBottom:32,overflow:'hidden'}}>
@@ -411,7 +413,7 @@ export default function OnboardingPage() {
           </div>
           {showStillWorking && (
             <p style={{textAlign:'center',fontSize:13,color:V.textSoft,marginTop:16,animation:'pulse 2s ease-in-out infinite'}}>
-              Still working — your profile has a lot of data...
+              Still working. Your listing has a lot to read.
             </p>
           )}
         </div>

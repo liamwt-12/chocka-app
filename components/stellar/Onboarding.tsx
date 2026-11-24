@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from 'react';
 import VoiceFields, { type VoiceDraft } from '@/components/VoiceFields';
+import { revealPlan } from '@/lib/score-reveal';
 import { Page, Header, Btn, Notice, BigScore, Floor, Eyebrow } from './ui';
 
 export function OnboardShell({ children }: { children: ReactNode }) {
@@ -62,21 +63,20 @@ export function StellarSelect({ listings, error, help, expected, selecting, canS
   );
 }
 
-export function StellarAnalysing({ steps, index, done, stillWorking }: { steps: string[]; index: number; done: Set<number>; stillWorking: boolean }) {
+/**
+ * While the audit runs. No progress is claimed: the list says what is being read,
+ * all of which /api/audit really does, and nothing ticks on a timer.
+ */
+export function StellarAnalysing({ steps, stillWorking }: { steps: string[]; index?: number; done?: Set<number>; stillWorking: boolean }) {
   return (
     <OnboardShell>
-      <section className="sl-section">
-        <h1 className="sl-h1">Reading your Google listing</h1>
-        <p className="sl-lead" style={{ marginTop: 12 }}>This takes about 15 seconds. Nothing is changed.</p>
-        <ul className="sl-list" style={{ marginTop: 28 }} aria-live="polite">
-          {steps.map((t, i) => (
-            <li key={t} className="sl-row" style={{ justifyContent: 'space-between', opacity: i <= index ? 1 : 0.45 }}>
-              <span className={i === index && !done.has(i) ? 'sl-strong' : undefined}>{t}</span>
-              <span className="sl-muted">{done.has(i) ? 'Done' : i === index ? 'Now' : ''}</span>
-            </li>
-          ))}
-        </ul>
-        {stillWorking && <p className="sl-p sl-muted" style={{ marginTop: 16 }}>Still working. Your listing has a lot to read.</p>}
+      <section className="sl-section" aria-busy="true">
+        <p className="sl-status"><span className="sl-ricon sl-reading" aria-hidden="true"><img src="/brand/stellar/star-black.svg" alt="" /></span><span className="sl-eyebrow">Reading your Google listing</span></p>
+        <h1 className="sl-h1" style={{ marginTop: 16 }}>One moment</h1>
+        <p className="sl-lead" style={{ marginTop: 12 }}>We are reading your listing as customers see it. Nothing is changed.</p>
+        <p className="sl-p sl-strong" style={{ marginTop: 28 }}>What we look at</p>
+        <ul className="sl-list">{steps.filter((t) => t !== 'Adding up your score').map((t) => <li key={t}>{t}</li>)}</ul>
+        {stillWorking && <p className="sl-p sl-muted" style={{ marginTop: 16 }} aria-live="polite">Still working. Your listing has a lot to read.</p>}
       </section>
     </OnboardShell>
   );
@@ -101,25 +101,36 @@ export function StellarAuditError({ heading, subtitle, detail, actions }: { head
 
 const STATUS_WORD: Record<string, string> = { green: 'Good', amber: 'Could be better', red: 'Missing' };
 
-export function StellarScore({ audit, onContinue }: { audit: { score: number; band: string; fixes: unknown[]; items: Array<{ key: string; label: string; status: string; detail: string }> }; onContinue: () => void }) {
+/**
+ * The scoring reveal: "here is what we found". The audit has already finished;
+ * the floor is then laid check by check (the 14 real checks, each worth its weight
+ * in tiles, 100 in all) and each check says what was found. Pure CSS; with reduced
+ * motion it shows finished.
+ */
+export function StellarScore({ audit, onContinue }: { audit: { score: number; band: string; fixes: unknown[]; items: Array<{ key: string; label: string; score: number; maxScore: number; status: string; detail: string }> }; onContinue: () => void }) {
+  const { tiles, firstStep } = revealPlan(audit.items);
   return (
     <OnboardShell>
-      <section className="sl-section">
-        <Eyebrow>Your listing on Google, scored just now</Eyebrow>
-        <BigScore n={audit.score} />
-        <Floor now={audit.score} start={null} />
-        <p className="sl-p sl-muted" style={{ marginTop: 8 }}>This is the score we measure each month from now on. It counts {audit.items.length} things customers see on your listing.</p>
-      </section>
-      <section className="sl-section">
-        <h2 className="sl-h2">What it counts</h2>
-        <ul className="sl-list" style={{ marginTop: 16 }}>
-          {audit.items.map((it) => (
-            <li key={it.key} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, alignItems: 'baseline' }}>
-              <span><span className="sl-strong">{it.label}</span><br /><span className="sl-muted">{it.detail}</span></span>
-              <span className={it.status === 'green' ? 'sl-muted' : 'sl-strong'}>{STATUS_WORD[it.status] ?? ''}</span>
-            </li>
-          ))}
-        </ul>
+      <section className="sl-section sl-reveal">
+        <Eyebrow>Here is what we found</Eyebrow>
+        <h1 className="sl-h1" style={{ marginTop: 12 }}>Your Google listing scores {audit.score} out of 100</h1>
+        <p className="sl-lead" style={{ marginTop: 12 }}>We read your listing just now and checked the {audit.items.length} things customers see. Each tile is one point.</p>
+        <div className="sl-reveal-grid">
+          <div className="sl-floor sl-floor--reveal" role="img" aria-label={`A floor of 100 tiles, ${audit.score} laid, one group for each check.`}>
+            {tiles.map((t, i) => <i key={i} className={t.laid ? 't-base' : undefined} style={t.laid ? ({ ['--i' as any]: t.step } as any) : undefined} />)}
+          </div>
+          <ol className="sl-reveal-list">
+            {audit.items.map((it, idx) => (
+              <li key={it.key} style={{ ['--d' as any]: firstStep[idx] } as any}>
+                <span className="sl-strong">{it.label}</span>
+                <span className="sl-num sl-strong">{it.score} of {it.maxScore}</span>
+                <span className="sl-muted">{it.detail}</span>
+                <span className={it.status === 'green' ? 'sl-muted' : 'sl-strong'}>{STATUS_WORD[it.status] ?? ''}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <p className="sl-p sl-muted" style={{ marginTop: 20 }}>This is the score we measure each month from now on. We look only at your own listing.</p>
       </section>
       <section className="sl-section sl-stack">
         <Btn onClick={onContinue} blockPhone>{audit.fixes.length > 0 ? 'See what we could improve' : 'Continue'}</Btn>

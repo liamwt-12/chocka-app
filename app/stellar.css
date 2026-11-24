@@ -245,3 +245,21 @@ html[data-brand="stellar"].sl-admin body * { border-radius: 0 !important; box-sh
 .sl-legal-doc .sl-p { max-width: 42em; }
 .sl-legal-list { list-style: disc; padding-left: 1.25em; margin: 10px 0 0; max-width: 42em; }
 .sl-legal-list li + li { margin-top: 6px; }
+
+/* ── The scoring reveal: the floor laid check by check (pure CSS) ── */
+@keyframes sl-lay { from { opacity: 0; transform: scale(.35); } to { opacity: 1; transform: none; } }
+@keyframes sl-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sl-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.sl-reading img { animation: sl-breathe 2.4s ease-in-out infinite; }
+.sl-reveal-grid { display: grid; gap: var(--sl-s5); margin-top: var(--sl-s5); align-items: start; }
+@media (min-width: 900px) { .sl-reveal-grid { grid-template-columns: 340px 1fr; gap: var(--sl-s7); } }
+.sl-floor--reveal { max-width: 340px; margin: 0; }
+.sl-reveal .sl-floor--reveal i { animation: sl-fade .3s ease-out both; }
+.sl-reveal .sl-floor--reveal i.t-base { animation: sl-lay .34s cubic-bezier(.2, .7, .3, 1) both; animation-delay: calc(350ms + var(--i, 0) * 26ms); }
+.sl-reveal-list { list-style: none; margin: 0; padding: 0; }
+.sl-reveal-list li { display: grid; grid-template-columns: 1fr 9.5em; column-gap: var(--sl-s3); padding: var(--sl-s2) 0; border-bottom: 1px solid var(--sl-grey); animation: sl-fade .4s ease-out both; animation-delay: calc(350ms + var(--d, 0) * 26ms); }
+.sl-reveal-list li > :nth-child(3) { grid-column: 1; }
+.sl-reveal-list li > :nth-child(2), .sl-reveal-list li > :nth-child(4) { grid-column: 2; text-align: right; }
+@media (prefers-reduced-motion: reduce) {
+  .sl-reveal *, .sl-reading img { animation: none !important; }
+}

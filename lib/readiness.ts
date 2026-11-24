@@ -100,6 +100,7 @@ export const SCHEMA_PROBES: Array<{ migration: string; label: string; table: str
   { migration: '20261119100000_review_snapshot', label: 'Review totals per listing (network rating)', table: 'profiles', columns: 'review_rating, review_count, reviews_read, reviews_answered, review_snapshot_at' },
   { migration: '20261119090000_automation_mode', label: 'Hands-off or ask me first, and Pause', table: 'users', columns: 'automation_mode, automation_mode_chosen_at, automation_consent_at, automation_consent_version, automation_paused_at' },
   { migration: '20261121090000_connection_lost_notice_marker', label: 'Connection-lost email marker', table: 'users', columns: 'connection_lost_notice_at' },
+  { migration: '20261124110000_score_snapshots', label: 'Score history', table: 'score_snapshots', columns: 'profile_id, tenant_id, measured_at, total, checks, source' },
   { migration: '20261124100000_terms_acceptance', label: 'Terms acceptance (time and version)', table: 'users', columns: 'terms_accepted_at, terms_version' },
   // Needed only once review requests are switched on: until then a missing table is a note, not a cross.
   { migration: '20261121100000_review_requests', label: 'Review requests: emails sent', table: 'review_requests', columns: 'id, retailer_id, email_hash, batch_id, status, created_at', onlyWhenOn: 'REVIEW_REQUESTS' },

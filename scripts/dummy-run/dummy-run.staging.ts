@@ -932,6 +932,17 @@ describe('dummy run on staging', () => {
       need(stranger.status === 401, `the web report answered ${stranger.status} without a session`);
       return `shop A: views ${want.views}, calls ${want.calls}, website clicks ${want.website}, directions ${want.directions}: all match; ${sent.length} reports captured (not sent), all to test addresses`;
     });
+    await step('score history', 'every measurement is kept: the first at connection, re-checks, and the monthly report, each with all 14 checks adding up to its total', async () => {
+      const { data: rows } = await db.from('score_snapshots').select('source, total, checks, tenant_id').eq('profile_id', A().profileId).order('measured_at', { ascending: true });
+      need(rows && rows.length >= 3, `shop A has ${rows?.length ?? 0} snapshots`);
+      need(rows![0].source === 'connect' && rows!.filter((r: any) => r.source === 'connect').length === 1, `the first snapshot is ${rows![0].source}; connect rows: ${rows!.filter((r: any) => r.source === 'connect').length}`);
+      need(rows!.some((r: any) => r.source === 'manual') && rows!.some((r: any) => r.source === 'monthly_report'), `sources: ${rows!.map((r: any) => r.source).join(', ')}`);
+      for (const r of rows as any[]) {
+        need(Array.isArray(r.checks) && r.checks.length === 14, `a snapshot has ${r.checks?.length} checks`);
+        need(r.checks.reduce((n: number, c: any) => n + c.max, 0) === 100 && r.checks.reduce((n: number, c: any) => n + c.score, 0) === r.total, 'a snapshot does not add up');
+      }
+      return `${rows!.length} snapshots for shop A: ${rows!.map((r: any) => `${r.source} ${r.total}`).join(', ')}`;
+    });
     await step('report', 'the report is sent once: every listing is marked for the month, and a second run sends nothing', async () => {
       const { data: marks } = await db.from('profiles').select('id, monthly_report_sent_for').in('id', ['a', 'b', 'c', 'd', 'e'].map((k) => shops[k].profileId).filter(Boolean));
       const months = Array.from(new Set(marks.map((m: any) => m.monthly_report_sent_for)));

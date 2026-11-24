@@ -1,3 +1,4 @@
+import { recordScoreSnapshot } from '@/lib/score-snapshots';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifyCronSecret, unauthorizedResponse, getActiveUsersWithProfiles } from '@/lib/cron';
@@ -167,6 +168,7 @@ export async function GET(request: NextRequest) {
             const result = await livePresenceScore(token, profile.google_location_name, profile.google_account_id);
             presenceScore = result.score;
             presenceBand = result.band;
+            await recordScoreSnapshot(supabaseAdmin, profile.id, profile.tenant_id, result, 'monthly_report');
           } catch (e: any) {
             console.warn(`[cron:monthly-report] presence score unavailable for user ${user.id}: ${String(e?.message).slice(0, 200)}`);
           }
