@@ -343,7 +343,7 @@ describe('console extension (Nov 2026): what Tarkett can never see', () => {
     expect(text).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/);
     const shop = body.shops[0];
     expect(shop).toMatchObject({ region: 'North', rep: 'Rep One', scoreAtActivation: 40, latestScore: 55, scoreMovement: 15, unanswered: 4 });
-    expect(Object.keys(shop).some((k) => /review|rating/i.test(k))).toBe(false);
+    expect(shop).toMatchObject({ rating: 4.6 });
     expect(Array.isArray(body.trend) && body.funnel.length === 6 && Array.isArray(body.needsCall)).toBe(true);
     expect(body.needsCall.find((c: any) => c.retailerId === 'r1')?.reasons).toContain('4 reviews without a reply');
     } finally { if (was === undefined) delete process.env.TARKETT_CONSOLE_ENABLED; else process.env.TARKETT_CONSOLE_ENABLED = was; }

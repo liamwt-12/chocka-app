@@ -7,7 +7,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { consoleGate } from '@/lib/console-api';
-import { campaignPostsEnabled, parseBrief, shopsForBrief, startingStatus, type BriefShop } from '@/lib/campaign-posts';
+import { campaignPostsEnabled, parseBrief, shopsForBrief, startingStatus, campaignPostEmailsEnabled, campaignPostEmail, type BriefShop } from '@/lib/campaign-posts';
+import { shopContactEmail } from '@/lib/shop-notices';
+import { sendEmail } from '@/lib/email';
+import { getTenantBySlug } from '@/lib/tenant';
 import { preparePhoto, PHOTO_BUCKET } from '@/lib/shop-photos';
 
 export const dynamic = 'force-dynamic';
@@ -45,18 +48,26 @@ export async function POST(request: NextRequest) {
   // Every connected shop in the tenant (and the regions), each with its own post.
   const { data: rows } = await supabaseAdmin.from('retailers').select('id, region, user_id').eq('tenant_id', funder.tenant_id).is('delisted_at', null).not('user_id', 'is', null);
   const userIds = (rows || []).map((r: any) => r.user_id);
-  const { data: users } = userIds.length ? await supabaseAdmin.from('users').select('id, campaign_posts_opt_in, profiles ( id, google_location_name )').in('id', userIds) : { data: [] as any[] };
+  const { data: users } = userIds.length ? await supabaseAdmin.from('users').select('id, email, managed_by_user_id, campaign_posts_opt_in, profiles ( id, google_location_name )').in('id', userIds) : { data: [] as any[] };
   const byId = new Map<string, any>((users || []).map((u: any) => [u.id, u]));
   const shops: BriefShop[] = (rows || []).map((r: any) => {
     const u = byId.get(r.user_id);
     const p = (u?.profiles || []).find((x: any) => x.google_location_name);
-    return { retailerId: r.id, region: r.region ?? null, profileId: p?.id ?? null, optedIn: !!u?.campaign_posts_opt_in };
+    return { retailerId: r.id, region: r.region ?? null, profileId: p?.id ?? null, optedIn: !!u?.campaign_posts_opt_in, email: shopContactEmail(u) } as BriefShop & { email: string | null };
   });
   const targets = shopsForBrief(shops, parsed.brief.regions);
   let sent = 0;
   for (const s of targets) {
     const { error: e } = await supabaseAdmin.from('scheduled_posts').insert({ profile_id: s.profileId, content: parsed.brief.body, scheduled_for: parsed.brief.postOn, status: startingStatus(s), campaign_brief_id: brief.id });
-    if (!e) sent++; else console.error(`[console/briefs] post for ${s.retailerId} not made: ${e.message.slice(0, 120)}`);
+    if (e) { console.error(`[console/briefs] post for ${s.retailerId} not made: ${e.message.slice(0, 120)}`); continue; }
+    sent++;
+    // A short plain-text note to the shop's own address (CAMPAIGN_POST_EMAILS, off).
+    const to = (s as any).email as string | null;
+    if (to && campaignPostEmailsEnabled()) {
+      const t = getTenantBySlug('stellar');
+      const mail = campaignPostEmail({ postOn: parsed.brief.postOn, optedIn: s.optedIn, homeUrl: `${t.appUrl}/dashboard`, brandName: t.brandName });
+      await sendEmail({ to, subject: mail.subject, text: mail.text, tenant: t });
+    }
   }
   await supabaseAdmin.from('campaign_briefs').update({ shops_sent: sent }).eq('id', brief.id);
   await supabaseAdmin.from('console_views').insert({ funder_user_id: funder.id, tenant_id: funder.tenant_id, view: 'brief_sent' });

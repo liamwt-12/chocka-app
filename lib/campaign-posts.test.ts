@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { parseBrief, shopsForBrief, startingStatus, briefResult, campaignPostsEnabled } from './campaign-posts';
+import { parseBrief, shopsForBrief, startingStatus, briefResult, campaignPostsEnabled, campaignPostEmailsEnabled, campaignPostEmail } from './campaign-posts';
 
 const NOW = new Date('2026-11-24T12:00:00Z');
 const GOOD = 'New this month in the showroom: the latest Tarkett luxury vinyl range in warm oak and stone finishes. Pop in to see the samples and talk to us about your room.';
@@ -52,5 +52,26 @@ describe('Tarkett campaign posts', () => {
       { status: 'failed', scheduled_for: '2026-11-20T10:00:00Z', approved_at: '2026-11-19T10:00:00Z' },
     ], NOW);
     expect(r).toEqual({ shops: 6, accepted: 3, declined: 1, waiting: 1, ignored: 1, published: 1 });
+  });
+});
+
+describe('the note to a shop when a campaign post arrives', () => {
+  it('is off by default, and only sent from the brief route while it is on', () => {
+    expect(campaignPostEmailsEnabled({})).toBe(false);
+    expect(src('../app/api/console/briefs/route.ts')).toMatch(/if \(to && campaignPostEmailsEnabled\(\)\)/);
+  });
+  it('is plain text, says it waits for the shop, and links to Home; no dash, no "free"', () => {
+    const m = campaignPostEmail({ postOn: '2026-11-29T10:00:00Z', optedIn: false, homeUrl: 'https://app.example/dashboard', brandName: 'Stellar Local' });
+    expect(m.subject).toBe('A Tarkett campaign post is waiting for you');
+    expect(m.text).toMatch(/only if you approve it, and it would go up on Sunday 29 November/);
+    expect(m.text).toMatch(/approve, change or skip it, open your Home page:\nhttps:\/\/app\.example\/dashboard/);
+    expect(m.text).toMatch(/If you do nothing, it does not go up\./);
+    const o = campaignPostEmail({ postOn: '2026-11-29T10:00:00Z', optedIn: true, homeUrl: 'https://app.example/dashboard', brandName: 'Stellar Local' });
+    expect(o.text).toMatch(/booked to go up/);
+    expect(o.text).not.toMatch(/does not go up/);
+    for (const t of [m.text, o.text]) expect(t).not.toMatch(/<|\u2014|\bfree\b/i);
+  });
+  it('goes to the shop\'s own address only, never an operator account', () => {
+    expect(src('../app/api/console/briefs/route.ts')).toMatch(/email: shopContactEmail\(u\)/);
   });
 });
