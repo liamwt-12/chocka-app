@@ -42,7 +42,7 @@ const LOW_ONBOARD = 'LOWSTAR-MARKER-ONBOARD arrived late and left a mess on the 
  * else in the run. Fixed, so the clean-up (even after a killed run, with
  * --clean) can find their do-not-email rows by hash.
  */
-const RR_ADDRESSES = ['rr-1', 'rr-2', 'rr-3', 'rr-4', 'rr-5'].map((k) => EMAIL(k));
+const RR_ADDRESSES = ['rr-1', 'rr-2', 'rr-3', 'rr-4', 'rr-5', 'rr-6', 'rr-7', 'rr-8'].map((k) => EMAIL(k));
 const LOW_OLD = 'LOWSTAR-MARKER-OLD this was months ago and I am still cross';
 
 const world = newWorld();
@@ -1637,7 +1637,7 @@ describe('dummy run on staging', () => {
           const link = /^(https?:\/\/\S+\/api\/review-requests\/unsubscribe\?t=[0-9a-f]{64}\.[0-9a-f]{32})$/m.exec(e.text)?.[1];
           need(link, `no unsubscribe link in the email to ${e.to}`);
           need(e.headers['List-Unsubscribe'] === `<${link}>` && e.headers['List-Unsubscribe-Post'] === 'List-Unsubscribe=One-Click', `headers on the email to ${e.to}: ${JSON.stringify(e.headers)}`);
-          need(e.html === '' && e.replyTo === EMAIL('d') && / via Stellar Local" </.test(e.from), `from/reply-to on the email to ${e.to}: ${e.from} / ${e.replyTo}`);
+          need(/Leave a review on Google/.test(e.html) && /How was your experience with/.test(e.text) && e.replyTo === EMAIL('d') && / via Stellar Local" </.test(e.from), `from/reply-to on the email to ${e.to}: ${e.from} / ${e.replyTo}`);
         }
         const { data: rows } = await db.from('review_requests').select('email_hash, status').eq('retailer_id', D.retailerId);
         need(rows.length === 3 && rows.every((r: any) => r.status === 'sent' && /^[0-9a-f]{64}$/.test(r.email_hash)), `review_requests rows for D: ${JSON.stringify(rows)}`);
@@ -1668,6 +1668,51 @@ describe('dummy run on staging', () => {
       } finally {
         delete process.env.REVIEW_REQUESTS; delete process.env.LEGAL_REGISTERED_ADDRESS;
       }
+    });
+
+    await step('review requests', 'version two: a shop sends its own, after a check and a tick it must make itself; one at a time or a file; Tarkett\'s console shows none of it', async () => {
+      const B = shops.b;
+      const shopRR = (body: any, cookie = B.cookie) => call('review-requests/shop', 'POST', '/api/review-requests/shop', { cookie, body });
+      const toRR = (from: number) => world.emails.slice(from).filter((e) => RR_ADDRESSES.includes(e.to));
+      const off = await shopRR({ action: 'preview', email: RR_ADDRESSES[5] });
+      need(off.status === 404, `with REVIEW_REQUESTS_SHOPS off the shop route answered ${off.status}`);
+      process.env.REVIEW_REQUESTS_SHOPS = 'on';
+      try {
+        need((await shopRR({ action: 'preview', email: RR_ADDRESSES[5] }, '')).status === 401, 'the shop route answered without a session');
+        // The sending switch is still off: a check works, nothing can go.
+        const pv0 = await shopRR({ action: 'preview', email: RR_ADDRESSES[5], firstName: 'Sam' });
+        need(pv0.status === 200 && pv0.data.willSend === 1 && pv0.data.canSend === false && pv0.data.sample.subject.startsWith('How was your experience with'), `preview with sending off: ${pv0.text.slice(0, 200)}`);
+        process.env.REVIEW_REQUESTS = 'on';
+        process.env.LEGAL_REGISTERED_ADDRESS = '1 Example Street, Testtown, ZZ1 1ZZ'; // made up
+        let em0 = world.emails.length;
+        const noTick = await shopRR({ action: 'send', email: RR_ADDRESSES[5], firstName: 'Sam', confirmCount: 1 });
+        need(noTick.status === 400 && world.emails.length === em0, `a send without the tick: ${noTick.status}`);
+        const one = await shopRR({ action: 'send', email: RR_ADDRESSES[5], firstName: 'Sam', confirmCount: 1, ownCustomers: true });
+        const m1 = toRR(em0);
+        need(one.status === 200 && one.data.sent === 1 && m1.length === 1 && m1[0].replyTo === EMAIL('b') && /Hello Sam,\n\nHow was your experience with/.test(m1[0].text) && /writereview\?placeid=/.test(m1[0].html) && m1[0].headers['List-Unsubscribe-Post'] === 'List-Unsubscribe=One-Click', `one customer: ${one.text.slice(0, 160)}; ${JSON.stringify(m1.map((e) => [e.to, e.replyTo]))}`);
+        // A file: the one already asked, one an operator put on the do-not-email list, one new.
+        const csv = ['email,first_name', `${RR_ADDRESSES[5]},Sam`, `${RR_ADDRESSES[1]},`, `${RR_ADDRESSES[6]},Jo`].join('\n');
+        const pv = await shopRR({ action: 'preview', csv });
+        const reasons = pv.data.rows.map((r: any) => r.reason);
+        need(pv.data.willSend === 1 && /^already asked by this shop/.test(reasons[0]) && reasons[1] === 'cannot be emailed' && reasons[2] === null && !/unsubscribed/.test(pv.text), `file preview: ${pv.text.slice(0, 300)}`);
+        em0 = world.emails.length;
+        const two = await shopRR({ action: 'send', csv, confirmCount: 1, ownCustomers: true });
+        need(two.data.sent === 1 && toRR(em0).map((e) => e.to).join() === RR_ADDRESSES[6], `file send: ${two.text}`);
+        // Stored as one-way codes only; and the console has nothing of it.
+        const stored = JSON.stringify([(await db.from('review_request_history').select('*').eq('retailer_id', B.retailerId)).data, (await db.from('review_requests').select('*').eq('retailer_id', B.retailerId)).data]);
+        need(!stored.includes('@') && /[0-9a-f]{64}/.test(stored), 'an address was stored, or nothing was recorded');
+        process.env.TARKETT_CONSOLE_ENABLED = 'on';
+        const { createFunderSession } = await mod('lib/funder-auth.ts');
+        const { data: tenant } = await db.from('tenants').select('id').eq('slug', 'stellar').single();
+        const { data: fu } = await db.from('funder_users').insert({ tenant_id: tenant.id, email: EMAIL('rr-console'), name: `${TEST_PREFIX}RR check` }).select('id').single();
+        try {
+          const con = await call('console/data', 'GET', '/api/console/data', { cookie: `stellar_funder_session=${createFunderSession(fu.id)}` });
+          need(con.status === 200, `console gave ${con.status}`);
+          const hashes = JSON.parse(stored).flat().filter(Boolean).map((r: any) => r.email_hash);
+          need(!hashes.some((h: string) => con.text.includes(h)) && !RR_ADDRESSES.some((a) => con.text.includes(a)) && !/Sam|Jo\b/.test(con.text.replace(/"viewer":"[^"]*"/, '')), 'the console shows something from review requests');
+        } finally { await db.from('funder_users').delete().eq('id', fu.id); delete process.env.TARKETT_CONSOLE_ENABLED; }
+        return `off: 404; sending off: a check only; no tick: refused; one customer: sent, reply-to the shop, button to its Google review link; a file: the one already asked and the one on the do-not-email list ("cannot be emailed") left out, 1 sent; codes only stored; the console shows none of it`;
+      } finally { delete process.env.REVIEW_REQUESTS_SHOPS; delete process.env.REVIEW_REQUESTS; delete process.env.LEGAL_REGISTERED_ADDRESS; }
     });
 
     // ════════ 9b. Google access lost; hours, holiday hours and website from Settings; undo ════════

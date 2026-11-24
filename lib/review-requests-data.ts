@@ -12,7 +12,7 @@ import { shopContactEmail } from './shop-notices';
 import { googleReviewLink, isPlaceId } from './review-link';
 import {
   reviewRequestsEnabled, parseRequestCsv, planRequests, hashEmail, emailProblem, retentionCutoffs,
-  requestFromName, requestSubject, requestText, unsubscribeHeaders, unsubscribeUrl,
+  requestFromName, requestSubject, requestText, requestHtml, unsubscribeHeaders, unsubscribeUrl,
   REASK_DAYS, SEND_GAP_MS, SEND_BUDGET_MS, type Plan, type ParsedFile, type PlanLine,
 } from './review-requests';
 
@@ -162,6 +162,7 @@ export function composeRequest(shop: RequestShop, line: Pick<PlanLine, 'email' |
     replyTo: shop.contactEmail,
     subject: requestSubject(shop.name),
     text: requestText({ shopName: shop.name, town: shop.town, firstName: line.firstName, reviewLink: shop.reviewLink, unsubscribeUrl: unsub, tenant }),
+    html: requestHtml({ shopName: shop.name, town: shop.town, firstName: line.firstName, reviewLink: shop.reviewLink, unsubscribeUrl: unsub, tenant }),
     headers: unsubscribeHeaders(unsub),
     tenant,
   };

@@ -81,7 +81,7 @@ export function dryRunView(shop: RequestShop, prepared: Prepared, enabled: boole
     excludedCount: plan.excluded.length,
     limits: plan.limits,
     rows: plan.lines.map((l) => ({ row: l.row, email: l.email, firstName: l.firstName, firstNameDropped: l.firstNameDropped, send: l.send, reason: l.reason })),
-    sample: sample ? { to: sample.to, from: fromWithName(tenant.emailFrom, sample.fromName), replyTo: sample.replyTo, subject: sample.subject, text: sample.text, headers: sample.headers } : null,
+    sample: sample ? { to: sample.to, from: fromWithName(tenant.emailFrom, sample.fromName), replyTo: sample.replyTo, subject: sample.subject, text: sample.text, html: sample.html, headers: sample.headers } : null,
     confirmWith: plan.toSend.length,
   };
 }

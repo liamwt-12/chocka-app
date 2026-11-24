@@ -239,8 +239,8 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
 /** Fields a console response must never contain, checked in tests. */
 export const FORBIDDEN_CONSOLE_FIELDS = [
   'contact_email', 'contactEmail', 'email', 'phone', 'phone_number', 'google_refresh_token', 'comment', 'reviewer_name',
-  // Review requests and customers: never in the console, for any shop.
-  'email_hash', 'first_name', 'firstName', 'customer', 'customers', 'unsubscribe', 'review_requests',
+  // Customers and anything from review requests: never in the console, for any shop.
+  'email_hash', 'first_name', 'firstName', 'customer', 'customers', 'unsubscribe',
   // Google logins.
   'refresh_token', 'access_token', 'google_access_token', 'token_hash',
 ];

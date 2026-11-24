@@ -96,6 +96,13 @@ export default function SettingsPage() {
           {toast && <p role="status" className={toast === 'Failed' ? 'sl-error' : 'sl-p sl-strong'}>{toast === 'Failed' ? 'Problem: that did not save. Please try again.' : 'Saved.'}</p>}
         </section>
 
+        {d.reviewRequests && (
+          <section className="sl-section sl-stack" aria-labelledby="rr-h">
+            <h2 id="rr-h" className="sl-h2">Ask your customers for a review</h2>
+            <p className="sl-p sl-muted">Send your own customers one email asking how their experience was, with a button to your Google listing.</p>
+            <div><a className="sl-btn sl-btn--small sl-btn--quiet" href="/review-requests">Ask for reviews</a></div>
+          </section>
+        )}
         <section className="sl-section"><ListingSettings cardStyle={{}} labelStyle={{}} /></section>
         <VoiceSettingsSection />
         <section className="sl-section"><ChangesList cardStyle={{}} labelStyle={{}} supportEmail={tenant.supportEmail} /></section>

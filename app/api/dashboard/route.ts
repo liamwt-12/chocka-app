@@ -1,3 +1,4 @@
+import { shopRequestsEnabled } from '@/lib/review-requests-shop';
 import { retentionEnabled } from '@/lib/retention';
 import { markSeen } from '@/lib/retention-data';
 import { NextRequest, NextResponse } from 'next/server';
@@ -234,6 +235,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       nextStep,
       lostAccess,
+      // Stellar shops only, and only while REVIEW_REQUESTS_SHOPS=on.
+      reviewRequests: !!retailer && shopRequestsEnabled(),
       holiday,
       postsToManage,
       pendingReplies,
