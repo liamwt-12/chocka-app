@@ -316,8 +316,13 @@ export function requestFromName(shopName: string, tenant: Tenant): string {
   return `${oneLine(shopName).slice(0, 80)} via ${tenant.brandName}`;
 }
 
+/** The question, used as the subject and the heading. Neutral: it asks, it does not steer. */
+export function requestQuestion(shopName: string): string {
+  return `How was your experience with ${oneLine(shopName)}?`;
+}
+
 export function requestSubject(shopName: string): string {
-  return `Would you review ${oneLine(shopName)} on Google?`;
+  return requestQuestion(shopName);
 }
 
 /**
@@ -333,12 +338,33 @@ export function requestText(p: RequestEmailInput): string {
   const name = cleanFirstName(p.firstName);
   return [
     name ? `Hello ${name},` : 'Hello,',
+    requestQuestion(shop),
     `${shop} asked us to send you this. If you have bought from them or had work done by them, they would be grateful for an honest review on Google, whatever your experience was.`,
     `To leave a review:\n${p.reviewLink}`,
     `If you have a question for ${shop}, reply to this email and it will go to them.`,
     'This is a single request. You will not be sent reminders.',
     `--\nSent on behalf of ${shop}${town ? `, ${town}` : ''}, by ${p.tenant.brandName} (${p.tenant.legalEntity}${registeredAddress() ? `, ${registeredAddress()}` : ''}), ${host}.\nTo stop review requests from every shop that uses ${p.tenant.brandName}:\n${p.unsubscribeUrl}`,
   ].join('\n\n') + '\n';
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
+
+/**
+ * The same email with a button, for mail clients that show HTML. Every word is
+ * the text part's; the only addition is the button, which goes to the shop's own
+ * Google review link. Black on white, no images, no tracking.
+ */
+export function requestHtml(p: RequestEmailInput): string {
+  const paras = requestText(p).trim().split('\n\n');
+  const font = "Arial, Helvetica, sans-serif";
+  const para = (t: string) => `<p style="margin:0 0 16px;font-family:${font};font-size:16px;line-height:1.5;color:#000000;">${esc(t).replace(/\n/g, '<br>')}</p>`;
+  const body = paras.map((t, i) => {
+    if (i === 1) return `<h1 style="margin:0 0 16px;font-family:${font};font-size:24px;font-weight:normal;color:#000000;">${esc(t)}</h1>`;
+    if (t.startsWith('To leave a review:')) return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;"><tr><td bgcolor="#000000"><a href="${esc(p.reviewLink)}" style="display:inline-block;padding:14px 24px;font-family:${font};font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;">Leave a review on Google</a></td></tr></table>`;
+    if (t.startsWith('--\n')) return `<p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #cccccc;font-family:${font};font-size:14px;line-height:1.5;color:#333333;">${esc(t.slice(3)).replace(/\n/g, '<br>').replace(esc(p.unsubscribeUrl), `<a href="${esc(p.unsubscribeUrl)}" style="color:#333333;">${esc(p.unsubscribeUrl)}</a>`)}</p>`;
+    return para(t);
+  }).join('\n');
+  return `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="color-scheme" content="light only"><title>${esc(requestQuestion(p.shopName))}</title></head><body style="margin:0;background:#ffffff;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 16px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;"><tr><td>${body}</td></tr></table></td></tr></table></body></html>`;
 }
 
 /** Headers that let a mail client offer its own one-click unsubscribe (RFC 2369 and RFC 8058). */

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   parseRequestCsv, planRequests, emailProblem, normaliseEmail, hashEmail, cleanFirstName, reviewRequestsEnabled,
-  requestText, requestSubject, requestFromName, unsubscribeToken, verifyUnsubscribeToken, unsubscribeUrl, unsubscribeHeaders,
+  requestText, requestHtml, requestSubject, requestFromName, unsubscribeToken, verifyUnsubscribeToken, unsubscribeUrl, unsubscribeHeaders,
   retentionCutoffs, MAX_PER_BATCH, MAX_PER_SHOP_PER_DAY, MAX_PLATFORM_PER_DAY, MAX_ROWS_PER_FILE, REQUEST_ROW_DAYS, REASK_DAYS,
   type PlanContext,
 } from './review-requests';
@@ -165,7 +165,7 @@ describe('the dry run', () => {
     expect(out.status).toBe(200);
     expect(out.body).toMatchObject({ dryRun: true, enabled: true, willSend: 1, excludedCount: 3, headerFound: true, confirmWith: 1 });
     expect(out.body.rows.map((r: any) => [r.row, r.send, r.reason])).toEqual([[2, true, null], [3, false, 'not an email address'], [4, false, 'unsubscribed from review requests'], [5, false, 'already in this file (row 2)']]);
-    expect(out.body.sample).toMatchObject({ to: 'sam@example.invalid', from: '"Example Floors via Stellar Local" <hello@stellarlocal.co.uk>', replyTo: SHOP.contactEmail, subject: 'Would you review Example Floors on Google?' });
+    expect(out.body.sample).toMatchObject({ to: 'sam@example.invalid', from: '"Example Floors via Stellar Local" <hello@stellarlocal.co.uk>', replyTo: SHOP.contactEmail, subject: 'How was your experience with Example Floors?' });
     expect(out.body.sample.text).toMatch(/^Hello Sam,\n/);
     expect(m.send).not.toHaveBeenCalled();
     expect(store.rows).toEqual([]);
@@ -367,8 +367,10 @@ describe('From and Reply-To', () => {
     it('From, Reply-To and the unsubscribe headers reach the provider', async () => {
       const e = composeRequest(SHOP, { email: 'a@example.invalid', firstName: 'Sam', hash: hashEmail('a@example.invalid') }, tenant);
       expect(await sendEmail(e)).toBe(true);
-      expect(calls[0]).toMatchObject({ from: '"Example Floors via Stellar Local" <hello@stellarlocal.co.uk>', to: 'a@example.invalid', reply_to: 'owner@shop.example.com', subject: 'Would you review Example Floors on Google?', headers: e.headers });
-      expect(calls[0].html).toBeUndefined();
+      expect(calls[0]).toMatchObject({ from: '"Example Floors via Stellar Local" <hello@stellarlocal.co.uk>', to: 'a@example.invalid', reply_to: 'owner@shop.example.com', subject: 'How was your experience with Example Floors?', headers: e.headers });
+      // Version two: an HTML part with the button, and the plain-text part beside it.
+      expect(calls[0].html).toMatch(/Leave a review on Google/);
+      expect(calls[0].text).toMatch(/^Hello Sam,/);
     });
     it('every other email is unchanged: no reply_to, no headers, the usual From', async () => {
       await sendEmail({ to: 'a@example.invalid', subject: 's', text: 't', tenant });
@@ -436,5 +438,26 @@ describe('the sender in the footer (wording, Nov 2026)', () => {
       const e = composeRequest(SHOP, { email: 'a@example.invalid', firstName: 'Sam', hash: hashEmail('a@example.invalid') }, tenant);
       expect(JSON.stringify(e)).toContain('Useful for Humans Ltd, 1 Example Street, Testtown, ZZ1 1ZZ');
     } finally { if (before === undefined) delete process.env.LEGAL_REGISTERED_ADDRESS; else process.env.LEGAL_REGISTERED_ADDRESS = before; }
+  });
+});
+
+describe('version two: the question and the button', () => {
+  const input = (firstName: string | null = 'Sam') => ({ shopName: SHOP.name, town: SHOP.town, firstName, reviewLink: SHOP.reviewLink, unsubscribeUrl: unsubscribeUrl(tenant.appUrl, hashEmail('a@example.invalid')), tenant });
+  it('asks "How was your experience with" the shop, in the subject and both parts', () => {
+    expect(requestSubject(SHOP.name)).toBe('How was your experience with Example Floors?');
+    expect(requestText(input())).toMatch(/^Hello Sam,\n\nHow was your experience with Example Floors\?\n/);
+    expect(requestHtml(input())).toContain('How was your experience with Example Floors?');
+  });
+  it('the HTML part has a button to the shop\'s own Google review link, the same words, and the unsubscribe link', () => {
+    const h = requestHtml(input());
+    expect(h).toMatch(new RegExp(`<a href="${SHOP.reviewLink.replace(/[.?]/g, '\\$&')}"[^>]*>Leave a review on Google</a>`));
+    expect(h).toMatch(/honest review on Google, whatever your experience was/);
+    expect(h).toMatch(/\/api\/review-requests\/unsubscribe\?t=/);
+    expect(h).not.toMatch(/<img|<script|\u2014/i);
+    expect(requestHtml(input('<b>x</b>'))).not.toContain('<b>x</b>');
+  });
+  it('the HTML part has no gating and no incentive words either', () => {
+    const words = requestHtml(input()).replace(/<[^>]+>/g, ' ');
+    for (const re of [/\bhappy\b/i, /\bsatisf/i, /\bstars?\b/i, /\bfree\b/i, /\bdiscount/i, /\breward/i, /\bif you (were|are|did|liked|loved)\b/i]) expect(words, `${re}`).not.toMatch(re);
   });
 });
