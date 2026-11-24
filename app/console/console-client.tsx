@@ -1,5 +1,6 @@
 'use client';
 
+import StellarAdminSkin from '@/components/stellar/AdminSkin';
 import { useEffect, useState } from 'react';
 
 const sans = "'DM Sans',sans-serif";
@@ -35,6 +36,7 @@ export default function ConsoleClient({ view }: { view: 'console' | 'league' | '
 
   const wrap = (children: React.ReactNode) => (
     <div style={{ background: C.bg, minHeight: '100vh', padding: '24px 16px', fontFamily: sans, color: C.text }}>
+      <StellarAdminSkin />
       <div style={{ maxWidth: 1000, margin: '0 auto' }}>{children}</div>
     </div>
   );

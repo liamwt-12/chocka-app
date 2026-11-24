@@ -1,5 +1,6 @@
 'use client';
 
+import StellarAdminSkin from '@/components/stellar/AdminSkin';
 import { useState, useMemo } from 'react';
 import PhotoPanel from '@/components/admin/PhotoPanel';
 import ReviewRequestPanel from '@/components/admin/ReviewRequestPanel';
@@ -286,6 +287,7 @@ export default function PilotAdminPage() {
   if (!authed) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: C.bg, padding: 16 }}>
+        <StellarAdminSkin />
         <div style={{ width: '100%', maxWidth: 340, ...card }}>
           <div style={{ fontFamily: mono, fontSize: 13, letterSpacing: '0.1em', marginBottom: 14 }}>PILOT ADMIN</div>
           <input type="password" placeholder="Admin password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load()} style={{ ...input, width: '100%', marginBottom: 10 }} />
@@ -298,6 +300,7 @@ export default function PilotAdminPage() {
 
   return (
     <div style={{ background: C.bg, minHeight: '100vh', padding: '24px 16px', fontFamily: sans, color: C.text }}>
+      <StellarAdminSkin />
       <div style={{ maxWidth: 980, margin: '0 auto' }}>
         <h1 style={{ fontSize: 22, margin: '0 0 4px' }}>Stellar pilot</h1>
         <p style={{ color: C.mid, fontSize: 13, margin: '0 0 16px' }}>

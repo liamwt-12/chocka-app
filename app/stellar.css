@@ -238,3 +238,7 @@ html[data-brand="stellar"] ::selection { background: var(--sl-cream); color: var
 .sl-legal a { color: var(--sl-ink); text-decoration: underline; text-underline-offset: 3px; }
 .sl-legal ul { list-style: disc; padding-left: 1.25em; }
 .sl-legal li + li { margin-top: var(--sl-s2); }
+
+/* ── Internal pages on the Stellar host (pilot admin, console): Lato, square, flat ── */
+html[data-brand="stellar"].sl-admin body, html[data-brand="stellar"].sl-admin body * { font-family: var(--sl-font) !important; }
+html[data-brand="stellar"].sl-admin body * { border-radius: 0 !important; box-shadow: none !important; }
