@@ -228,6 +228,7 @@ describe('dummy run on staging', () => {
     await tryDo('funder_users', () => db.from('funder_users').delete().eq('email', FUNDER_EMAIL));
     await tryDo('live_months', () => db.from('live_months').delete().like('name', `${TEST_PREFIX}%`));
     await tryDo('campaigns', async () => unlessMissing(await db.from('campaigns').delete().like('name', `${TEST_PREFIX}%`)));
+    await tryDo('campaign_briefs', async () => unlessMissing(await db.from('campaign_briefs').delete().like('created_by_name', `Tarkett: ${TEST_PREFIX}%`)));
     notes.push(problems.length ? `CLEAN-UP PROBLEMS: ${problems.join('; ')}` : 'Clean-up ran with no errors.');
 
     const summary = {
@@ -1177,6 +1178,65 @@ describe('dummy run on staging', () => {
         need(log.status === 200 && log.data.views.some((v: any) => v.who === `${TEST_PREFIX}Funder` && v.view === 'campaign_added') && !/@/.test(log.text), `console log: ${log.text.slice(0, 200)}`);
         return `reps imported for 2 shops (dry run first; a file with a problem writes nothing); trend ${d.trend[11].label} ${d.trend[11].average} across ${d.trend[11].shops}; funnel ${JSON.stringify(f)}; ${d.needsCall.length} worth a call; Tarkett added a campaign; ${views1 - views0} views logged`;
       } finally { delete process.env.CAMPAIGNS; }
+    });
+    await step('campaign posts', 'a Tarkett brief reaches every connected shop as a post waiting for approval, hands-off or not, unless the shop opted in; shops accept or decline; Tarkett sees the counts only', async () => {
+      process.env.TARKETT_CONSOLE_ENABLED = 'on';
+      const { createFunderSession } = await mod('lib/funder-auth.ts');
+      const { data: funder } = await db.from('funder_users').select('id').eq('email', FUNDER_EMAIL).single();
+      const cookie = `stellar_funder_session=${createFunderSession(funder.id)}`;
+      const BODY = 'New in our showroom this month: the latest Tarkett luxury vinyl range, in warm oak and stone finishes. Pop in to see the samples and talk to us about your room.';
+      const off = await call('console/briefs', 'POST', '/api/console/briefs', { cookie, body: { body: BODY } });
+      need(off.status === 404, `with CAMPAIGN_POSTS off a brief answered ${off.status}`);
+      process.env.CAMPAIGN_POSTS = 'on';
+      const { data: cUser } = await db.from('users').select('automation_mode').eq('id', shops.c.userId).single();
+      const briefIds: string[] = [];
+      try {
+        // E opts in from its own Settings; C is (made) hands-off, which must not matter.
+        const opt = await call('account/delete', 'PATCH', '/api/account/delete', { cookie: shops.e.cookie, body: { campaign_posts_opt_in: true } });
+        need(opt.status === 200, `opt-in gave ${opt.status}`);
+        await db.from('users').update({ automation_mode: 'hands_off' }).eq('id', shops.c.userId);
+        need((await call('console/briefs', 'POST', '/api/console/briefs', { body: { body: BODY } })).status === 401, 'a brief was taken without a console session');
+        need((await call('console/briefs', 'POST', '/api/console/briefs', { cookie, body: { body: 'Hi' } })).status === 400, 'a two-letter brief was accepted');
+        const { makeJpeg } = await mod('lib/image-test-fixtures.ts');
+        const img = Buffer.from(makeJpeg({ orientation: 1, minBytes: 30_000 })).toString('base64');
+        const sent = await call('console/briefs', 'POST', '/api/console/briefs', { cookie, body: { body: BODY, image: { data: img, name: 'range.jpg' } } });
+        need(sent.status === 200 && sent.data.saved?.id, `brief: ${sent.text.slice(0, 200)}`);
+        briefIds.push(sent.data.saved.id);
+        const { data: posts } = await db.from('scheduled_posts').select('id, profile_id, status, content').eq('campaign_brief_id', sent.data.saved.id);
+        const byKey = (k: string) => posts.find((p: any) => p.profile_id === shops[k].profileId);
+        const connected = ['a', 'b', 'c', 'd', 'e', 'f'].filter((k) => shops[k].profileId);
+        need(posts.length === connected.length && sent.data.saved.shops === connected.length, `posts made: ${posts.length} for ${connected.length} connected shops`);
+        need(byKey('e').status === 'pending_approval' && byKey('c').status === 'awaiting_approval' && posts.filter((p: any) => p.status === 'awaiting_approval').length === connected.length - 1, `statuses: ${JSON.stringify(posts.map((p: any) => p.status))}`);
+        const { data: b1 } = await db.from('campaign_briefs').select('image_path').eq('id', sent.data.saved.id).single();
+        need(b1.image_path && /^campaign-briefs\//.test(b1.image_path), `image path ${b1.image_path}`);
+        // The shop sees it on its Home page, marked; A approves it, B declines it.
+        const dash = await call('dashboard', 'GET', '/api/dashboard', { cookie: A().cookie });
+        need(dash.data.postsToManage.some((p: any) => p.id === byKey('a').id && p.campaign === true && p.waiting), 'shop A does not see the campaign post waiting, marked as Tarkett\'s');
+        need((await call('posts/manage', 'POST', '/api/posts/manage', { cookie: A().cookie, body: { id: byKey('a').id, action: 'approve' } })).status === 200, 'A could not approve');
+        need((await call('posts/manage', 'POST', '/api/posts/manage', { cookie: shops.b.cookie, body: { id: byKey('b').id, action: 'skip' } })).status === 200, 'B could not decline');
+        // A region-only brief reaches the North shop only.
+        const north = await call('console/briefs', 'POST', '/api/console/briefs', { cookie, body: { body: BODY, regions: 'North' } });
+        briefIds.push(north.data.saved.id);
+        need(north.data.saved.shops === 1, `North brief reached ${north.data.saved.shops} shops`);
+        // Tarkett sees counts only.
+        const con = await call('console/data', 'GET', '/api/console/data', { cookie });
+        const r = con.data.briefs.find((x: any) => x.id === sent.data.saved.id).result;
+        need(r.shops === connected.length && r.accepted === 2 && r.declined === 1 && r.waiting === connected.length - 3 && r.ignored === 0, `brief result: ${JSON.stringify(r)}`);
+        need(!/ZZ-TEST Shop|profile_id|retailerId/.test(JSON.stringify(con.data.briefs)), 'the brief results name a shop');
+        return `${connected.length} shops got the post; E (opted in) booked, the rest waiting, including C in hands-off; A accepted, B declined; Tarkett sees ${JSON.stringify(r)}; a North-only brief reached 1 shop; the image was cleaned and stored privately`;
+      } finally {
+        // Out of the way of later steps: these posts were only for this check.
+        if (briefIds.length) {
+          await db.from('scheduled_posts').delete().in('campaign_brief_id', briefIds);
+          const { data: imgs } = await db.from('campaign_briefs').select('image_path').in('id', briefIds);
+          const paths = (imgs || []).map((x: any) => x.image_path).filter(Boolean);
+          if (paths.length) await db.storage.from('shop-photos').remove(paths);
+          await db.from('campaign_briefs').delete().in('id', briefIds);
+        }
+        await db.from('users').update({ automation_mode: cUser?.automation_mode ?? null }).eq('id', shops.c.userId);
+        await db.from('users').update({ campaign_posts_opt_in: false }).eq('id', shops.e.userId);
+        delete process.env.CAMPAIGN_POSTS;
+      }
     });
     await step('console', 'the monthly summary email: off by default; on, one email per named recipient, plain text with a link, once a month', async () => {
       process.env.TARKETT_CONSOLE_ENABLED = 'on';

@@ -96,6 +96,18 @@ export default function SettingsPage() {
           {toast && <p role="status" className={toast === 'Failed' ? 'sl-error' : 'sl-p sl-strong'}>{toast === 'Failed' ? 'Problem: that did not save. Please try again.' : 'Saved.'}</p>}
         </section>
 
+        {d.campaignPosts && (
+          <section className="sl-section sl-stack" aria-labelledby="cp-h">
+            <h2 id="cp-h" className="sl-h2">Tarkett campaign posts</h2>
+            <p className="sl-p sl-muted">Now and then Tarkett writes a post for its shops, about a range or a promotion. Each one waits for you to approve or skip it on your Home page, even if you chose Hands-off. You can let them go up without asking instead.</p>
+            <div className="sl-toggle">
+              <p className="sl-p sl-strong">Put Tarkett&apos;s campaign posts up without asking me</p>
+              <button type="button" role="switch" aria-checked={d.campaignPosts.optIn} aria-label={`Put Tarkett's campaign posts up without asking me: ${d.campaignPosts.optIn ? 'on' : 'off'}`} disabled={saving === 'campaign_posts_opt_in'}
+                className={`sl-btn sl-btn--small sl-toggle-btn${d.campaignPosts.optIn ? '' : ' sl-btn--quiet'}`}
+                onClick={() => { const v = !d.campaignPosts.optIn; setD({ ...d, campaignPosts: { optIn: v } }); save('campaign_posts_opt_in', v); }}>{d.campaignPosts.optIn ? 'On' : 'Off'}</button>
+            </div>
+          </section>
+        )}
         {d.reviewRequests && (
           <section className="sl-section sl-stack" aria-labelledby="rr-h">
             <h2 id="rr-h" className="sl-h2">Ask your customers for a review</h2>

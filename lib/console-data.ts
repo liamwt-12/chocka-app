@@ -15,6 +15,7 @@
  */
 import { scoreTrend, lastMonths, adoptionFunnel, whoNeedsACall, type TrendMonth, type FunnelStep, type CallEntry } from './console-extra';
 import { campaignsEnabled, listCampaignsWithEffect } from './campaign-data';
+import { campaignPostsEnabled, loadBriefs, type BriefView } from './campaign-posts';
 import { pilotStatus, type PilotInvite, type PilotUser } from './pilot';
 import { shopStatus, STATUS_USER_COLUMNS, type StatusInvite } from './shop-status';
 import { ADMIN_LABELS, type ConnectionStatus } from './ownership';
@@ -75,6 +76,8 @@ export interface ConsoleData {
   needsCall: CallEntry[];
   /** Campaigns and the figures during them (CAMPAIGNS=on only), or null. */
   campaigns: Awaited<ReturnType<typeof listCampaignsWithEffect>> | null;
+  /** Campaign posts sent to shops, and how many accepted, declined or ignored each (CAMPAIGN_POSTS=on only). */
+  briefs: BriefView[] | null;
 }
 
 interface Db { from(table: string): any }
@@ -233,7 +236,8 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
   const funnel = adoptionFunnel(shops.map((x) => ({ pilotState: x.pilotState, invited: invitedIds.has(x.retailerId), opened: openedIds.has(x.retailerId) || x.participating, participating: x.participating, quiet: x.quiet })));
   const needsCall = whoNeedsACall(shops.filter((x) => x.participating || x.accessLost || x.held), now);
   const campaigns = campaignsEnabled() ? await listCampaignsWithEffect(db, tenantId, now) : null;
-  return { generatedAt: now.toISOString(), counts, shops, league, summary, trend, funnel, needsCall, campaigns };
+  const briefs = campaignPostsEnabled() ? await loadBriefs(db, tenantId, now) : null;
+  return { generatedAt: now.toISOString(), counts, shops, league, summary, trend, funnel, needsCall, campaigns, briefs };
 }
 
 /** Fields a console response must never contain, checked in tests. */

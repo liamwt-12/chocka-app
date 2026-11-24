@@ -37,6 +37,10 @@ export default function ConsoleClient({ view }: { view: View }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 });
   const [camp, setCamp] = useState({ name: '', regions: '', startDate: '', endDate: '', spend: '' });
   const [campMsg, setCampMsg] = useState('');
+  const [brief, setBrief] = useState({ body: '', regions: '', postOn: '' });
+  const [briefImage, setBriefImage] = useState<{ data: string; name: string } | null>(null);
+  const [briefMsg, setBriefMsg] = useState('');
+  const [briefBusy, setBriefBusy] = useState(false);
 
   const load = async () => {
     const res = await fetch(`/api/console/data?view=${view}`);
@@ -59,6 +63,21 @@ export default function ConsoleClient({ view }: { view: View }) {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { setCampMsg(d.error || 'Not saved.'); return; }
     setCamp({ name: '', regions: '', startDate: '', endDate: '', spend: '' }); setCampMsg('Saved.'); load();
+  };
+
+  const sendBrief = async () => {
+    setBriefMsg(''); setBriefBusy(true);
+    try {
+      const r = await fetch('/api/console/briefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...brief, image: briefImage }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { setBriefMsg(d.error || 'Not sent.'); return; }
+      setBrief({ body: '', regions: '', postOn: '' }); setBriefImage(null);
+      setBriefMsg(`Sent to ${d.saved.shops} ${d.saved.shops === 1 ? 'shop' : 'shops'}. Each one waits for the shop to approve it.`); load();
+    } finally { setBriefBusy(false); }
+  };
+  const pickImage = (f: File | undefined) => {
+    setBriefImage(null); if (!f) return;
+    f.arrayBuffer().then((b) => { let bin = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i++) bin += String.fromCharCode(u[i]); setBriefImage({ data: btoa(bin), name: f.name }); });
   };
 
   const shops = useMemo(() => {
@@ -255,6 +274,32 @@ export default function ConsoleClient({ view }: { view: View }) {
               <Btn small onClick={addCampaign}>Add campaign</Btn>
             </div>
             {campMsg && <p role="status" className="sl-p">{campMsg}</p>}
+          </div>
+        </section>
+      )}
+      {data.briefs && (
+        <section className="sl-section">
+          <h2 className="sl-h2">Campaign posts</h2>
+          <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Write a post once and every connected shop (or the regions you choose) gets it on its Home page. It waits for each shop to approve it, even shops that let us post without asking, unless the shop itself has said campaign posts may go up without asking. A shop can skip it.</p>
+          {data.briefs.length > 0 && (
+            <div className="sl-table-wrap"><table className="sl-table">
+              <thead><tr><th scope="col">Post</th><th scope="col">Goes up</th><th scope="col">Shops</th><th scope="col">Accepted</th><th scope="col">Declined</th><th scope="col">Not answered yet</th><th scope="col">Ignored</th></tr></thead>
+              <tbody>{data.briefs.map((b: any) => (
+                <tr key={b.id}><th scope="row" style={{ fontWeight: 400, maxWidth: 360 }}>{b.body.length > 140 ? `${b.body.slice(0, 140)}…` : b.body}<br /><span className="sl-muted">{b.regions?.length ? b.regions.join(', ') : 'All regions'}{b.hasImage ? ', with an image' : ''}. {b.by}</span></th>
+                  <td>{new Date(b.postOn).toLocaleDateString('en-GB')}</td><td>{b.result.shops}</td><td className="sl-strong">{b.result.accepted}</td><td>{b.result.declined}</td><td>{b.result.waiting}</td><td>{b.result.ignored}</td></tr>
+              ))}</tbody>
+            </table></div>
+          )}
+          <div className="sl-stack" style={{ marginTop: 24 }}>
+            <h3 className="sl-h3">Send a campaign post</h3>
+            <label className="sl-field"><span className="sl-label">The post, as shops&apos; customers will read it</span><textarea className="sl-input" rows={5} value={brief.body} onChange={(e) => setBrief({ ...brief, body: e.target.value })} /></label>
+            <div className="sl-row" style={{ alignItems: 'end' }}>
+              <label className="sl-field" style={{ margin: 0 }}><span className="sl-label">Regions (empty for all)</span><input className="sl-input" value={brief.regions} onChange={(e) => setBrief({ ...brief, regions: e.target.value })} /></label>
+              <label className="sl-field" style={{ margin: 0 }}><span className="sl-label">Goes up on (optional)</span><input className="sl-input" type="date" value={brief.postOn} onChange={(e) => setBrief({ ...brief, postOn: e.target.value })} /></label>
+              <label className="sl-field" style={{ margin: 0 }}><span className="sl-label">Image (optional)</span><input className="sl-input" type="file" accept="image/jpeg,image/png" onChange={(e) => pickImage(e.target.files?.[0])} /></label>
+            </div>
+            <div><Btn onClick={sendBrief} disabled={briefBusy || !brief.body.trim()}>{briefBusy ? 'Sending…' : 'Send to shops for approval'}</Btn></div>
+            {briefMsg && <p role="status" className="sl-p">{briefMsg}</p>}
           </div>
         </section>
       )}
