@@ -1111,6 +1111,30 @@ describe('dummy run on staging', () => {
       return 'refused until SESSION_ACCEPT_LEGACY_COOKIE=false';
     });
     process.env.SESSION_ACCEPT_LEGACY_COOKIE = 'false';
+    await step('terms', 'with TERMS_ACCEPTANCE on, a shop cannot choose how we work or change its listing until it ticks the terms; the tick is recorded with the time and the version; Pause is never blocked', async () => {
+      process.env.TERMS_ACCEPTANCE = 'on';
+      try {
+        const terms = (body?: any) => call('terms', body ? 'POST' : 'GET', '/api/terms', { cookie: shops.d.cookie, ...(body ? { body } : {}) });
+        const before = await terms();
+        need(before.status === 200 && before.data.required === true && before.data.accepted === false && before.data.version, `terms status before: ${before.text.slice(0, 160)}`);
+        const got = await mode('d');
+        const refused = await mode('d', { mode: 'ask_first' });
+        need(refused.status === 403 && refused.data.code === 'terms_required', `choosing a mode before the tick gave ${refused.status}`);
+        const fixRefused = await call('profile-fix', 'POST', '/api/profile-fix', { cookie: shops.d.cookie, body: { step: 'description', text: 'A test description that must not be written.' } });
+        need(fixRefused.status === 403 && fixRefused.data.code === 'terms_required', `a listing change before the tick gave ${fixRefused.status}`);
+        const paused = await mode('d', { paused: true });
+        const resumed = await mode('d', { paused: false });
+        need(paused.status === 200 && resumed.status === 200, `Pause or Resume was blocked by the terms (${paused.status}, ${resumed.status})`);
+        const stale = await terms({ version: 'an-older-version' });
+        need(stale.status === 409, `an out-of-date version was accepted (${stale.status})`);
+        const ok = await terms({ version: before.data.version });
+        const { data: u } = await db.from('users').select('terms_accepted_at, terms_version').eq('id', shops.d.userId).single();
+        need(ok.status === 200 && u.terms_accepted_at && u.terms_version === before.data.version, `the tick was not recorded: ${ok.status} ${JSON.stringify(u)}`);
+        need((await terms()).data.accepted === true, 'the tick did not count');
+        need(!(await db.from('users').select('automation_mode').eq('id', shops.d.userId).single()).data.automation_mode, 'a refused choice was recorded');
+        return `refused before the tick (mode 403, listing change 403), Pause and Resume allowed, stale version refused (409), tick recorded with version ${u.terms_version}; got ${got.status}`;
+      } finally { delete process.env.TERMS_ACCEPTANCE; }
+    });
     await step('hands-off', 'the shop presses one of two buttons; the choice is recorded as its permission, with the time and the wording version; out-of-date wording is refused', async () => {
       const got = await mode('d');
       need(got.data.enabled && got.data.offeredFirst === 'hands_off' && got.data.chosen === false && got.data.mode === 'ask_first', `the choice as offered: ${got.text.slice(0, 200)}`);
@@ -1166,11 +1190,15 @@ describe('dummy run on staging', () => {
       const calls = world.modelCalls.slice(calls0);
       need(calls.length === 1 && !/LOWSTAR/.test(calls[0].user), `model calls: ${calls.length}`);
       const mail = world.emails.slice(em0).filter((e) => e.to === EMAIL('d'));
-      need(mail.length === 1 && /we have replied for you/.test(mail[0].subject) && mail[0].html === '' && mail[0].text.includes('Thank you for your feedback, Lola.') && /undo it in Settings/.test(mail[0].text), `the shop was not told (${mail.map((e) => e.subject)})`);
+      // Hands-off promises an email for every reply we post (wording, Nov 2026): the low one and the 5-star one.
+      const low = mail.filter((e) => /we have replied for you/.test(e.subject));
+      const good = mail.filter((e) => /5-star review/.test(e.subject));
+      need(mail.length === 2 && low.length === 1 && low[0].html === '' && low[0].text.includes('Thank you for your feedback, Lola.') && /undo it in Settings/.test(low[0].text), `the shop was not told about the low review (${mail.map((e) => e.subject)})`);
+      need(good.length === 1 && good[0].html === '' && /We replied for you/.test(good[0].text) && /undo our reply in Settings/.test(good[0].text), `the shop was not emailed the 5-star reply with an undo link (${mail.map((e) => e.subject)})`);
       const { data: stored } = await db.from('review_replies').select('status, reply_content, reviews!inner(profile_id, google_review_id)').eq('reviews.profile_id', shops.d.profileId).eq('reviews.google_review_id', 'rev-d-new-2');
       need(stored?.length === 1 && stored[0].status === 'published', `the holding reply is recorded as ${stored?.map((x: any) => x.status)}`);
       const again = await cron('review-alerts');
-      need(world.emails.slice(em0).filter((e) => e.to === EMAIL('d')).length === 1 && again.status === 200, 'a second run told the shop again');
+      need(world.emails.slice(em0).filter((e) => e.to === EMAIL('d')).length === 2 && again.status === 200, 'a second run told the shop again');
       return 'holding reply posted (the fixed wording), shop told by email with how to undo it; 5-star answered; an old review left alone; one model call, none for the low review';
     });
 
@@ -1447,6 +1475,7 @@ describe('dummy run on staging', () => {
       need((await rr({ action: 'suppress', email: 'not an address' })).status === 400, 'a malformed address was accepted');
 
       process.env.REVIEW_REQUESTS = 'on';
+      process.env.LEGAL_REGISTERED_ADDRESS = '1 Example Street, Testtown, ZZ1 1ZZ'; // made up: the footer must name one
       try {
         // An operator records a "stop" by hand, typed in mixed case with spaces.
         const added = await rr({ action: 'suppress', email: `  ${RR_ADDRESSES[1].toUpperCase().replace('INVALID.EXAMPLE', 'Invalid.Example')} ` });
@@ -1499,7 +1528,7 @@ describe('dummy run on staging', () => {
         need(!stored.includes('@'), 'an address was stored in a review request table');
         return 'off: dry run only, send refused, 0 captured; on: a "stop" added by hand in mixed case left out of D\'s dry run and send; 3 sent to D, each with its unsubscribe link and List-Unsubscribe headers (captured, not sent); one unsubscribed by one-click POST; F\'s file with both of them sent to the other address only; hashes only stored';
       } finally {
-        delete process.env.REVIEW_REQUESTS;
+        delete process.env.REVIEW_REQUESTS; delete process.env.LEGAL_REGISTERED_ADDRESS;
       }
     });
 

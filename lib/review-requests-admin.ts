@@ -2,6 +2,7 @@
  * The operator's two actions for review requests, behind /api/admin/review-requests.
  * The database and the mailer are passed in, so this can be tested with stubs.
  */
+import { registeredAddress } from './legal-address';
 import type { Tenant } from './tenant';
 import { fromWithName } from './email';
 import { reviewRequestsEnabled } from './review-requests';
@@ -38,6 +39,8 @@ export async function handleReviewRequestAction(body: any, ctx: HandleCtx): Prom
   if (body.action === 'dry_run') return { status: 200, body: dryRunView(loaded.shop, prepared, enabled, ctx.tenant) };
 
   if (!enabled) return { status: 403, body: { error: 'Review requests are switched off (REVIEW_REQUESTS). Nothing was sent.', enabled } };
+  // The footer must name the sender with its registered address (docs/wording-review.md).
+  if (!registeredAddress(ctx.env)) return { status: 403, body: { error: 'Set LEGAL_REGISTERED_ADDRESS first: every review request names the sender and its registered address. Nothing was sent.', enabled } };
   if (!confirmationMatches(prepared.plan, body.confirmCount)) {
     return { status: 409, body: { error: `Not sent. Type the number of emails that will go (${prepared.plan.toSend.length}) to confirm. If it has changed since the dry run, run the dry run again first.`, enabled } };
   }

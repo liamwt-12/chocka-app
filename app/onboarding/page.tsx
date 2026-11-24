@@ -59,6 +59,11 @@ export default function OnboardingPage() {
   const [returnTo, setReturnTo] = useState<string>('');
 
   useEffect(() => {
+    // Stellar, TERMS_ACCEPTANCE=on only: the terms are ticked on the connected page first.
+    if (tenant.slug === 'stellar') fetch('/api/terms').then((r) => (r.ok ? r.json() : null)).then((t) => { if (t?.required && !t.accepted) router.replace('/connected'); }).catch(() => {});
+  }, [tenant.slug, router]);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('paid') === 'true') setResumeAtImprove(true);
     // Manager of several listings (or a settings-initiated "change listing") —

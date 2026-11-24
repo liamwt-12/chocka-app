@@ -59,6 +59,7 @@
  * This file is pure: it parses, checks, plans and writes text. It sends nothing
  * and reads no database. lib/review-requests-data.ts does that.
  */
+import { registeredAddress } from './legal-address';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import type { Tenant } from './tenant';
 
@@ -336,7 +337,7 @@ export function requestText(p: RequestEmailInput): string {
     `To leave a review:\n${p.reviewLink}`,
     `If you have a question for ${shop}, reply to this email and it will go to them.`,
     'This is a single request. You will not be sent reminders.',
-    `--\nSent on behalf of ${shop}${town ? `, ${town}` : ''}, by ${p.tenant.brandName} (${p.tenant.legalEntity}), ${host}.\nTo stop review requests from every shop that uses ${p.tenant.brandName}:\n${p.unsubscribeUrl}`,
+    `--\nSent on behalf of ${shop}${town ? `, ${town}` : ''}, by ${p.tenant.brandName} (${p.tenant.legalEntity}${registeredAddress() ? `, ${registeredAddress()}` : ''}), ${host}.\nTo stop review requests from every shop that uses ${p.tenant.brandName}:\n${p.unsubscribeUrl}`,
   ].join('\n\n') + '\n';
 }
 

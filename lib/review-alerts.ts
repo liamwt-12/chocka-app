@@ -76,7 +76,9 @@ export interface ReviewFacts {
 export function planForReview(f: ReviewFacts): { reply: ReplyAction; alert: AlertKind } {
   const replying = f.repliesOn && !f.paused;
   if (aiReplyAllowed(f.rating)) {
-    if (replying) return { reply: 'ai_publish', alert: f.alertsOn ? 'good' : 'none' };
+    // In hands-off the shop is emailed every reply we post, whatever REVIEW_ALERT_EMAILS says:
+    // the hands-off wording promises it (lib/automation-mode.ts).
+    if (replying) return { reply: 'ai_publish', alert: f.alertsOn || f.handsOff ? 'good' : 'none' };
     return { reply: 'none', alert: f.alertsOn && f.sinceJoining ? 'good' : 'none' };
   }
   // 1 to 3 stars, or a rating we could not read: never AI wording.

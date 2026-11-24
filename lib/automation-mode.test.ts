@@ -149,10 +149,15 @@ describe('the choice is two buttons, and nothing is ticked in advance', () => {
 });
 
 describe('the wording', () => {
-  it('promises pause and undo, says the shop is told, and makes no claim about results', () => {
+  it('says each post is emailed first with a cancel link, each reply is emailed with an undo link, how to leave, that holds stay, and makes no claim about results', () => {
     const all = [HANDS_OFF_WORDING.summary, ...HANDS_OFF_WORDING.points, HANDS_OFF_WORDING.permission, ASK_FIRST_WORDING.summary, ...ASK_FIRST_WORDING.points].join(' ');
-    expect(all).toMatch(/Pause and Undo are always one tap away/);
-    expect(all).toMatch(/we tell you straight away/);
+    expect(all).toMatch(/Before it goes up, we email it to your shop's own address, in plain text, with a link to cancel it/);
+    expect(all).toMatch(/email you each reply with a link to undo it/);
+    expect(all).toMatch(/email you straight away/);
+    expect(all).toMatch(/switch to Ask me first at any time/);
+    expect(all).toMatch(/turns posts and replies off/);
+    expect(all).toMatch(/stays on hold/);
+    expect(all).not.toMatch(/\bfree\b|\u2014/i);
     expect(all).toMatch(/until you tell us to stop/);
     expect(all).not.toMatch(/guarantee|more customers|rank|£/i);
   });

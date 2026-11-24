@@ -4,6 +4,7 @@
  * the saving and the "this is not my shop" form; this only draws them.
  */
 import AutomationChoice from '@/components/AutomationChoice';
+import { TermsGate } from './TermsGate';
 import { Page, Header, Footer, Btn, Eyebrow, Notice, RoundIcon, EndMark } from './ui';
 
 type Field = 'auto_post_enabled' | 'auto_reply_enabled';
@@ -63,6 +64,7 @@ export function StellarConnected({ shop, note, canStartAgain, onStartAgain, swit
 
         {note && <div style={{ marginBottom: 24 }}><Notice title={note.title}><p className="sl-p">{note.message}</p><p className="sl-p" style={{ marginTop: 6 }}>{note.nextStep}</p></Notice></div>}
 
+        <TermsGate>
         <section className="sl-section sl-stack">
           <h2 className="sl-h2">See what we could improve</h2>
           <p className="sl-p sl-muted">We look at your listing and suggest changes: your description, services, opening hours, replies to reviews. You read each one and tick what you want. Takes about two minutes.</p>
@@ -70,6 +72,7 @@ export function StellarConnected({ shop, note, canStartAgain, onStartAgain, swit
         </section>
 
         <AutomationChoice variant="onboarding" cardStyle={{}}>{switches}</AutomationChoice>
+        </TermsGate>
 
         <section className="sl-section sl-stack">
           <Btn href="/dashboard" quiet blockPhone>Done for now</Btn>

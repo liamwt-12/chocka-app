@@ -108,8 +108,11 @@ describe('what never happens, in any combination', () => {
     const posted = (r: string) => (r === 'ai_publish' || r === 'holding_publish' ? r : 'nothing');
     for (const f of all) expect(posted(planForReview({ ...f, alertsOn: true }).reply)).toBe(posted(planForReview({ ...f, alertsOn: false }).reply));
   });
-  it('the new "good review" email is only ever sent with the switch on', () => {
-    for (const f of all) if (!f.alertsOn) expect(planForReview(f).alert).not.toBe('good');
+  it('the "good review" email is only ever sent with the switch on, or in hands-off for a reply we posted', () => {
+    for (const f of all) if (!f.alertsOn) {
+      const plan = planForReview(f);
+      if (plan.alert === 'good') expect(f.handsOff && plan.reply === 'ai_publish').toBe(true);
+    }
   });
 });
 

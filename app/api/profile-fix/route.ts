@@ -4,6 +4,7 @@ import { refreshAccessToken, isDeadGrant } from '@/lib/google';
 import { decryptSecret, userTokenAad } from '@/lib/secrets';
 import { resolveAccess, MANAGER_EMBED } from '@/lib/managed-access';
 import { getSessionUserId } from '@/lib/session';
+import { termsAcceptanceRequired, termsBlock, TERMS_REQUIRED_RESPONSE } from '@/lib/terms-acceptance';
 import {
   applyDescription, applyServices, applyCategories, applyHours, applySpecialHours, applyWebsite, applyReply, applyReplies, queueLowStar, scheduleFirstPost,
   measureListing, plainProblem, STEPS, type FixContext, type FixStep, type StepResult,
@@ -38,6 +39,12 @@ export async function POST(request: NextRequest) {
   const step = body?.step as FixStep | 'finish' | 'replies';
   if (step !== 'finish' && step !== 'replies' && !STEPS.includes(step as FixStep)) {
     return NextResponse.json({ error: 'Unknown step', code: 'unknown_step' }, { status: 400 });
+  }
+
+  // The terms tick (Stellar, TERMS_ACCEPTANCE=on only): no change to the listing before it.
+  if (step !== 'finish' && termsAcceptanceRequired()) {
+    const { data: t } = await supaAdmin.from('users').select('terms_accepted_at, terms_version, tenants ( slug )').eq('id', userId).maybeSingle();
+    if (termsBlock(t as any)) return NextResponse.json(TERMS_REQUIRED_RESPONSE, { status: 403 });
   }
 
   try {

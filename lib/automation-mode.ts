@@ -44,19 +44,21 @@ export type AutomationMode = 'hands_off' | 'ask_first';
  *
  * DRAFT: needs solicitor review before HANDS_OFF_MODE is switched on.
  */
-export const HANDS_OFF_WORDING_VERSION = '2026-11-20-draft';
+export const HANDS_OFF_WORDING_VERSION = '2026-11-24-draft';
 
 /** What the shop reads before it chooses. {brand} is the brand name. DRAFT: needs solicitor review. */
 export const HANDS_OFF_WORDING = {
   title: 'Hands-off',
-  summary: 'We post and reply for you until you say otherwise.',
+  summary: 'We post and reply on your Google listing without asking you first, until you say otherwise.',
   points: [
-    'We put a short post on your Google listing each week. You see each one before it goes up and can stop it.',
-    'We reply to your 4 and 5 star reviews.',
-    'If you get a 1, 2 or 3 star review we post one short, polite reply that asks the customer to contact you, and we tell you straight away. It is the same careful wording every time.',
+    'Each week we put a short post on your listing. Before it goes up, we email it to your shop\'s own address, in plain text, with a link to cancel it.',
+    'We reply to your 4 and 5 star reviews, and email you each reply with a link to undo it.',
+    'If you get a 1, 2 or 3 star review, we post one short, polite reply asking the customer to contact you, and email you straight away. It is the same careful wording every time, never written by AI.',
     'Pause and Undo are always one tap away in Settings.',
+    'You can switch to Ask me first at any time in Settings. That turns posts and replies off until you turn on the ones you want.',
+    'A listing waiting for a check, by Google or by us, stays on hold: nothing goes on it until the check is done.',
   ],
-  permission: 'By choosing Hands-off you give {brand} permission to post and reply on your Google listing for you, as described here, until you tell us to stop.',
+  permission: 'By choosing Hands-off you give {brand} permission to post and reply on your Google listing in your shop\'s name, as described here, until you tell us to stop.',
   button: 'Start hands-off',
 } as const;
 

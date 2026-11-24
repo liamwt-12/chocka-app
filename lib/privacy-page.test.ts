@@ -8,15 +8,20 @@ const html = readFileSync(new URL('../stellar-site/privacy/index.html', import.m
 const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 describe('the public privacy page', () => {
-  it('says nothing about review requests, or collecting customers\' contact details for them', () => {
-    expect(text).not.toMatch(/review[- ]requests?/i);
-    expect(text).not.toMatch(/Customer data/);
-    expect(text).not.toMatch(/gentle reminder|STOP option|customer's contact details|customers whose details/i);
+  it('describes review requests only as something a shop may use, with the agreed rules, and says nothing about reminders', () => {
+    // Wording, Nov 2026: the notice now covers review requests (the shop as controller,
+    // the do-not-email list as ours, the retention periods). It is still off in production.
+    expect(text).toMatch(/If your shop uses review requests/);
+    expect(text).toMatch(/30 days/);
+    expect(text).toMatch(/12 months/);
+    expect(text).toMatch(/keep only the one-way code/);
+    expect(text).not.toMatch(/gentle reminder|STOP option|reminders will/i);
   });
 
-  it('still covers what the service does do', () => {
-    for (const s of ['Google Business Profile management scope', 'Legal basis', 'Who processes data for us', 'How long we keep it', 'Your rights', 'privacy@stellarlocal.co.uk']) expect(text).toContain(s);
-    expect(text).toMatch(/Last updated: \d{1,2} [A-Z][a-z]+ 20\d\d/);
+  it('still covers what the service does do, and says what Tarkett receives', () => {
+    for (const s of ['What we hold', 'Where your business details came from', 'Your Google account', 'What Tarkett receives', 'Who helps us', 'How long we keep it', 'Your rights', 'privacy@stellarlocal.co.uk', 'Useful for Humans Ltd']) expect(text).toContain(s);
+    expect(text).toMatch(/Last updated \d{1,2} [A-Z][a-z]+ 20\d\d/);
+    expect(text).not.toMatch(/\bfree\b|\u2014/i);
   });
 
   it('is well formed: every table, row, paragraph and section that opens also closes', () => {

@@ -1,84 +1,75 @@
 <!doctype html>
 <html lang="en-GB">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Privacy Policy · Stellar Local</title>
-  <meta name="description" content="How Stellar Local handles retailer and customer data." />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 3 C54 40 60 46 97 50 C60 54 54 60 50 97 C46 60 40 54 3 50 C40 46 46 40 50 3 Z' fill='%23B8923C'/%3E%3C/svg%3E" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy notice | Stellar Local</title>
+  <meta name="description" content="How Stellar Local handles information.">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/assets/star-black.svg" type="image/svg+xml">
+  <style>
+    @font-face { font-family: 'Lato'; font-weight: 300; font-display: swap; src: url('/assets/fonts/lato-light.woff2') format('woff2'); }
+    @font-face { font-family: 'Lato'; font-weight: 400; font-display: swap; src: url('/assets/fonts/lato-normal.woff2') format('woff2'); }
+    @font-face { font-family: 'Lato'; font-weight: 700; font-display: swap; src: url('/assets/fonts/lato-bold.woff2') format('woff2'); }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #fff; color: #000; font-family: 'Lato', -apple-system, 'Segoe UI', sans-serif; font-size: 18px; line-height: 1.6; }
+    a { color: inherit; text-underline-offset: 3px; } a:focus-visible { outline: 3px solid #000; outline-offset: 3px; }
+    .skip { position: absolute; left: -9999px; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; background: #000; color: #fff; } .skip:focus { left: 8px; top: 8px; }
+    header { border-bottom: 1px solid #000; display: flex; justify-content: center; }
+    header img { display: block; width: 160px; height: auto; margin: 20px; }
+    main { max-width: 760px; margin: 0 auto; padding: 48px 20px 32px; }
+    .eyebrow { font-size: 16px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; margin: 0; }
+    h1 { font-weight: 300; font-size: clamp(36px, 6vw, 60px); line-height: 1.08; margin: 12px 0 8px; }
+    h2 { font-weight: 700; font-size: 19px; margin: 40px 0 8px; }
+    p, li { max-width: 42em; } p { margin: 0 0 10px; } .muted { color: #333; } .lead { font-weight: 300; font-size: 22px; line-height: 1.45; margin-top: 20px; }
+    ul { padding-left: 1.25em; margin: 10px 0; } li + li { margin-top: 6px; }
+    footer { border-top: 1px solid #000; padding: 12px 0 48px; }
+    footer .in { max-width: 760px; margin: 0 auto; padding: 0 20px; display: flex; flex-wrap: wrap; gap: 0 24px; align-items: center; }
+    footer a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+    .end { display: block; width: 36px; height: 36px; margin-top: 40px; }
+  </style>
 </head>
 <body>
-  <div class="doc">
-    <header>
-      <a class="wordmark" href="/">
-        <svg class="star" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 3 C54 40 60 46 97 50 C60 54 54 60 50 97 C46 60 40 54 3 50 C40 46 46 40 50 3 Z" /></svg>
-        Stellar Local <span class="by">a brand by Tarkett</span>
-      </a>
-      <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: 19 November 2026</p>
-    </header>
-
-    <p>This policy explains what information Stellar Local collects, why, and what we do with it. Stellar Local is a service that manages a retailer's Google Business Profile on their behalf. It is operated by <strong>Useful for Humans Ltd</strong> ("we", "us"), the data controller, under the Stellar Local brand for the Tarkett retailer network.</p>
-
-    <h2>Who we are</h2>
-    <ul>
-      <li><strong>Controller:</strong> Useful for Humans Ltd (trading as Stellar Local).</li>
-      <li><strong>ICO registration:</strong> ZC200994.</li>
-      <li><strong>Contact:</strong> <a href="mailto:privacy@stellarlocal.co.uk">privacy@stellarlocal.co.uk</a>.</li>
-    </ul>
-
-    <h2>What the service does</h2>
-    <p>With a retailer's permission, Stellar Local connects to their Google Business Profile and helps keep it active: publishing posts, replying to reviews, adding profile information, and reading back performance figures. The retailer connects their Google account using Google's OAuth sign-in and grants the <strong>Google Business Profile management scope</strong> (<code>https://www.googleapis.com/auth/business.manage</code>). That permission lets us act on the listings the retailer manages. The retailer stays the owner and can remove our access at any time from their Google account.</p>
-
-    <h2>Information we hold</h2>
-    <table>
-      <thead><tr><th>Data</th><th>Why we hold it</th></tr></thead>
-      <tbody>
-        <tr><td>Business name, contact name, contact email, and phone number</td><td>To set up and run the retailer's account and to contact them about the service.</td></tr>
-        <tr><td>A Google authorisation token (OAuth refresh token)</td><td>To act on the retailer's Google Business Profile on their behalf. It travels over encrypted connections and is held in an access-controlled database, and is never shown to anyone. Encryption at rest is being rolled out.</td></tr>
-        <tr><td>Profile content from Google (business details, posts, reviews, photos)</td><td>To audit the listing, generate posts and replies, and show the retailer what has been done.</td></tr>
-        <tr><td>Performance metrics from Google (how often the profile was found, calls, direction requests, review counts)</td><td>To report results to the retailer and to Tarkett at network level in aggregate.</td></tr>
-      </tbody>
-    </table>
-
-    <h2>Legal basis</h2>
-    <p>For retailer account data and acting on the Google profile, our legal basis is the performance of our contract with the retailer (and Tarkett as the funder of the service). For service and security communications, our basis is our legitimate interest in running the service safely.</p>
-
-    <h2>Who processes data for us</h2>
-    <p>We use a small number of trusted providers to run the service. They process data on our instructions:</p>
-    <table>
-      <thead><tr><th>Provider</th><th>Purpose</th></tr></thead>
-      <tbody>
-        <tr><td>Google (Business Profile APIs)</td><td>The listing we manage and the source of profile and performance data.</td></tr>
-        <tr><td>Supabase</td><td>Database and storage for account and profile data.</td></tr>
-        <tr><td>Netlify</td><td>Application hosting and content delivery.</td></tr>
-        <tr><td>Resend</td><td>Sending service and report emails.</td></tr>
-        <tr><td>Twilio</td><td>Sending SMS messages.</td></tr>
-        <tr><td>Anthropic (Claude)</td><td>Generating draft posts and review replies from the profile's own information. Drafts are produced for the retailer; customer contact details are not sent for this purpose.</td></tr>
-      </tbody>
-    </table>
-
-    <h2>Google API Services User Data Policy</h2>
-    <div class="callout">
-      <p>Stellar Local's use and transfer of information received from Google APIs to any other app will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements. We use Google user data solely to provide and improve the Business Profile management service the retailer has asked for. We do not use it for advertising, we do not sell it, and we do not allow humans to read it except where needed to run the service, with the retailer's permission, or as required by law.</p>
-    </div>
-
-    <h2>How long we keep it</h2>
-    <p>We keep account and profile data for as long as the retailer uses the service. If a retailer disconnects or asks us to close their account, we remove our Google access and delete their account data within 30 days, except where we must keep limited records to meet a legal obligation.</p>
-
-    <h2>Your rights</h2>
-    <p>Retailers, and anyone else whose personal data we hold, have the right to access their data, to have it corrected or deleted, to restrict or object to processing, and to data portability. To exercise any of these, email <a href="mailto:privacy@stellarlocal.co.uk">privacy@stellarlocal.co.uk</a>. You can also complain to the Information Commissioner's Office at <a href="https://ico.org.uk" target="_blank" rel="noopener">ico.org.uk</a>, though we would like the chance to help first.</p>
-
-    <h2>Changes to this policy</h2>
-    <p>If we change this policy we will update the date at the top of this page and, for material changes, let retailers know by email.</p>
-
-    <footer>
-      <a href="/">Stellar Local</a> &nbsp;·&nbsp; <a href="/terms">Terms</a> &nbsp;·&nbsp; Operated by Useful for Humans Ltd
-    </footer>
-  </div>
+  <a class="skip" href="#main">Skip to the content</a>
+  <header><a href="/"><img src="/assets/logo-secondary-black.svg" width="160" height="46" alt="Stellar, a brand by Tarkett"></a></header>
+  <main id="main">
+    <p class="eyebrow">Stellar Local</p>
+    <h1>Privacy notice</h1>
+    <p class="muted">Last updated 24 November 2026</p>
+    <p class="lead">This notice explains what information Stellar Local holds, why, who sees it, and your rights under UK data protection law. Stellar Local is run by Useful for Humans Ltd, which is responsible for your information as described here.</p>
+    <h2 id="hold">What we hold</h2>
+    <ul><li>Your account: your name and email address from your Google sign-in, and a mobile number only if you give us one.</li><li>Your Google listing: its details (name, address, opening hours, description, services and categories), its reviews and our replies, and the performance figures Google provides (calls, direction requests, website clicks, views and searches).</li><li>What we do: every post, reply and change we make, with what it replaced, so it can be undone.</li><li>Your choices: how you chose to work (Hands-off or Ask me first) and your acceptance of the terms, each with the time and the version of the wording you saw.</li><li>Your answers about how your shop sounds, if you give them.</li><li>Your score: our assessment of your listing, out of 100, each time we measure it.</li></ul>
+    <h2 id="source">Where your business details came from</h2>
+    <p>We held a record about your business before you joined, and you did not give it to us. In June 2026 we took a copy of Tarkett's public UK store locator (home.tarkett.co.uk/en_GB/store-locator). From it we hold your business name, the town and country you trade in, your address, postcode and map position, your website address and, where Tarkett published one, a contact email address.</p>
+    <p>We then looked up your Google listing and recorded your Google rating, how many reviews and photos it has, whether it links to a website and an identifier for the listing, and from those a score. That score is our own assessment. Google does not publish it and neither does Tarkett.</p>
+    <p>Our lawful basis is legitimate interests: we need to know which retailers are in Tarkett's programme, and how their Google listings look, in order to offer them the service. You can object at any time, without giving a reason and without having an account, and we will remove your record. Write to <a href="mailto:privacy@stellarlocal.co.uk">privacy@stellarlocal.co.uk</a>.</p>
+    <p>Until your shop joins, nobody outside Stellar Local is given your score or anything we recorded about your listing.</p>
+    <h2 id="use">How we use it</h2>
+    <p>Only to run Stellar Local for your shop: to read your listing, suggest changes, make the ones you allow, post and reply as you have chosen, keep the record that lets you undo anything, and send your monthly report. We do not sell your information and we do not use it for advertising.</p>
+    <h2 id="google">Your Google account</h2>
+    <p>When you connect, Google asks your permission for us to manage your business listing. We cannot see your emails, photos, files or calendar. We store the access Google gives us in encrypted form, and you can remove it at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
+    <h2 id="tarkett">What Tarkett receives</h2>
+    <p>When your shop joins, Tarkett receives:</p>
+    <ul><li>your shop's name and the details on your Google listing</li><li>your score, and how it changes over time</li><li>what we do on your listing: posts, review replies and changes</li><li>your review ratings</li><li>your Google performance figures: calls, direction requests, website clicks and searches</li></ul>
+    <p>Tarkett never receives your customers' details, any list of customers you give us for review requests or your Google login details. You accept this when you join.</p>
+    <h2 id="requests">Review requests</h2>
+    <p>If your shop uses review requests, the shop is the controller of its customers' details and we process them for the shop. We keep the do-not-email list ourselves, as the controller of that list.</p>
+    <p>We keep: a record of each email sent for 30 days; a record that a shop has already asked a customer, for 12 months, so nobody is asked twice; and the do-not-email list, with no end date. All three are kept as one-way codes made from the email address, not the address itself. Customer addresses are deleted once the emails have been sent.</p>
+    <p>If someone on the do-not-email list asks us to erase their information, we keep only the one-way code, because it is the minimum we need to make sure they are never emailed again.</p>
+    <h2 id="processors">Who helps us</h2>
+    <p>We use: Supabase (our database), Netlify (hosting the app), Google (your listing), Anthropic (the AI model that helps write posts and replies) and Resend (sending email). Each handles information only to provide its part of the service.</p>
+    <h2 id="decisions">Automated decisions</h2>
+    <p>We do not make decisions about you, by computer alone, that have legal or similarly significant effects. Your score is an assessment of a listing, not a decision about you.</p>
+    <h2 id="retention">How long we keep it</h2>
+    <p>We keep your account information while your account is open. When you delete it, we delete your account and everything attached to it within 30 days, except the record of changes we made to your listing. We keep that, without your name or email address, so that any change can still be traced or put back.</p>
+    <p>The record of your business described above is separate from your account and is not deleted with it, because it is a record of Tarkett's retailer programme. We review it by hand. If you want it erased too, write to <a href="mailto:privacy@stellarlocal.co.uk">privacy@stellarlocal.co.uk</a>. You do not need an account to ask.</p>
+    <h2 id="rights">Your rights</h2>
+    <p>You can ask to see, correct, delete or take a copy of your information, and you can object to us holding your business details at all. You can delete your account in Settings at any time. For anything else, write to <a href="mailto:privacy@stellarlocal.co.uk">privacy@stellarlocal.co.uk</a>.</p>
+    <p>You can also complain to the Information Commissioner's Office at <a href="https://ico.org.uk/make-a-complaint/">ico.org.uk/make-a-complaint</a>. We would rather you told us first, but you do not have to.</p>
+    <h2 id="contact">Contact</h2>
+    <p>Useful for Humans Ltd. <a href="mailto:privacy@stellarlocal.co.uk">privacy@stellarlocal.co.uk</a></p>
+    <img class="end" src="/assets/star-black.svg" alt="">
+  </main>
+  <footer><div class="in"><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><span class="muted">Operated by Useful for Humans Ltd</span></div></footer>
 </body>
 </html>

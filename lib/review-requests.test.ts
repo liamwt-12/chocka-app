@@ -20,7 +20,7 @@ const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
 const NOW = new Date('2026-11-21T12:00:00Z');
 const PLACE = 'ChIJexampleexampleexample01';
 const SHOP: RequestShop = { id: '11111111-2222-4333-8444-555555555555', tenantId: 'tenant-1', name: 'Example Floors', town: 'Exampleton', contactEmail: 'owner@shop.example.com', reviewLink: `https://search.google.com/local/writereview?placeid=${PLACE}` };
-const ON = { REVIEW_REQUESTS: 'on' };
+const ON = { REVIEW_REQUESTS: 'on', LEGAL_REGISTERED_ADDRESS: '1 Example Street, Testtown, ZZ1 1ZZ' };
 const OFF = {};
 const empty = (): PlanContext => ({ shopEmail: SHOP.contactEmail, suppressed: new Set(), askedBefore: new Map(), sentTodayShop: 0, sentTodayPlatform: 0 });
 const csvOf = (n: number, start = 0) => Array.from({ length: n }, (_, i) => `person${start + i}@example.invalid`).join('\n');
@@ -421,5 +421,20 @@ describe('where it lives', () => {
     const route = src('../app/api/admin/review-requests/route.ts');
     expect(route).toMatch(/verifyAdminAuth\(/);
     expect(route).toMatch(/handleReviewRequestAction\(/);
+  });
+});
+
+describe('the sender in the footer (wording, Nov 2026)', () => {
+  it('names the provider and its registered address once the address is set', async () => {
+    const { registeredAddress } = await import('./legal-address');
+    expect(registeredAddress({})).toBeNull();
+    expect(registeredAddress({ LEGAL_REGISTERED_ADDRESS: 'x' })).toBeNull();
+    expect(registeredAddress({ LEGAL_REGISTERED_ADDRESS: '1 Example Street,\nTesttown' })).toBe('1 Example Street, Testtown');
+    const before = process.env.LEGAL_REGISTERED_ADDRESS;
+    process.env.LEGAL_REGISTERED_ADDRESS = '1 Example Street, Testtown, ZZ1 1ZZ';
+    try {
+      const e = composeRequest(SHOP, { email: 'a@example.invalid', firstName: 'Sam', hash: hashEmail('a@example.invalid') }, tenant);
+      expect(JSON.stringify(e)).toContain('Useful for Humans Ltd, 1 Example Street, Testtown, ZZ1 1ZZ');
+    } finally { if (before === undefined) delete process.env.LEGAL_REGISTERED_ADDRESS; else process.env.LEGAL_REGISTERED_ADDRESS = before; }
   });
 });
