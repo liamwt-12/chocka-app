@@ -113,11 +113,34 @@ export function normaliseEmail(s: string): string {
 }
 
 /**
- * The hash stored in place of an address. SHA-256 of the normalised address,
- * with a fixed prefix so it matches no other use of SHA-256 on email addresses.
- * Unkeyed on purpose: see the header.
+ * The one-way code stored in place of an address (Nov 2026: keyed). HMAC-SHA256
+ * of the normalised address with REVIEW_REQUEST_HASH_KEY, so someone holding the
+ * tables cannot test a guessed address against them without the key too.
+ *
+ * THE KEY MUST NEVER CHANGE. If it did, every code on the do-not-email list would
+ * stop matching and people who said stop could be emailed again. Set it once, keep
+ * it with the other secrets, and never rotate it. Without it, nothing is coded at
+ * all: hashEmail throws, so nothing can be sent or added to the list.
  */
-export function hashEmail(email: string): string {
+export const HASH_KEY_SETTING = 'REVIEW_REQUEST_HASH_KEY';
+export function hashKeyProblem(env: Record<string, string | undefined> = process.env): string | null {
+  const k = (env[HASH_KEY_SETTING] || '').trim();
+  return k.length >= 32 ? null : `${HASH_KEY_SETTING} is not set (it needs at least 32 characters), so customer addresses cannot be coded. Nothing was sent or recorded.`;
+}
+export function hashEmail(email: string, env: Record<string, string | undefined> = process.env): string {
+  const problem = hashKeyProblem(env);
+  if (problem) throw new Error(problem);
+  return createHmac('sha256', (env[HASH_KEY_SETTING] as string).trim()).update(`review-request-email:v2:${normaliseEmail(email)}`).digest('hex');
+}
+
+/**
+ * The code version one stored: plain SHA-256, no key. Never written any more. It is
+ * still MATCHED (read only) wherever the lists are checked, so an address put on
+ * the do-not-email list, or asked by a shop, before the change is still left out.
+ * Rows with these codes in the 30-day and 12-month records age out on their own;
+ * the do-not-email list keeps them, because it is permanent.
+ */
+export function legacyHashEmail(email: string): string {
   return createHash('sha256').update(`review-request-email:v1:${normaliseEmail(email)}`).digest('hex');
 }
 
@@ -245,6 +268,8 @@ export interface PlanLine {
   firstName: string | null;
   firstNameDropped: boolean;
   hash: string | null;
+  /** The version-one code for the same address, matched (never written) so older records still count. */
+  legacyHash?: string | null;
   send: boolean;
   /** Why it will not be sent, in words for the operator. Null when it will be. */
   reason: string | null;
@@ -276,19 +301,20 @@ export function planRequests(rows: ParsedRow[], ctx: PlanContext): Plan {
     if (r.problem) return { ...base, hash: null, send: false, reason: r.problem };
     const norm = normaliseEmail(r.email);
     const hash = hashEmail(r.email);
-    const out = (reason: string) => ({ ...base, hash, send: false, reason });
+    const legacyHash = legacyHashEmail(r.email);
+    const out = (reason: string) => ({ ...base, hash, legacyHash, send: false, reason });
     if (ctx.shopEmail && norm === normaliseEmail(ctx.shopEmail)) return out("the shop's own address");
     const earlier = seen.get(norm);
     if (earlier !== undefined) return out(`already in this file (row ${earlier})`);
     seen.set(norm, r.row);
-    if (ctx.suppressed.has(hash)) return out('unsubscribed from review requests');
-    const asked = ctx.askedBefore.get(hash);
+    if (ctx.suppressed.has(hash) || ctx.suppressed.has(legacyHash)) return out('unsubscribed from review requests');
+    const asked = ctx.askedBefore.get(hash) ?? ctx.askedBefore.get(legacyHash);
     if (asked) return out(`already asked by this shop on ${day(asked)}`);
     if (taken >= MAX_PER_BATCH) return out(`over the limit of ${MAX_PER_BATCH} for one send: send the rest next`);
     if (taken >= shopLeft) return out(`over this shop's limit of ${MAX_PER_SHOP_PER_DAY} in 24 hours`);
     if (taken >= platformLeft) return out(`over the limit of ${MAX_PLATFORM_PER_DAY} in 24 hours for all shops`);
     taken++;
-    return { ...base, hash, send: true, reason: null };
+    return { ...base, hash, legacyHash, send: true, reason: null };
   });
   return {
     lines,

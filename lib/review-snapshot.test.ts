@@ -72,6 +72,10 @@ describe('never from fewer than three shops', () => {
     expect(n).toMatchObject({ rating: null, totalReviews: null, shareAnswered: null });
     expect(n.note).toMatch(/shown from 3 shops, so that a network figure is never one shop's own/);
   });
+  it('Tarkett\'s console has no floor: it sees each shop\'s own rating anyway', () => {
+    expect(networkReviews([shop()], NOW, 1)).toMatchObject({ rating: 4.5, ratedShops: 1 });
+    expect(src('./network-summary.ts')).toMatch(/networkReviews\(reviews, now, 1\)/);
+  });
   it('three shops: both', () => {
     expect(networkReviews([shop(), shop(), shop()], NOW)).toMatchObject({ rating: 4.5, totalReviews: 300, shareAnswered: 80 });
   });
@@ -104,12 +108,12 @@ describe('in the monthly summary and the console', () => {
     expect(s.reviews).toMatchObject({ rating: 4.5, totalReviews: 300, shareAnswered: 80 });
     expect(buildNetworkSummary([], { ranked: [] }, [], 'November 2026').reviews).toMatchObject({ rating: null, shareAnswered: null });
   });
-  it('carries no per-shop review figure, no review text and no forbidden field', () => {
+  it('carries no review text and no forbidden field; each shop row carries its own public rating and count only', () => {
     const s = buildNetworkSummary([], { ranked: [] }, [], 'November 2026', [shop(), shop(), shop()], NOW);
     expect(Object.keys(s.reviews).sort()).toEqual(['answeredShops', 'note', 'ratedShops', 'rating', 'shareAnswered', 'shopsWithoutFigures', 'totalReviews']);
     for (const f of FORBIDDEN_CONSOLE_FIELDS) expect(JSON.stringify(s.reviews)).not.toContain(`"${f}"`);
-    // The per-shop rows the console sends carry no review totals at all.
-    expect(src('./console-data.ts')).not.toMatch(/shop\.review|reviewRating|review_rating:/);
+    expect(src('./console-data.ts')).toMatch(/shop\.rating = /);
+    expect(src('./console-data.ts')).not.toMatch(/select\([^)]*(comment|reviewer)/i);
   });
   it('the console only counts a live shop, as decided in the one place', () => {
     expect(src('./console-data.ts')).toMatch(/reviewTotals\.push\(\{ live: full\.live,/);
@@ -124,6 +128,6 @@ describe('in the monthly summary and the console', () => {
     const page = src('../app/console/console-client.tsx');
     expect(page).toMatch(/network rating, from/);
     expect(page).toMatch(/of reviews have a reply from the shop/);
-    expect(page).toMatch(/No review text and no single shop&apos;s figures are shown/);
+    expect(page).toMatch(/Each shop&apos;s own rating is in the Shops table\. No review text is shown/);
   });
 });

@@ -52,12 +52,14 @@ export interface ConsoleShop {
   adSpend: string | null;
   /** Change alongside the ads, in words and a percentage. No raw counts. */
   adChange: { label: string; detail: string; flag: boolean } | null;
-  /** Added in the console extension (Nov 2026). Joined shops only, except region and rep.
-   *  No per-shop rating: Tarkett sees the network rating only, from at least three shops. */
+  /** Added in the console extension (Nov 2026). Joined shops only, except region and rep. */
   region: string | null;
   rep: string | null;
   latestScore: number | null;
   scoreMovement: number | null;
+  /** The shop's Google rating and review count: public on Google, and disclosed to shops in the terms. */
+  rating: number | null;
+  reviewCount: number | null;
   unanswered: number | null;
   accessLost: boolean;
   held: string | null;
@@ -136,7 +138,7 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
       actionsChange: null, viewsChange: null, improvement: null, adStartDate: participating ? r.ad_start_date ?? null : null,
       adSpend: participating && r.ad_spend_pence != null ? formatPounds(r.ad_spend_pence) : null, adChange: null,
       region: r.region ?? null, rep: repById.get(r.id) ?? null,
-      latestScore: null, scoreMovement: null, unanswered: null,
+      latestScore: null, scoreMovement: null, rating: null, reviewCount: null, unanswered: null,
       accessLost: !!(user as any) && (user as any).token_status === 'invalid',
       held: r.connection_status && ['check_listing', 'waiting_google'].includes(r.connection_status) && !(r.connection_status === 'check_listing' && r.listing_confirmed_at) ? (ADMIN_LABELS[r.connection_status as ConnectionStatus] ?? r.connection_status) : null,
     };
@@ -146,6 +148,8 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
       shop.scoreAtActivation = profile.audit_score ?? null;
       shop.latestScore = profile.audit_score_after ?? profile.audit_score ?? null;
       shop.scoreMovement = shop.latestScore !== null && shop.scoreAtActivation !== null ? shop.latestScore - shop.scoreAtActivation : null;
+      shop.rating = profile.review_rating === null || profile.review_rating === undefined ? null : Number(profile.review_rating);
+      shop.reviewCount = typeof profile.review_count === 'number' ? profile.review_count : null;
       shop.unanswered = typeof profile.reviews_read === 'number' && typeof profile.reviews_answered === 'number' ? Math.max(0, profile.reviews_read - profile.reviews_answered) : null;
       joined.push({ shop, profileId: profile.id, joinedOn });
       withProfile.push({ shop, profileId: profile.id, adStart: r.ad_start_date ?? null, spend: r.ad_spend_pence ?? null });

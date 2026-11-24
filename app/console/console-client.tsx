@@ -27,7 +27,7 @@ function Shell({ view, viewer, onLogout, children }: { view?: View; viewer?: str
   );
 }
 
-type SortKey = 'name' | 'region' | 'rep' | 'state' | 'start' | 'now' | 'move' | 'actions';
+type SortKey = 'name' | 'region' | 'rep' | 'state' | 'start' | 'now' | 'move' | 'rating' | 'actions';
 
 export default function ConsoleClient({ view }: { view: View }) {
   const [data, setData] = useState<any>(null);
@@ -82,7 +82,7 @@ export default function ConsoleClient({ view }: { view: View }) {
 
   const shops = useMemo(() => {
     if (!data) return [];
-    const val = (s: any): any => ({ name: s.name, region: s.region || '', rep: s.rep || '', state: STATE[s.pilotState] || s.pilotState, start: s.scoreAtActivation ?? -1, now: s.latestScore ?? -1, move: s.scoreMovement ?? -999, actions: s.actionsChange ?? -999 } as any)[sort.key];
+    const val = (s: any): any => ({ name: s.name, region: s.region || '', rep: s.rep || '', state: STATE[s.pilotState] || s.pilotState, start: s.scoreAtActivation ?? -1, now: s.latestScore ?? -1, move: s.scoreMovement ?? -999, rating: s.rating ?? -1, actions: s.actionsChange ?? -999 } as any)[sort.key];
     return [...data.shops].sort((a: any, b: any) => { const x = val(a), y = val(b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sort.dir; });
   }, [data, sort]);
 
@@ -137,7 +137,7 @@ export default function ConsoleClient({ view }: { view: View }) {
         <p className="sl-p sl-muted" style={{ marginTop: 8 }}>{s.reviews.note}</p>
         {s.reviews.rating !== null && <p className="sl-lead" style={{ marginTop: 12 }}>{s.reviews.rating.toFixed(1)} out of 5: the network rating, from {num(s.reviews.totalReviews)} reviews across {s.reviews.ratedShops} shops.</p>}
         {s.reviews.shareAnswered !== null && <p className="sl-p" style={{ marginTop: 8 }}>{s.reviews.shareAnswered}% of reviews have a reply from the shop.</p>}
-        <p className="sl-p sl-muted" style={{ marginTop: 12 }}>Live shops only, and never from fewer than three. No review text and no single shop&apos;s figures are shown.</p>
+        <p className="sl-p sl-muted" style={{ marginTop: 12 }}>Live shops only. Each shop&apos;s own rating is in the Shops table. No review text is shown.</p>
       </section>
       <section className="sl-section sl-split sl-split--even" style={{ display: 'grid' }}>
         <div>
@@ -199,7 +199,7 @@ export default function ConsoleClient({ view }: { view: View }) {
         <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Updated {new Date(data.generatedAt).toLocaleString('en-GB')}</p>
         <dl className="sl-cols3" style={{ marginTop: 24 }}>
           <div className="sl-stat"><dd className="sl-stat-n">{latest ? latest.average : 'n/a'}</dd><dt className="sl-p">average score of joined shops{latest ? `, across ${latest.shops}` : ''}</dt></div>
-          <div className="sl-stat"><dd className="sl-stat-n">{s.reviews.rating !== null ? s.reviews.rating.toFixed(1) : 'n/a'}</dd><dt className="sl-p">network rating{s.reviews.rating !== null ? `, from ${s.reviews.ratedShops} shops` : ' (needs three live shops)'}</dt></div>
+          <div className="sl-stat"><dd className="sl-stat-n">{s.reviews.rating !== null ? s.reviews.rating.toFixed(1) : 'n/a'}</dd><dt className="sl-p">network rating{s.reviews.rating !== null ? `, from ${s.reviews.ratedShops} live ${s.reviews.ratedShops === 1 ? 'shop' : 'shops'}` : ' (no live shop has reviews yet)'}</dt></div>
           <div className="sl-stat"><dd className="sl-stat-n">{data.needsCall.length}</dd><dt className="sl-p">shops worth a call</dt></div>
         </dl>
       </section>
@@ -232,7 +232,7 @@ export default function ConsoleClient({ view }: { view: View }) {
         <h2 className="sl-h2">Every shop</h2>
         <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Press a column to sort. Scores and figures only for shops that have joined. &ldquo;Actions on last year&rdquo; is calls, website clicks and direction requests in the latest four weeks against the same four weeks last year. &ldquo;Change alongside the ads&rdquo; compares the four weeks after the ads started with the same four weeks last year, against shops with no ads. It shows what changed, not what caused it.</p>
         <div className="sl-table-wrap"><table className="sl-table">
-          <thead><tr>{th('Shop', 'name')}{th('Region', 'region')}{th('Rep', 'rep')}{th('Status', 'state')}{th('Score at joining', 'start')}{th('Score now', 'now')}{th('Movement', 'move')}{th('Actions on last year', 'actions')}<th scope="col">Posts, 30 days</th><th scope="col">Replies, 30 days</th><th scope="col">Ads from</th><th scope="col">Ad spend</th><th scope="col">Change alongside the ads</th></tr></thead>
+          <thead><tr>{th('Shop', 'name')}{th('Region', 'region')}{th('Rep', 'rep')}{th('Status', 'state')}{th('Score at joining', 'start')}{th('Score now', 'now')}{th('Movement', 'move')}{th('Google rating', 'rating')}{th('Actions on last year', 'actions')}<th scope="col">Posts, 30 days</th><th scope="col">Replies, 30 days</th><th scope="col">Ads from</th><th scope="col">Ad spend</th><th scope="col">Change alongside the ads</th></tr></thead>
           <tbody>{shops.map((x: any) => (
             <tr key={x.retailerId}>
               <th scope="row">{x.name}{x.town ? <span className="sl-muted">, {x.town}</span> : null}</th>
@@ -240,7 +240,7 @@ export default function ConsoleClient({ view }: { view: View }) {
               <td>{STATE[x.pilotState] || x.pilotState}{x.statusNote ? <><br /><span className="sl-muted">{x.statusNote.label}</span></> : null}</td>
               <td>{x.scoreAtActivation ?? ''}</td><td>{x.latestScore ?? ''}</td>
               <td>{x.scoreMovement === null ? '' : `${x.scoreMovement > 0 ? '+' : ''}${x.scoreMovement}`}</td>
-              <td>{x.actionsChange === null ? (x.improvement || '') : pct(x.actionsChange)}</td>
+              <td>{x.rating === null ? '' : `${x.rating.toFixed(1)} (${x.reviewCount ?? 0})`}</td><td>{x.actionsChange === null ? (x.improvement || '') : pct(x.actionsChange)}</td>
               <td>{x.postsLast30 ?? ''}</td><td>{x.repliesLast30 ?? ''}</td>
               <td>{x.adStartDate || ''}</td><td>{x.adSpend || ''}</td>
               <td>{x.adChange ? <><strong>{x.adChange.label}</strong><br /><span className="sl-muted">{x.adChange.detail}</span></> : ''}</td>

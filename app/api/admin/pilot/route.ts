@@ -112,6 +112,24 @@ export async function POST(request: NextRequest) {
         }
         return NextResponse.json({ imported: parsed.rows.length });
       }
+      // Named Tarkett console users: list, and revoke or restore. Revoking works at once:
+      // every console route reads funder_users.active on every request. Adding a
+      // person is scripts/add-funder-user.ts (dry run first). Never a shared login.
+      case 'console_users': {
+        const { data, error } = await supabaseAdmin.from('funder_users').select('id, name, email, active, receives_summary, created_at').eq('tenant_id', tenantRow.id).order('name');
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+        return NextResponse.json({ users: data || [] });
+      }
+      case 'console_user_set': {
+        const patch: Record<string, boolean> = {};
+        if (typeof body.active === 'boolean') patch.active = body.active;
+        if (typeof body.receivesSummary === 'boolean') patch.receives_summary = body.receivesSummary;
+        if (typeof body.id !== 'string' || !Object.keys(patch).length) return NextResponse.json({ error: 'Give id, and active and/or receivesSummary as true or false' }, { status: 400 });
+        const { data, error } = await supabaseAdmin.from('funder_users').update(patch).eq('id', body.id).eq('tenant_id', tenantRow.id).select('id, name, active, receives_summary');
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+        if (!data?.length) return NextResponse.json({ error: 'No such console user' }, { status: 404 });
+        return NextResponse.json({ updated: data[0] });
+      }
       // Who has looked at the console, and when (the audit log). Operator only.
       case 'console_log': {
         const { data, error } = await supabaseAdmin.from('console_views').select('view, viewed_at, funder_users ( name )').eq('tenant_id', tenantRow.id).order('viewed_at', { ascending: false }).limit(200);

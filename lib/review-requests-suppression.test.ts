@@ -355,3 +355,33 @@ describe('exports', () => {
     expect(fn.slice(0, fn.indexOf('\n}\n'))).not.toMatch(/email|contact/i);
   });
 });
+
+describe('keyed codes (Nov 2026), and the version-one codes already on record', () => {
+  it('codes are HMAC with REVIEW_REQUEST_HASH_KEY: a different key gives a different code, and no key codes nothing', async () => {
+    const { hashEmail, legacyHashEmail, hashKeyProblem } = await import('./review-requests');
+    const a = hashEmail('Sam@Example.invalid ', { REVIEW_REQUEST_HASH_KEY: 'k'.repeat(32) });
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(a).toBe(hashEmail('sam@example.invalid', { REVIEW_REQUEST_HASH_KEY: 'k'.repeat(32) }));
+    expect(a).not.toBe(hashEmail('sam@example.invalid', { REVIEW_REQUEST_HASH_KEY: 'j'.repeat(32) }));
+    expect(a).not.toBe(legacyHashEmail('sam@example.invalid'));
+    expect(() => hashEmail('sam@example.invalid', {})).toThrow(/REVIEW_REQUEST_HASH_KEY/);
+    expect(hashKeyProblem({ REVIEW_REQUEST_HASH_KEY: 'short' })).toMatch(/at least 32/);
+  });
+  it('an address on the list under its version-one code is still never emailed, in the plan and at the last moment', async () => {
+    const { legacyHashEmail } = await import('./review-requests');
+    const store = memoryStore({ suppressed: [legacyHashEmail('a@example.invalid')] });
+    const p = await prepareRequests(store, SHOP_1, 'a@example.invalid\nb@example.invalid', NOW);
+    expect(p.plan!.toSend.map((l) => l.email)).toEqual(['b@example.invalid']);
+    // At the last moment too: plan as if it were not on the list, then put it there.
+    const clean = memoryStore();
+    const p2 = await prepareRequests(clean, SHOP_1, 'a@example.invalid', NOW);
+    clean.suppressed.add(legacyHashEmail('a@example.invalid'));
+    const m = stubMailer();
+    await sendRequests(clean, SHOP_1, p2.plan!, tenant, { send: m.send, sleep: async () => {}, now: () => NOW, env: ON, gapMs: 0 });
+    expect(m.sent.length).toBe(0);
+  });
+  it('nothing is ever written with the version-one code', () => {
+    const code = src('lib/review-requests-data.ts') + src('lib/review-requests-shop.ts') + src('app/api/review-requests/unsubscribe/route.ts');
+    expect(code).not.toMatch(/(suppress|claim|record)\([^)]*legacy/i);
+  });
+});

@@ -21,7 +21,7 @@
  */
 import type { Tenant } from './tenant';
 import { registeredAddress } from './legal-address';
-import { reviewRequestsEnabled, MAX_PER_BATCH, MAX_PER_SHOP_PER_DAY } from './review-requests';
+import { reviewRequestsEnabled, hashKeyProblem, MAX_PER_BATCH, MAX_PER_SHOP_PER_DAY } from './review-requests';
 import { prepareRequests, composeRequest, confirmationMatches, sendRequests, type RequestStore, type RequestShop, type SendDeps } from './review-requests-data';
 
 export function shopRequestsEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -52,6 +52,7 @@ export interface ShopCtx { shop: RequestShop; store: RequestStore; tenant: Tenan
 export async function handleShopRequest(body: any, ctx: ShopCtx): Promise<{ status: number; body: any }> {
   if (!shopRequestsEnabled(ctx.env)) return { status: 404, body: { error: 'Not found' } };
   if (body?.action !== 'preview' && body?.action !== 'send') return { status: 400, body: { error: 'Unknown action' } };
+  if (hashKeyProblem()) return { status: 403, body: { error: 'Review requests cannot be sent just now. Nothing was sent.' } };
   const csv = typeof body.csv === 'string' && body.csv.trim() ? body.csv : oneCustomerCsv(body.email, body.firstName);
   const prepared = await prepareRequests(ctx.store, ctx.shop, csv, ctx.now ?? new Date());
   if (!prepared.plan) return { status: 400, body: { error: prepared.parsed.error } };

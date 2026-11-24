@@ -107,3 +107,26 @@ export async function loadBriefs(db: any, tenantId: string, now: Date = new Date
     result: briefResult((posts || []).filter((p: any) => p.campaign_brief_id === b.id), now),
   }));
 }
+
+/** The short email to a shop when a campaign post arrives. CAMPAIGN_POST_EMAILS, off. */
+export function campaignPostEmailsEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return (env.CAMPAIGN_POST_EMAILS || '').trim().toLowerCase() === 'on';
+}
+
+/** Plain text only, to the shop's own address. Says what it is, when, and where to answer it. */
+export function campaignPostEmail(p: { postOn: string; optedIn: boolean; homeUrl: string; brandName: string }): { subject: string; text: string } {
+  const when = new Date(p.postOn).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/London' });
+  const subject = p.optedIn ? 'A Tarkett campaign post is booked for your listing' : 'A Tarkett campaign post is waiting for you';
+  const lines = p.optedIn ? [
+    'Hello,',
+    `Tarkett has written a post for its shops. You chose to let campaign posts go up without asking, so it is booked to go up on your Google listing on ${when}.`,
+    `To read it, change it or stop it, open your Home page:\n${p.homeUrl}`,
+  ] : [
+    'Hello,',
+    `Tarkett has written a post for its shops. It goes up on your Google listing only if you approve it, and it would go up on ${when}.`,
+    `To read it, then approve, change or skip it, open your Home page:\n${p.homeUrl}`,
+    'If you do nothing, it does not go up.',
+  ];
+  const text = [...lines, p.brandName].join('\n\n') + '\n';
+  return { subject, text };
+}

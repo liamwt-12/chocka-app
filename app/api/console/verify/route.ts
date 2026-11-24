@@ -35,8 +35,10 @@ export async function POST(request: NextRequest) {
   const funderId = data?.[0]?.funder_user_id;
   if (!funderId) return bad();
 
-  const { data: funder } = await supabaseAdmin.from('funder_users').select('id, active').eq('id', funderId).maybeSingle();
+  const { data: funder } = await supabaseAdmin.from('funder_users').select('id, active, tenant_id').eq('id', funderId).maybeSingle();
   if (!funder?.active) return bad();
+  // Every sign-in is in the audit log, like every page load (console_views).
+  await supabaseAdmin.from('console_views').insert({ funder_user_id: funder.id, tenant_id: funder.tenant_id, view: 'signed_in' });
 
   const res = NextResponse.redirect(new URL('/console', request.url), 303);
   setFunderCookie(res, funder.id);

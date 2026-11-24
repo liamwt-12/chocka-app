@@ -11,7 +11,7 @@ import type { Tenant } from './tenant';
 import { shopContactEmail } from './shop-notices';
 import { googleReviewLink, isPlaceId } from './review-link';
 import {
-  reviewRequestsEnabled, parseRequestCsv, planRequests, hashEmail, emailProblem, retentionCutoffs,
+  reviewRequestsEnabled, parseRequestCsv, planRequests, hashEmail, legacyHashEmail, emailProblem, retentionCutoffs,
   requestFromName, requestSubject, requestText, requestHtml, unsubscribeHeaders, unsubscribeUrl,
   REASK_DAYS, SEND_GAP_MS, SEND_BUDGET_MS, type Plan, type ParsedFile, type PlanLine,
 } from './review-requests';
@@ -23,7 +23,8 @@ const T_SUPPRESS = 'review_request_suppressions';
 
 export interface RequestStore {
   suppressedAmong(hashes: string[]): Promise<Set<string>>;
-  isSuppressed(hash: string): Promise<boolean>;
+  /** One read: is any of these codes for one address (keyed, and version one's) on the list? */
+  isSuppressed(hash: string, legacyHash?: string | null): Promise<boolean>;
   /** Put a hash on the do-not-email list. Idempotent. False only if it could not be recorded. */
   suppress(hash: string, source: SuppressionSource): Promise<boolean>;
   /** Hashes this shop asked on or after `since`, with when. */
@@ -55,8 +56,8 @@ export function supabaseStore(db: any): RequestStore {
       }
       return out;
     },
-    async isSuppressed(hash) {
-      const { data, error } = await db.from(T_SUPPRESS).select('email_hash').eq('email_hash', hash).limit(1);
+    async isSuppressed(hash, legacyHash) {
+      const { data, error } = await db.from(T_SUPPRESS).select('email_hash').in('email_hash', legacyHash ? [hash, legacyHash] : [hash]).limit(1);
       fail('read the unsubscribe list', error);
       return !!data?.length;
     },
@@ -141,7 +142,8 @@ export interface Prepared { parsed: ParsedFile; plan: Plan | null }
 export async function prepareRequests(store: RequestStore, shop: RequestShop, csv: unknown, now: Date): Promise<Prepared> {
   const parsed = parseRequestCsv(csv);
   if (parsed.error) return { parsed, plan: null };
-  const hashes = Array.from(new Set(parsed.rows.filter((r) => !r.problem).map((r) => hashEmail(r.email))));
+  // Both codes for each address: the keyed one, and version one's plain one (read only).
+  const hashes = Array.from(new Set(parsed.rows.filter((r) => !r.problem).flatMap((r) => [hashEmail(r.email), legacyHashEmail(r.email)])));
   const dayAgo = new Date(now.getTime() - 86_400_000).toISOString();
   const windowStart = new Date(now.getTime() - REASK_DAYS * 86_400_000).toISOString();
   const [suppressed, askedBefore, sentTodayShop, sentTodayPlatform] = await Promise.all([
@@ -225,7 +227,7 @@ export async function sendRequests(store: RequestStore, shop: RequestShop, plan:
     // since (by their link, or by an operator) is not sent to. If the list
     // cannot be read, the claim is given back and nothing more is sent.
     let suppressed: boolean;
-    try { suppressed = await store.isSuppressed(line.hash); } catch (e) { await store.release(shop.id, line.hash, at); throw e; }
+    try { suppressed = await store.isSuppressed(line.hash, line.legacyHash); } catch (e) { await store.release(shop.id, line.hash, at); throw e; }
     if (suppressed) { await store.release(shop.id, line.hash, at); result.skipped.push({ row: line.row, email: line.email, reason: 'unsubscribed' }); continue; }
     const ok = await deps.send(composeRequest(shop, line, tenant));
     await store.record({ retailer_id: shop.id, tenant_id: shop.tenantId, email_hash: line.hash, batch_id: batchId, status: ok ? 'sent' : 'failed', created_at: at });
