@@ -11,7 +11,7 @@
 import { useState, type CSSProperties } from 'react';
 import { useTenant } from '@/lib/tenant-context';
 
-interface Post { id: string; content: string; scheduled_for: string; waiting: boolean }
+interface Post { id: string; content: string; scheduled_for: string; waiting: boolean; campaign?: boolean }
 const sans = "'DM Sans',sans-serif";
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'Europe/London' });
 
@@ -49,7 +49,7 @@ export default function PostsToManage({ posts: initial, cardStyle }: { posts: Po
         <p className="sl-p sl-muted">{waiting ? 'It will not go up on Google until you press Approve.' : 'Booked to go up at the time shown. You can still stop it.'}</p>
         {posts.map((p) => (
           <div key={p.id} className="sl-box sl-stack" style={{ marginTop: 16 }}>
-            <p className="sl-eyebrow">{p.waiting ? `Would go up ${when(p.scheduled_for)}` : `Goes up ${when(p.scheduled_for)}`}</p>
+            <p className="sl-eyebrow">{p.campaign ? 'From a Tarkett campaign. ' : ''}{p.waiting ? `Would go up ${when(p.scheduled_for)}` : `Goes up ${when(p.scheduled_for)}`}</p>
             {editing === p.id ? (
               <>
                 <textarea className="sl-textarea" value={text} onChange={(e) => setText(e.target.value)} rows={5} aria-label="Post wording" />

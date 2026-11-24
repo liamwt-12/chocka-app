@@ -13,7 +13,7 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
 
     // Only allow specific fields to be updated
-    const allowedFields = ['auto_post_enabled', 'auto_reply_enabled', 'sms_enabled'];
+    const allowedFields = ['auto_post_enabled', 'auto_reply_enabled', 'sms_enabled', 'campaign_posts_opt_in'];
     const updates: Record<string, any> = { updated_at: new Date().toISOString() };
 
     for (const field of allowedFields) {

@@ -1,3 +1,4 @@
+import { campaignImageUrl } from '@/lib/campaign-posts';
 import { automationHeld } from '@/lib/shop-status';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
@@ -82,7 +83,9 @@ export async function GET(request: NextRequest) {
       // shop (the switch was turned off, or its wording is no longer accepted):
       // a post the shop never approved itself, among its first three, goes
       // back to waiting for the shop instead of going up.
-      if (user.automation_mode === 'hands_off' && !isHandsOff(user) && !post.approved_at) {
+      // (Not a Tarkett campaign post: one booked without asking was booked by the
+      // shop's own campaign opt-in, which does not depend on hands-off.)
+      if (user.automation_mode === 'hands_off' && !isHandsOff(user) && !post.approved_at && !post.campaign_brief_id) {
         const { count: publishedSoFar } = await supabaseAdmin.from('scheduled_posts').select('id', { count: 'exact', head: true }).eq('profile_id', profile.id).eq('status', 'published');
         if ((publishedSoFar || 0) < APPROVAL_REQUIRED_POSTS) {
           await supabaseAdmin.from('scheduled_posts').update({ status: AWAITING_APPROVAL }).eq('id', post.id).eq('status', 'pending_approval');
@@ -116,7 +119,9 @@ export async function GET(request: NextRequest) {
         // The post's photo, if it has one, SHOP_PHOTOS is on, and the photo is
         // still approved right now (lib/shop-photos.ts). Otherwise null, and
         // the post goes out as text, exactly as before.
-        const photoUrl = await photoUrlForPost(supabaseAdmin, supabaseAdmin.storage, post.photo_id);
+        const photoUrl = (await photoUrlForPost(supabaseAdmin, supabaseAdmin.storage, post.photo_id))
+          // A Tarkett campaign post's image, on the same terms (SHOP_PHOTOS on): lib/campaign-posts.ts.
+          ?? (post.campaign_brief_id && !post.photo_id ? await campaignImageUrl(supabaseAdmin, supabaseAdmin.storage, post.campaign_brief_id) : null);
         const ctx = { db: supabaseAdmin, source: 'post-publisher' as const, userId: user.id, profileId: profile.id };
 
         // Publish to GBP
@@ -124,7 +129,7 @@ export async function GET(request: NextRequest) {
         try {
           result = await loggedCreatePost(
             ctx, accessToken, profile.google_location_name, post.content, profile.google_account_id,
-            photoUrl ? { id: post.photo_id, url: photoUrl } : null,
+            photoUrl ? { id: post.photo_id ?? `campaign:${post.campaign_brief_id}`, url: photoUrl } : null,
           );
         } catch (err: any) {
           // Google refused the post WITH its photo (a non-OK answer, so nothing
