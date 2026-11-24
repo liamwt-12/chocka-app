@@ -150,7 +150,7 @@ html[data-brand="stellar"] ::selection { background: var(--sl-cream); color: var
 .sl-list > li { padding: var(--sl-s3) 0; border-bottom: 1px solid var(--sl-grey); }
 .sl-list > li:last-child { border-bottom: 0; }
 .sl-steps { list-style: none; margin: 0; padding: 0; counter-reset: slstep; display: grid; gap: var(--sl-s5); }
-.sl-steps > li { display: grid; grid-template-columns: 52px 1fr; gap: var(--sl-s2); }
+.sl-steps > li { display: grid; grid-template-columns: 52px 1fr; gap: var(--sl-s2); align-content: start; }
 .sl-steps .sl-step-n { font-size: 40px; font-weight: 300; line-height: 1; }
 @media (min-width: 900px) { .sl-steps--across { grid-template-columns: repeat(3, 1fr); gap: var(--sl-s7); } .sl-steps--across > li { grid-template-columns: 1fr; } }
 
