@@ -227,6 +227,7 @@ describe('dummy run on staging', () => {
     await tryDo('retailers', () => db.from('retailers').delete().like('name', `${TEST_PREFIX}%`));
     await tryDo('funder_users', () => db.from('funder_users').delete().eq('email', FUNDER_EMAIL));
     await tryDo('live_months', () => db.from('live_months').delete().like('name', `${TEST_PREFIX}%`));
+    await tryDo('campaigns', async () => unlessMissing(await db.from('campaigns').delete().like('name', `${TEST_PREFIX}%`)));
     notes.push(problems.length ? `CLEAN-UP PROBLEMS: ${problems.join('; ')}` : 'Clean-up ran with no errors.');
 
     const summary = {
@@ -912,6 +913,46 @@ describe('dummy run on staging', () => {
       const third = await cron('metrics-sync');
       need(third.data.liveCount?.marked === 0, `a further run the same day marked ${third.data.liveCount?.marked} again`);
       return `${got.join(', ')}; metrics-sync: ${JSON.stringify(sync.data).slice(0, 160)}; C went from "waiting on Google" to connected by itself; B's confirmation kept; a second run marks nobody twice`;
+    });
+    await step('performance', 'with SEARCH_KEYWORDS on, the daily sync also stores 18 months of search terms: a count, or only a threshold for a low-volume term', async () => {
+      process.env.SEARCH_KEYWORDS = 'on';
+      try {
+        await db.from('profiles').update({ metrics_synced_at: new Date(Date.now() - 2 * DAY).toISOString() }).eq('id', A().profileId);
+        const sync = await cron('metrics-sync');
+        need(sync.status === 200 && sync.data.keywordRows === 54, `metrics-sync stored ${sync.data.keywordRows} search-term rows`);
+        const { data: k } = await db.from('search_keywords_monthly').select('month, keyword, value, threshold').eq('profile_id', A().profileId);
+        const months = new Set((k || []).map((r: any) => r.month));
+        const low = (k || []).filter((r: any) => r.keyword === 'tarkett lvt');
+        need(months.size === 18 && low.length === 18 && low.every((r: any) => r.value === null && r.threshold === 15), `months ${months.size}; low-volume rows ${JSON.stringify(low[0])}`);
+        need((k || []).filter((r: any) => r.keyword === 'carpet shop near me').every((r: any) => r.value === 40 && r.threshold === null), 'a counted term was not stored as a count');
+        await db.from('profiles').update({ metrics_synced_at: new Date(Date.now() - 2 * DAY).toISOString() }).eq('id', A().profileId);
+        const again = await cron('metrics-sync');
+        need(again.data.keywordRows === 0, `a second sync fetched ${again.data.keywordRows} rows again`);
+        return `54 rows for shop A over 18 months; the low-volume term kept as a threshold of 15; the next sync fetched nothing new`;
+      } finally { delete process.env.SEARCH_KEYWORDS; }
+    });
+    await step('performance', 'with CAMPAIGNS on, a campaign is set against the days before and the same weeks last year, in "during" words, with the shop count and a caution', async () => {
+      const off = await admin('admin/pilot', { action: 'campaign_list' });
+      need(off.status === 404, `with the switch off campaigns answered ${off.status}`);
+      process.env.CAMPAIGNS = 'on';
+      try {
+        const reg = await admin('admin/pilot', { action: 'set_region', retailerId: A().retailerId, region: 'North' });
+        need(reg.status === 200 && reg.data.updated.region === 'North', `set region gave ${reg.status}`);
+        const bad = await admin('admin/pilot', { action: 'campaign_save', name: 'ZZ-TEST bad', startDate: '2026-13-01', endDate: '2026-12-01' });
+        need(bad.status === 400, `a bad date was accepted (${bad.status})`);
+        const start = AD_START, end = iso(new Date(Date.parse(`${AD_START}T00:00:00Z`) + 20 * DAY));
+        const saved = await admin('admin/pilot', { action: 'campaign_save', name: 'ZZ-TEST North campaign', regions: 'North', startDate: start, endDate: end, spend: '250' });
+        need(saved.status === 200 && saved.data.saved?.id, `campaign not saved: ${saved.text.slice(0, 160)}`);
+        const list = await admin('admin/pilot', { action: 'campaign_list' });
+        const mine = list.data.campaigns.find((x: any) => x.row.name === 'ZZ-TEST North campaign');
+        need(mine && mine.row.spend_pence === 25000, `campaign row: ${JSON.stringify(mine?.row)}`);
+        const net = mine.result.network;
+        need(net.shops === 1 && net.caution === true && mine.result.shops.length === 1, `network ${net.shops} shop(s), caution ${net.caution}`);
+        need(net.vsBefore.change.calls === 100 && net.vsBefore.change.searches === 100 && net.vsLastYear.change.calls === 100, `changes ${JSON.stringify(net.vsBefore.change)} / ${JSON.stringify(net.vsLastYear.change)}`);
+        const words = [mine.result.caveat, ...net.lines].join(' ');
+        need(/during the campaign/.test(words) && /associated with/.test(words) && !/caus/i.test(words) && /Based on 1 shop only/.test(words), `campaign words: ${words.slice(0, 200)}`);
+        return `North campaign: 1 shop counted, calls and searches +100% against the days before and last year; cautioned; never "caused"`;
+      } finally { delete process.env.CAMPAIGNS; }
     });
     await step('report', 'the monthly report\'s figures equal what "Google" reported, not four times it', async () => {
       const em0 = world.emails.length;

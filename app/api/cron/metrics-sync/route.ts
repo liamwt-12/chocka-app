@@ -1,7 +1,8 @@
+import { searchKeywordsEnabled, syncSearchKeywords } from '@/lib/search-keywords';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifyCronSecret, unauthorizedResponse, getActiveUsersWithProfiles } from '@/lib/cron';
-import { refreshAccessToken, fetchDailyMetrics, getManageableListings, isDeadGrant, getReviews, parseStarRating } from '@/lib/google';
+import { googleFetch, refreshAccessToken, fetchDailyMetrics, getManageableListings, isDeadGrant, getReviews, parseStarRating } from '@/lib/google';
 import { snapshotFrom, snapshotColumns } from '@/lib/review-snapshot';
 import { decryptSecret, userTokenAad } from '@/lib/secrets';
 import { resolveAccess } from '@/lib/managed-access';
@@ -57,7 +58,7 @@ export async function GET(request: NextRequest) {
       : { data: [] as any[] };
     const retailerFor = new Map<string, any>((retailers || []).map((r: any) => [r.user_id, r]));
 
-    let synced = 0, failed = 0, rechecked = 0, lost = 0, reviewNotes = 0;
+    let synced = 0, failed = 0, rechecked = 0, lost = 0, reviewNotes = 0, keywordRows = 0;
     for (const { user, profile } of queue) {
       if (Date.now() - started > TIME_BUDGET_MS) break;
       const access = resolveAccess(user);
@@ -85,6 +86,13 @@ export async function GET(request: NextRequest) {
         const r = await syncDailyMetrics(supabaseAdmin, profile, (from, to) => fetchDailyMetrics(token, profile.google_location_name, from, to));
         console.log(`[cron:metrics-sync] profile ${profile.id}: ${r.mode} ${r.from}..${r.to}, ${r.rows} rows`);
         synced++;
+        // Monthly search terms (SEARCH_KEYWORDS=on only), on the same once-a-day turn as the daily figures.
+        if (searchKeywordsEnabled()) {
+          try {
+            const k = await syncSearchKeywords(supabaseAdmin, profile, token, googleFetch);
+            keywordRows += k.rows;
+          } catch (e: any) { console.warn(`[cron:metrics-sync] search keywords for profile ${profile.id} not fetched: ${String(e?.message).slice(0, 200)}`); }
+        }
       } catch (e: any) {
         failed++;
         console.error(`[cron:metrics-sync] profile ${profile.id} failed: ${String(e?.message).slice(0, 300)}`);
@@ -117,7 +125,7 @@ export async function GET(request: NextRequest) {
         if (result) rechecked++;
       }
     }
-    return NextResponse.json({ success: true, queued: queue.length, synced, failed, rechecked, lostAccess: lost, reviewNotes, liveCount, connectionLost });
+    return NextResponse.json({ success: true, queued: queue.length, synced, failed, rechecked, lostAccess: lost, reviewNotes, keywordRows, liveCount, connectionLost });
   } catch (err) {
     console.error('Metrics sync cron failed:', err);
     return NextResponse.json({ error: 'Cron failed' }, { status: 500 });

@@ -28,11 +28,14 @@ export const DAILY_METRICS = [
   'CALL_CLICKS',
   'WEBSITE_CLICKS',
   'BUSINESS_DIRECTION_REQUESTS',
-  // Google ended Business Messages in 2024 and bookings need a booking
-  // integration, so expect zeros for flooring shops. Stored anyway, so the
-  // record is complete if either ever starts counting.
+  // Checked against Google's DailyMetric reference (24 Nov 2026): BUSINESS_CONVERSATIONS
+  // is marked deprecated there, and bookings need Reserve with Google, so expect zeros
+  // for flooring shops. MESSAGING_CLICKS (a WhatsApp-style message button) is current.
+  // Stored anyway, so the record is complete if any starts counting. A zero value is
+  // left out of Google's response altogether (parseMultiDailyMetrics reads it as 0).
   'BUSINESS_CONVERSATIONS',
   'BUSINESS_BOOKINGS',
+  'MESSAGING_CLICKS',
 ] as const;
 export type DailyMetric = (typeof DAILY_METRICS)[number];
 
