@@ -142,15 +142,15 @@ export function Floor({ now, start }: { now: number; start: number | null | unde
         {tiles.map((c, i) => <i key={i} className={c || undefined} />)}
       </div>
       <figcaption>
+        {t.start !== null && (
         <ul className="sl-floor-key">
-          {t.start === null
-            ? <li><span className="sl-key t-base" aria-hidden="true" />{t.now} laid</li>
-            : <>
+          {<>
                 <li><span className="sl-key t-base" aria-hidden="true" />{Math.min(t.start, t.now)} when you connected</li>
                 {t.gained > 0 && <li><span className="sl-key t-gain" aria-hidden="true" />{t.gained} since</li>}
                 {t.lost > 0 && <li><span className="sl-key t-lost" aria-hidden="true" />{t.lost} fewer now</li>}
               </>}
         </ul>
+        )}
         <p className="sl-p sl-muted" style={{ marginTop: 12 }}>{caption}</p>
       </figcaption>
     </figure>

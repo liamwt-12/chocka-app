@@ -6,6 +6,8 @@ import ListingSettings from '@/components/ListingSettings';
 import VoiceSettings from '@/components/VoiceSettings';
 import { useState, useEffect, useCallback } from 'react';
 import { useTenant } from '@/lib/tenant-context';
+import { StellarAppPage } from '@/components/stellar/Home';
+import { RoundIcon, EndMark } from '@/components/stellar/ui';
 
 const V = { bg:'#F0EDE8',card:'#FAFAF8',card2:'#F5F3EF',orange:'var(--brand-strong)',orangeLight:'var(--brand-strong-light)',green:'#2D7A4F',greenLight:'#E8F5EE',red:'#D93025',text:'#1A1A1A',textMid:'#555',textSoft:'#999',border:'rgba(0,0,0,0.07)',shadow:'0 2px 12px rgba(0,0,0,0.06)' };
 const sans = "'DM Sans',sans-serif";
@@ -63,6 +65,81 @@ export default function SettingsPage() {
     } catch { setToast('Failed to delete'); setTimeout(()=>setToast(''),2000); }
     setSaving(null);
   };
+
+  if (tenant.slug === 'stellar') {
+    if (loading || !d) return <StellarAppPage current="settings"><section className="sl-section">{loading ? <p className="sl-p sl-muted" aria-live="polite">One moment…</p> : <p className="sl-lead">We could not load your settings just now. Please try again in a minute.</p>}</section></StellarAppPage>;
+    const rows: Array<[string, string, boolean]> = [
+      ['auto_post_enabled', 'Write a short post each week', autoPost],
+      ['auto_reply_enabled', 'Reply to good reviews', autoReply],
+    ];
+    return (
+      <StellarAppPage current="settings">
+        <section className="sl-section">
+          <h1 className="sl-h1">Settings</h1>
+          <p className="sl-lead" style={{ marginTop: 12 }}>{d.profile?.business_name}</p>
+        </section>
+
+        <section className="sl-section"><AutomationChoice variant="settings" cardStyle={{}} onChanged={() => window.location.reload()} /></section>
+
+        <section className="sl-section" aria-labelledby="what-h">
+          <h2 id="what-h" className="sl-h2">What we do for you</h2>
+          <div style={{ marginTop: 16 }}>
+            {rows.map(([field, label, on]) => (
+              <div key={field} className="sl-toggle">
+                <p className="sl-p sl-strong">{label}</p>
+                <button type="button" role="switch" aria-checked={on} aria-label={`${label}: ${on ? 'on' : 'off'}`} disabled={saving === field}
+                  className={`sl-btn sl-btn--small sl-toggle-btn${on ? '' : ' sl-btn--quiet'}`}
+                  onClick={() => { const v = !on; if (field === 'auto_post_enabled') setAutoPost(v); else setAutoReply(v); save(field, v); }}>{on ? 'On' : 'Off'}</button>
+              </div>
+            ))}
+          </div>
+          {toast && <p role="status" className={toast === 'Failed' ? 'sl-error' : 'sl-p sl-strong'}>{toast === 'Failed' ? 'Problem: that did not save. Please try again.' : 'Saved.'}</p>}
+        </section>
+
+        <section className="sl-section"><ListingSettings cardStyle={{}} labelStyle={{}} /></section>
+        <VoiceSettingsSection />
+        <section className="sl-section"><ChangesList cardStyle={{}} labelStyle={{}} supportEmail={tenant.supportEmail} /></section>
+
+        <section className="sl-section sl-stack" aria-labelledby="google-h">
+          <h2 id="google-h" className="sl-h2">Google connection</h2>
+          <p className="sl-status">{d.lostAccess ? <RoundIcon>!</RoundIcon> : <RoundIcon star />}{d.lostAccess ? 'Connection lost: press Reconnect' : 'Connected'}</p>
+          <p className="sl-p sl-muted">Listing: {d.profile?.business_name || 'none chosen'}</p>
+          <div className="sl-row">
+            <a className="sl-btn sl-btn--small sl-btn--quiet" href="/api/auth/callback/google?action=reconnect">Reconnect</a>
+            <a className="sl-link" href="/onboarding?select=1&return=settings">Change listing</a>
+          </div>
+        </section>
+
+        <section className="sl-section sl-stack" aria-labelledby="account-h">
+          <h2 id="account-h" className="sl-h2">Your account</h2>
+          <dl className="sl-list" style={{ margin: 0 }}>
+            <div style={{ padding: '12px 0', borderBottom: '1px solid #D1D3D4' }}><dt className="sl-strong">Business</dt><dd style={{ margin: 0 }}>{d.profile?.business_name || 'Not set'}</dd></div>
+            <div style={{ padding: '12px 0', borderBottom: '1px solid #D1D3D4' }}><dt className="sl-strong">Email</dt><dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{d.user.email || 'Not set'}</dd></div>
+          </dl>
+          <MobileRow initial={d.user.phone || ''} stellar />
+        </section>
+
+        <section className="sl-section sl-stack" aria-labelledby="delete-h">
+          <h2 id="delete-h" className="sl-h3">Delete your account</h2>
+          {!showDelete ? (
+            <div><button type="button" className="sl-link" onClick={() => setShowDelete(true)}>Delete my account</button></div>
+          ) : (
+            <>
+              <p className="sl-p">This permanently deletes your account and disconnects your Google listing. Type <strong>DELETE</strong> to confirm.</p>
+              <label className="sl-field" style={{ marginBottom: 0 }}><span className="sl-label">Type DELETE</span>
+                <input className="sl-input" value={deleteText} onChange={(e) => setDeleteText(e.target.value)} style={{ maxWidth: 320 }} />
+              </label>
+              <div className="sl-row">
+                <button type="button" className="sl-btn sl-btn--small" style={{ background: '#B4372B', borderColor: '#B4372B' }} onClick={handleDelete} disabled={deleteText !== 'DELETE' || saving === 'delete'}>{saving === 'delete' ? 'Deleting…' : 'Delete everything'}</button>
+                <button type="button" className="sl-link" onClick={() => { setShowDelete(false); setDeleteText(''); }}>Cancel</button>
+              </div>
+            </>
+          )}
+          <EndMark />
+        </section>
+      </StellarAppPage>
+    );
+  }
 
   if (loading) return <div style={{display:'flex',justifyContent:'center',padding:'5rem 0'}}><div style={{width:24,height:24,border:`3px solid ${V.card2}`,borderTopColor:V.orange,borderRadius:'50%',animation:'spin .8s linear infinite'}}/></div>;
   if (!d) return null;
@@ -210,7 +287,12 @@ function Toggle({label,desc,enabled,loading,onChange}:{label:string;desc:string;
  * The shop's mobile number: optional, changeable, removable. It is only used
  * for texts, which are off unless the shop turns them on.
  */
-function MobileRow({ initial }: { initial: string }) {
+/** Voice settings in Stellar's page rhythm; renders nothing when the voice questions are not on offer. */
+function VoiceSettingsSection() {
+  return <section className="sl-section sl-section--voice"><VoiceSettings cardStyle={{}} labelStyle={{}} /></section>;
+}
+
+function MobileRow({ initial, stellar }: { initial: string; stellar?: boolean }) {
   const [value, setValue] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [note, setNote] = useState('');
@@ -226,6 +308,20 @@ function MobileRow({ initial }: { initial: string }) {
     } catch { setNote('We could not save that. Please try again.'); }
     setBusy(false);
   };
+  if (stellar) {
+    const same = value.replace(/\s/g, '') === saved;
+    return (
+      <div className="sl-stack">
+        <label className="sl-label" htmlFor="sl-mobile" style={{ marginBottom: 0 }}>Mobile number (optional)</label>
+        <div className="sl-row">
+          <input id="sl-mobile" type="tel" className="sl-input" value={value} onChange={(e) => { setValue(e.target.value); setNote(''); }} placeholder="None" style={{ flex: '1 1 200px', maxWidth: 320 }} />
+          <button type="button" className="sl-btn sl-btn--small" disabled={busy || same} onClick={() => save(value.trim())}>Save</button>
+          {saved && <button type="button" className="sl-link" disabled={busy} onClick={() => save('')}>Remove</button>}
+        </div>
+        {note && <p role="status" className="sl-p">{note}</p>}
+      </div>
+    );
+  }
   return (
     <div style={{ padding: '8px 0' }}>
       <label style={{ display: 'block', fontSize: 13, color: '#999', fontFamily: sansF, marginBottom: 4 }}>Mobile number (optional)</label>

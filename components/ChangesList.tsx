@@ -5,15 +5,18 @@
  * became, and an Undo. For the shop, in Settings. See app/api/changes/route.ts.
  */
 import { useEffect, useState, type CSSProperties } from 'react';
+import { useTenant } from '@/lib/tenant-context';
 
 interface Change { id: string; when: string; what: string; before: string; after: string; source: string; undone: boolean; canUndo: boolean; whyNot: string | null }
 const sans = "'DM Sans',sans-serif";
 
-export default function ChangesList({ cardStyle, labelStyle, supportEmail }: { cardStyle: CSSProperties; labelStyle: CSSProperties; supportEmail: string }) {
+export default function ChangesList({ cardStyle, labelStyle, supportEmail, limit }: { cardStyle: CSSProperties; labelStyle: CSSProperties; supportEmail: string; /** Stellar's home page shows the newest few, with a button for the rest. */ limit?: number }) {
   const [list, setList] = useState<Change[] | null>(null);
   const [busy, setBusy] = useState('');
   const [asking, setAsking] = useState('');
   const [note, setNote] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const stellar = useTenant().slug === 'stellar';
+  const [all, setAll] = useState(false);
   const load = () => fetch('/api/changes').then((r) => r.json()).then((d) => setList(d.changes || [])).catch(() => setList([]));
   useEffect(() => { load(); }, []);
 
@@ -29,6 +32,51 @@ export default function ChangesList({ cardStyle, labelStyle, supportEmail }: { c
   }
 
   const shown = (list || []).filter((c) => c.source !== 'revert');
+  if (stellar) {
+    const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const visible = limit && !all ? shown.slice(0, limit) : shown;
+    const askUs = (c: Change, label: string) => <a className="sl-inline-link" href={`mailto:${supportEmail}?subject=${encodeURIComponent(`Please put back: ${c.what}`)}`}>{label}</a>;
+    return (
+      <section id="changes" aria-labelledby="changes-h">
+        <h2 id="changes-h" className="sl-h2">Everything we have changed</h2>
+        {list === null ? <p className="sl-p sl-muted" style={{ marginTop: 12 }}>Loading…</p> : shown.length === 0 ? (
+          <p className="sl-p" style={{ marginTop: 12 }}>Nothing yet. We have not changed anything on your Google listing.</p>
+        ) : (
+          <>
+            <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Newest first. You can undo any of them yourself.</p>
+            <ol className="sl-log">
+              {visible.map((c) => (
+                <li key={c.id}>
+                  <p className="sl-log-when">{day(c.when)}</p>
+                  <div className="sl-stack" style={{ minWidth: 0 }}>
+                    <p className="sl-log-what">{c.what}</p>
+                    <p className="sl-log-detail"><span className="sl-strong">Before:</span> {c.before}</p>
+                    <p className="sl-log-detail"><span className="sl-strong">Now:</span> {c.undone ? 'undone' : c.after}</p>
+                  </div>
+                  <div className="sl-log-act">
+                    {c.undone ? <span className="sl-muted">Undone</span> : c.canUndo ? (
+                      asking === c.id ? null : <button type="button" className="sl-btn sl-btn--quiet sl-btn--small" onClick={() => setAsking(c.id)}>Undo this</button>
+                    ) : <p className="sl-p sl-muted">{c.whyNot} {askUs(c, 'Ask us to look at it')}.</p>}
+                  </div>
+                  {!c.undone && c.canUndo && asking === c.id && (
+                    <div className="sl-log-confirm sl-invert sl-on-dark sl-stack">
+                      <p className="sl-p">Undo this change? We send the earlier version back to Google, then check it.</p>
+                      <div className="sl-row">
+                        <button type="button" className="sl-btn sl-btn--small" disabled={busy === c.id} onClick={() => undo(c)}>{busy === c.id ? 'Undoing…' : 'Yes, undo it'}</button>
+                        <button type="button" className="sl-link" disabled={busy === c.id} onClick={() => setAsking('')}>No, keep it</button>
+                      </div>
+                    </div>
+                  )}
+                  {note[c.id] && <p role="status" className={note[c.id].ok ? 'sl-p sl-strong sl-log-confirm' : 'sl-error sl-log-confirm'}>{note[c.id].ok ? '' : 'Problem: '}{note[c.id].text}{!note[c.id].ok && <> {askUs(c, 'Ask us to do it')}.</>}</p>}
+                </li>
+              ))}
+            </ol>
+            {limit && shown.length > limit && <p style={{ marginTop: 16 }}><button type="button" className="sl-link" onClick={() => setAll(!all)}>{all ? 'Show the latest only' : `Show all ${shown.length} changes`}</button></p>}
+          </>
+        )}
+      </section>
+    );
+  }
   return (
     <div style={cardStyle} id="changes">
       <div style={labelStyle}>What we have changed on your listing</div>

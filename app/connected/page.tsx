@@ -18,6 +18,8 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTenant } from '@/lib/tenant-context';
 import AutomationChoice from '@/components/AutomationChoice';
+import { StellarConnected, StellarConnectedShell, StellarSwitches } from '@/components/stellar/Connected';
+import { Btn } from '@/components/stellar/ui';
 
 const sans = "'DM Sans',sans-serif";
 const mono = "'DM Mono',monospace";
@@ -62,6 +64,16 @@ export default function ConnectedPage() {
   const wrap: React.CSSProperties = { minHeight: '100vh', background: C.bg, fontFamily: sans, color: C.text, display: 'flex', justifyContent: 'center' };
   const box: React.CSSProperties = { width: '100%', maxWidth: 480, padding: '2.2rem 1.1rem 3rem' };
   const logo = <div style={{ fontFamily: mono, fontWeight: 500, fontSize: 14, letterSpacing: '0.12em', color: 'var(--brand-strong)' }}>{tenant.wordmark}</div>;
+
+  const startAgain = (e: React.FormEvent<HTMLFormElement>) => { if (!window.confirm('Start again with a different Google account?\n\nThis disconnects the listing shown here. Nothing on Google is changed.')) e.preventDefault(); };
+  if (tenant.slug === 'stellar') {
+    if (failed) return <StellarConnectedShell><p className="sl-lead" style={{ marginBottom: 20 }}>You are connected, but we could not load this page just now.</p><Btn href="/dashboard">Go to my home page</Btn></StellarConnectedShell>;
+    if (!d) return <StellarConnectedShell><p className="sl-p sl-muted" aria-live="polite">One moment…</p></StellarConnectedShell>;
+    return (
+      <StellarConnected shop={d.shop} note={d.note ?? null} canStartAgain={!!d.canStartAgain} onStartAgain={startAgain} supportEmail={tenant.supportEmail}
+        switches={<StellarSwitches posts={posts} replies={replies} saving={saving} saveErr={saveErr} choose={choose} />} />
+    );
+  }
 
   if (failed) return <div style={wrap}><div style={box}>{logo}<div style={{ ...card, marginTop: 20 }}><p style={{ fontSize: 16, margin: '0 0 14px' }}>You are connected, but we could not load this page just now.</p><a href="/dashboard" style={btn}>Go to my dashboard</a></div></div></div>;
   if (!d) return <div style={wrap}><div style={box}>{logo}<p style={{ color: C.soft, marginTop: 24 }} aria-live="polite">One moment…</p></div></div>;

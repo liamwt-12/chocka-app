@@ -16,6 +16,8 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import VoiceFields, { draftFromVoice, EMPTY_DRAFT, type VoiceDraft } from './VoiceFields';
 import { voiceLastChangedLine as lastChangedLine } from '@/lib/voice';
+import { useTenant } from '@/lib/tenant-context';
+import { StellarVoiceFields } from './stellar/Onboarding';
 
 const sans = "'DM Sans',sans-serif";
 const C = { text: '#1A1A1A', mid: '#555', soft: '#8A8A8A', green: '#2D7A4F', red: '#D93025', border: 'rgba(0,0,0,0.12)' };
@@ -35,6 +37,7 @@ export default function VoiceSettings({ cardStyle, labelStyle }: { cardStyle: CS
   const [changed, setChanged] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>(null);
+  const stellar = useTenant().slug === 'stellar';
 
   useEffect(() => {
     fetch('/api/voice').then((r) => (r.ok ? r.json() : null)).then((v) => {
@@ -64,6 +67,20 @@ export default function VoiceSettings({ cardStyle, labelStyle }: { cardStyle: CS
       setBusy(false);
     }
   };
+
+  if (stellar) {
+    return (
+      <section id="voice" aria-labelledby="voice-h" className="sl-stack">
+        <h2 id="voice-h" className="sl-h2">How your posts sound</h2>
+        <p className="sl-p sl-muted">How we write your Google posts and your replies to good reviews. Every question is optional. Nothing changes until you press Save.</p>
+        <div style={{ marginTop: 16 }}><StellarVoiceFields value={draft} onChange={(v) => { setDraft(v); setResult(null); }} disabled={busy} /></div>
+        <div><button type="button" className="sl-btn sl-btn--small" onClick={save} disabled={busy || unchanged}>{busy ? 'Saving…' : 'Save how your posts sound'}</button></div>
+        {result && <p role="status" className={result.ok ? 'sl-p sl-strong' : 'sl-error'}>{result.ok ? '' : 'Problem: '}{result.message}</p>}
+        {changed && !result && <p className="sl-p sl-muted">{changed}</p>}
+        <p className="sl-p sl-muted">This is never used for replies to 1 to 3 star reviews.</p>
+      </section>
+    );
+  }
 
   return (
     <div style={cardStyle} id="voice">

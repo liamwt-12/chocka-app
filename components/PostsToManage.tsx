@@ -9,6 +9,7 @@
  * what the server said is what is shown: nothing is assumed to have worked.
  */
 import { useState, type CSSProperties } from 'react';
+import { useTenant } from '@/lib/tenant-context';
 
 interface Post { id: string; content: string; scheduled_for: string; waiting: boolean }
 const sans = "'DM Sans',sans-serif";
@@ -21,6 +22,7 @@ export default function PostsToManage({ posts: initial, cardStyle }: { posts: Po
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [gone, setGone] = useState<Array<{ id: string; text: string }>>([]);
+  const stellar = useTenant().slug === 'stellar';
 
   async function act(p: Post, action: 'approve' | 'skip' | 'cancel' | 'edit', content?: string) {
     setBusy(p.id);
@@ -38,6 +40,41 @@ export default function PostsToManage({ posts: initial, cardStyle }: { posts: Po
   }
 
   if (!posts.length && !gone.length) return null;
+  if (stellar) {
+    const waiting = posts.filter((p) => p.waiting).length;
+    return (
+      <section aria-labelledby="posts-h" className="sl-stack">
+        <p className="sl-eyebrow">{waiting ? 'Waiting for you' : 'Coming up'}</p>
+        <h2 id="posts-h" className="sl-h2">{waiting ? `${waiting === 1 ? 'A post is' : `${waiting} posts are`} waiting for you` : 'Your next post'}</h2>
+        <p className="sl-p sl-muted">{waiting ? 'It will not go up on Google until you press Approve.' : 'Booked to go up at the time shown. You can still stop it.'}</p>
+        {posts.map((p) => (
+          <div key={p.id} className="sl-box sl-stack" style={{ marginTop: 16 }}>
+            <p className="sl-eyebrow">{p.waiting ? `Would go up ${when(p.scheduled_for)}` : `Goes up ${when(p.scheduled_for)}`}</p>
+            {editing === p.id ? (
+              <>
+                <textarea className="sl-textarea" value={text} onChange={(e) => setText(e.target.value)} rows={5} aria-label="Post wording" />
+                <div className="sl-row">
+                  <button type="button" className="sl-btn sl-btn--small" disabled={busy === p.id} onClick={() => act(p, p.waiting ? 'approve' : 'edit', text)}>{p.waiting ? 'Save and approve' : 'Save'}</button>
+                  <button type="button" className="sl-link" disabled={busy === p.id} onClick={() => setEditing('')}>Leave it as it was</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="sl-quote" style={{ whiteSpace: 'pre-wrap' }}>{p.content}</p>
+                <div className="sl-row">
+                  {p.waiting && <button type="button" className="sl-btn sl-btn--small" disabled={busy === p.id} onClick={() => act(p, 'approve')}>Approve</button>}
+                  <button type="button" className="sl-btn sl-btn--quiet sl-btn--small" disabled={busy === p.id} onClick={() => { setEditing(p.id); setText(p.content); }}>Change the wording</button>
+                  <button type="button" className="sl-link" disabled={busy === p.id} onClick={() => act(p, p.waiting ? 'skip' : 'cancel')}>{p.waiting ? 'Skip this one' : 'Do not post this'}</button>
+                </div>
+              </>
+            )}
+            {note[p.id] && <p role="status" className={note[p.id].ok ? 'sl-p sl-strong' : 'sl-error'}>{note[p.id].ok ? '' : 'Problem: '}{note[p.id].text}</p>}
+          </div>
+        ))}
+        {gone.map((g) => <p key={g.id} role="status" className="sl-p">{g.text}</p>)}
+      </section>
+    );
+  }
   const b: CSSProperties = { border: 'none', borderRadius: 10, padding: '12px 16px', fontSize: 15, fontWeight: 600, cursor: 'pointer', fontFamily: sans };
   const waitingCount = posts.filter((p) => p.waiting).length;
   return (

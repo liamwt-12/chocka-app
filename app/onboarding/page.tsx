@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useTenant } from '@/lib/tenant-context';
 import ImproveListing from '@/components/ImproveListing';
 import VoiceFields, { draftFromVoice, draftIsEmpty, EMPTY_DRAFT, type VoiceDraft } from '@/components/VoiceFields';
+import { StellarSelect, StellarAnalysing, StellarAuditError, StellarScore, StellarVoice } from '@/components/stellar/Onboarding';
 
 const V = { bg:'#F0EDE8',card:'#FAFAF8',card2:'#F5F3EF',orange:'var(--brand-strong)',orangeLight:'var(--brand-strong-light)',orangeDark:'var(--brand-strong-dark)',green:'#2D7A4F',greenLight:'#E8F5EE',amber:'#B8860B',amberLight:'#FFF8E6',red:'#D93025',text:'#1A1A1A',textMid:'#555',textSoft:'#999',border:'rgba(0,0,0,0.07)',shadow:'0 2px 12px rgba(0,0,0,0.06)',star:'#FBBC04' };
 const sans = "'DM Sans',sans-serif";
@@ -236,9 +237,11 @@ export default function OnboardingPage() {
   const btn: React.CSSProperties = { background:V.orange,color:'white',border:'none',padding:'14px 28px',borderRadius:8,fontSize:15,fontWeight:600,cursor:'pointer',width:'100%',fontFamily:sans,transition:'all .2s' };
   const btnGhost: React.CSSProperties = { background:'none',border:'none',color:V.textSoft,fontSize:13,cursor:'pointer',fontFamily:sans,width:'100%',padding:'10px',marginTop:4 };
   const sc = (s:number) => s>=76?V.green:s>=56?V.amber:s>=31?V.orange:V.red;
+  const stellar = tenant.slug === 'stellar';
 
   /* ── SELECT LISTING (picker) ── */
   if (phase === 'select') {
+    if (stellar) return <StellarSelect listings={listings} error={listingsError} help={listingsHelp} expected={expectedShop} selecting={selecting} canStartAgain={canStartAgain} returnTo={returnTo} onRetry={loadListings} onSelect={selectListing} />;
     return (
       <div style={{minHeight:'100vh',fontFamily:sans,background:V.bg,color:V.text,display:'flex',justifyContent:'center'}}>
         <div style={{width:'100%',maxWidth:460,padding:'80px 1.25rem 2rem'}}>
@@ -334,6 +337,17 @@ export default function OnboardingPage() {
         : isConnectFailed
         ? `This is almost always temporary \u2014 try again in a moment. If it keeps happening, email ${tenant.teamEmail}.`
         : `Reconnect Google or try again. If it keeps happening, email ${tenant.teamEmail}.`;
+      if (stellar) {
+        // The same actions as below, in the same order.
+        const toGoogle = () => { window.location.href='/api/auth/callback/google'; };
+        const actions = isConnectFailed ? [{ label: 'Try again', onClick: toGoogle }]
+          : isListing ? [{ label: 'Choose a different listing', onClick: () => { setAuditError(false); setAuditCode(''); setPhase('select'); loadListings(); } }]
+          : (isNoProfile || isDisconnected || isNotAuth) ? [{ label: 'Sign in with a different account', onClick: toGoogle }]
+          : [{ label: 'Try again', onClick: () => { setPhase('analysing'); setAIdx(0); setDoneSt(new Set()); runAudit(); } }, { label: 'Reconnect Google', onClick: toGoogle, quiet: true }];
+        // Stellar's words never carry a dash: the one sentence that had one is said without it.
+        const stellarDetail = detail.replace(' \u2014 try again in a moment', ': try again in a moment');
+        return <StellarAuditError heading={heading} subtitle={subtitle} detail={stellarDetail} actions={[...actions, { label: 'Leave this for now', onClick: () => router.push('/dashboard'), quiet: true }]} />;
+      }
       return (
         <div style={{minHeight:'100vh',fontFamily:sans,background:V.bg,color:V.text,display:'flex',justifyContent:'center'}}>
           <div style={{width:'100%',maxWidth:460,padding:'80px 1.25rem 2rem'}}>
@@ -368,6 +382,7 @@ export default function OnboardingPage() {
 
     const progress = Math.min(((aIdx+1)/STEPS.length)*100,100);
     const showStillWorking = aIdx >= STEPS.length - 1 && !auditReady && !auditError;
+    if (stellar) return <StellarAnalysing steps={STEPS} index={aIdx} done={doneSt} stillWorking={showStillWorking} />;
     return (
       <div style={{minHeight:'100vh',fontFamily:sans,background:V.bg,color:V.text,display:'flex',justifyContent:'center'}}>
         <div style={{width:'100%',maxWidth:460,padding:'80px 1.25rem 2rem'}}>
@@ -401,6 +416,7 @@ export default function OnboardingPage() {
 
   /* ── SCORE REVEAL ── */
   if (phase === 'score' && audit) {
+    if (stellar) return <StellarScore audit={audit} onContinue={afterScore} />;
     return (
       <div style={{...wrap,background:V.bg}}>
         <div style={box}>
@@ -441,6 +457,7 @@ export default function OnboardingPage() {
 
   /* ── VOICE (optional) ── */
   if (phase === 'voice') {
+    if (stellar) return <StellarVoice draft={voiceDraft} onChange={(d)=>{setVoiceDraft(d);setVoiceErr('');}} saving={voiceSaving} error={voiceErr} onContinue={()=>submitVoice(false)} onSkip={()=>submitVoice(true)} />;
     return (
       <div style={{...wrap,background:V.bg}}>
         <div style={box}>

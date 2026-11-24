@@ -21,6 +21,8 @@ import { ScoreBadge } from '@/components/ScoreBadge';
 import Button from '@/components/Button';
 import InviteOpened from '@/components/InviteOpened';
 import ForwardInvite from '@/components/ForwardInvite';
+import { StellarInvite, StellarInviteDeadEnd } from '@/components/stellar/Invite';
+import { stellarExplainerUrl } from '@/lib/stellar-brand';
 
 interface InviteRow {
   id: string;
@@ -95,7 +97,9 @@ function Shell({ children }: { children: React.ReactNode }) {
  * into "invalid", would leave a retailer whose link simply lapsed with no idea
  * that asking for another would work.
  */
-function DeadEnd({ title, body, action }: { title: string; body: string; action?: React.ReactNode }) {
+function DeadEnd({ title, body, action, stellarAction }: { title: string; body: string; action?: React.ReactNode; stellarAction?: { label: string; href: string } }) {
+  // Stellar has its own presentation; the words and the decision are the same.
+  if (getRequestTenant().slug === 'stellar') return <StellarInviteDeadEnd title={title} body={body} action={stellarAction} />;
   return (
     <Shell>
       <div className="bg-white/60 rounded-2xl p-8 mb-6 border border-black/5">
@@ -142,6 +146,7 @@ export default async function InvitePage({ params }: { params: { token: string }
         <DeadEnd
           title="This invite has already been used"
           body="This retailer is already connected. Sign in to pick up where you left off."
+          stellarAction={{ label: 'Sign in', href: '/login' }}
           action={
             <Button href="/login" size="lg" className="w-full">
               Sign in
@@ -192,6 +197,18 @@ export default async function InvitePage({ params }: { params: { token: string }
   // showing no score, so these get the invitation without the number.
   // See scripts/source-data/MATCH_VERIFICATION.md.
   const showScore = resolved.score !== null && !resolved.needsVerification;
+
+  if (tenant.slug === 'stellar') {
+    return (
+      <StellarInvite
+        token={token}
+        shopName={retailer.name}
+        town={retailer.town}
+        juneScore={showScore ? resolved.score : null}
+        explainerUrl={stellarExplainerUrl()}
+      />
+    );
+  }
 
   return (
     <Shell>
