@@ -37,8 +37,8 @@ export const STELLAR_STAR = { black: '/brand/stellar/star-black.svg', white: '/b
 export const STELLAR_E = { black: '/brand/stellar/e-mark-black.svg', white: '/brand/stellar/e-mark-white.svg' } as const;
 
 /**
- * Colours. Charcoal is UNCONFIRMED: the brand book prints RGB 51/51/51 (#333333)
- * and HEX 58595B for the same swatch. #333333 until Tarkett says otherwise.
+ * Colours. Charcoal is #333333 (RGB 51/51/51), confirmed by Tarkett as the
+ * grey for backgrounds and secondary text.
  */
 export const STELLAR_COLOURS = {
   black: '#000000',

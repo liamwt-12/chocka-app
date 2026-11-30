@@ -2,12 +2,13 @@
  * The invite page, Stellar's version. Presentation only: app/invite/[token]/page.tsx
  * still looks the invite up, decides what to show, and owns the POST form's target.
  *
- * The score here is the JUNE public-data score, alone. No floor of tiles and no
- * comparison: the floor is for the connected score, a different measurement.
+ * No score here. The June public-data score is for operators only (/admin/pilot).
+ * The shop sees, at most, three plain findings from the June data
+ * (lib/june-findings.ts), or a neutral welcome when the data supports none.
  */
 import InviteOpened from '@/components/InviteOpened';
 import ForwardInvite from '@/components/ForwardInvite';
-import { Page, Header, Footer, Btn, Eyebrow, BigScore, EndMark } from './ui';
+import { Page, Header, Footer, Btn, Eyebrow, EndMark } from './ui';
 
 const footer = <Footer links={[{ label: 'Privacy', href: '/privacy' }, { label: 'Terms', href: '/terms' }]} />;
 
@@ -24,8 +25,8 @@ export function StellarInviteDeadEnd({ title, body, action }: { title: string; b
   );
 }
 
-export function StellarInvite({ token, shopName, town, juneScore, explainerUrl }: {
-  token: string; shopName: string; town: string | null; juneScore: number | null; explainerUrl: string | null;
+export function StellarInvite({ token, shopName, town, findings, explainerUrl }: {
+  token: string; shopName: string; town: string | null; findings: string[]; explainerUrl: string | null;
 }) {
   return (
     <Page header={<Header centre logoVariant="endorsed" />} footer={footer}>
@@ -47,13 +48,14 @@ export function StellarInvite({ token, shopName, town, juneScore, explainerUrl }
         </section>
 
         <section className="sl-section" aria-labelledby="june">
-          {juneScore !== null ? (
+          {findings.length > 0 ? (
             <>
-              <Eyebrow as="h2"><span id="june">Your listing in June</span></Eyebrow>
-              <BigScore n={juneScore} />
+              <Eyebrow as="h2"><span id="june">What anyone could see in June</span></Eyebrow>
+              <ul className="sl-list" style={{ margin: '16px 0' }}>
+                {findings.map((f) => <li key={f} className="sl-lead">{f}</li>)}
+              </ul>
               <p className="sl-p sl-muted">
-                Scored in June from what anyone can see on Google: your rating, your reviews, your photos and whether you list a website.
-                Once you connect, we can see the rest of your listing too.
+                From your public Google listing in June. Once you connect, we can see the rest of your listing too, and suggest what could be better. You choose what changes.
               </p>
             </>
           ) : (

@@ -23,6 +23,7 @@ import InviteOpened from '@/components/InviteOpened';
 import ForwardInvite from '@/components/ForwardInvite';
 import { StellarInvite, StellarInviteDeadEnd } from '@/components/stellar/Invite';
 import { stellarExplainerUrl } from '@/lib/stellar-brand';
+import { juneFindings, JUNE_COLUMNS, type JuneData } from '@/lib/june-findings';
 
 interface InviteRow {
   id: string;
@@ -40,7 +41,7 @@ interface InviteRow {
     band: string | null;
     scored_at: string | null;
     match_confidence: string | null;
-  } | null;
+  } & Partial<JuneData> | null;
 }
 
 /**
@@ -59,7 +60,7 @@ async function loadInvite(token: string): Promise<InviteRow | null> {
     .from('retailer_invites')
     .select(
       'id,status,accepted_at,user_id,expires_at,token_hash,' +
-        'retailers ( name, town, score, band, scored_at, match_confidence )',
+        `retailers ( name, town, score, band, scored_at, ${JUNE_COLUMNS} )`,
     )
     .eq('token_hash', hashInviteToken(token))
     .maybeSingle();
@@ -204,7 +205,7 @@ export default async function InvitePage({ params }: { params: { token: string }
         token={token}
         shopName={retailer.name}
         town={retailer.town}
-        juneScore={showScore ? resolved.score : null}
+        findings={juneFindings(retailer)}
         explainerUrl={stellarExplainerUrl()}
       />
     );
