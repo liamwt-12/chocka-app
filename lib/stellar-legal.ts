@@ -23,7 +23,7 @@ export const PROVIDER = 'Useful for Humans Ltd';
  */
 export const COMPANY: { name: string; number: string | null; registeredIn: string; registeredOffice: string } = {
   name: PROVIDER,
-  number: null,
+  number: '17091076',
   registeredIn: 'England and Wales',
   registeredOffice: 'Unit 82a James Carter Road, Bury St Edmunds, IP28 7DE',
 };
