@@ -135,7 +135,10 @@ export default async function InvitePage({ params }: { params: { token: string }
       return (
         <DeadEnd
           title="This invite has expired"
-          body={`Invites are valid for 30 days. Reply to the email that brought you here and we will send a fresh link.`}
+          // Stellar: the invitation comes from Tarkett, so "we will send" would be unclear.
+          body={getRequestTenant().slug === 'stellar'
+            ? 'Invites are valid for 30 days. Reply to the email that brought you here, and you will be sent a fresh link.'
+            : `Invites are valid for 30 days. Reply to the email that brought you here and we will send a fresh link.`}
         />
       );
     }

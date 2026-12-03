@@ -28,9 +28,14 @@ export const COMPANY: { name: string; number: string | null; registeredIn: strin
   registeredOffice: 'Unit 82a James Carter Road, Bury St Edmunds, IP28 7DE',
 };
 
+/** A UK postcode at the end of an address, with a no-break space inside it, so it never wraps across two lines. */
+export function keepPostcodeTogether(address: string): string {
+  return address.replace(/\b([A-Z]{1,2}\d[A-Z\d]?) (\d[A-Z]{2})$/, '$1\u00a0$2');
+}
+
 /** "Useful for Humans Ltd is a company registered in England and Wales (company number ...). Registered office: ..." */
 export function companyLine(c: typeof COMPANY = COMPANY): string {
-  return `${c.name} is a company registered in ${c.registeredIn}${c.number ? ` (company number ${c.number})` : ''}. Registered office: ${c.registeredOffice}.`;
+  return `${c.name} is a company registered in ${c.registeredIn}${c.number ? ` (company number ${c.number})` : ''}. Registered office: ${keepPostcodeTogether(c.registeredOffice)}.`;
 }
 
 export interface LegalSection { id: string; heading: string; paragraphs?: string[]; list?: string[]; after?: string[] }

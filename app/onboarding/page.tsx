@@ -347,9 +347,11 @@ export default function OnboardingPage() {
       if (stellar) {
         // The same actions as below, in the same order.
         const toGoogle = () => { window.location.href='/api/auth/callback/google'; };
+        // Signed out: say so plainly, with one way forward.
+        if (isNotAuth) return <StellarAuditError heading={'Please sign in again'} subtitle={'You have been signed out.'} detail={'Use the Google account you connected your shop with.'} actions={[{ label: 'Sign in with Google', onClick: toGoogle }]} />;
         const actions = isConnectFailed ? [{ label: 'Try again', onClick: toGoogle }]
           : isListing ? [{ label: 'Choose a different listing', onClick: () => { setAuditError(false); setAuditCode(''); setPhase('select'); loadListings(); } }]
-          : (isNoProfile || isDisconnected || isNotAuth) ? [{ label: 'Sign in with a different account', onClick: toGoogle }]
+          : (isNoProfile || isDisconnected) ? [{ label: 'Sign in with a different account', onClick: toGoogle }]
           : [{ label: 'Try again', onClick: () => { setPhase('analysing'); setAIdx(0); setDoneSt(new Set()); runAudit(); } }, { label: 'Reconnect Google', onClick: toGoogle, quiet: true }];
         // Stellar's words never carry a dash: the one sentence that had one is said without it.
         const stellarDetail = detail.replace(' \u2014 try again in a moment', ': try again in a moment');
