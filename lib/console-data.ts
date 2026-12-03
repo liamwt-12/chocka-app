@@ -26,6 +26,7 @@ import { inChunks } from './monthly-report';
 import { buildNetworkSummary, type NetworkSummary, type ShopMonth } from './network-summary';
 import type { ShopReviews } from './review-snapshot';
 import { buildLeague, leagueRanges, type LeagueEntry, type LeagueExcluded } from './league';
+import { scoreLeague, scoreLeagueEnabled, leagueEligible, type LeagueShop, type ScoreLeague } from './score-league';
 import { compareAdPeriod, comparisonRanges } from './ad-comparison';
 import { adVerdict, formatPounds } from './ad-spend';
 
@@ -74,6 +75,8 @@ export interface ConsoleData {
   summary: NetworkSummary;
   /** The network score by month, from score_snapshots (joined shops only). */
   trend: TrendMonth[];
+  /** The score league, the whole table (SCORE_LEAGUE=on only), or null. */
+  scoreLeague: ScoreLeague | null;
   funnel: FunnelStep[];
   needsCall: CallEntry[];
   /** Campaigns and the figures during them (CAMPAIGNS=on only), or null. */
@@ -84,10 +87,13 @@ export interface ConsoleData {
 
 interface Db { from(table: string): any }
 
+/** The retailer columns lib/shop-status.ts needs to decide whether a shop is live. */
+export const LEAGUE_RETAILER_COLUMNS = 'id, name, town, user_id, connection_status, connection_detail, connection_checked_at, connect_issue, connect_issue_at, invite_bounced_at, listing_confirmed_at';
+
 export async function loadConsoleData(db: Db, tenantId: string, now: Date = new Date()): Promise<ConsoleData> {
   const { data: retailers, error } = await db
     .from('retailers')
-    .select('id, name, town, region, user_id, connection_status, connection_detail, connection_checked_at, connect_issue, connect_issue_at, invite_bounced_at, listing_confirmed_at, ad_start_date, ad_spend_pence')
+    .select(`${LEAGUE_RETAILER_COLUMNS}, region, ad_start_date, ad_spend_pence`)
     .eq('tenant_id', tenantId)
     .order('name');
   if (error) throw error;
@@ -118,6 +124,7 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
   const reviewTotals: ShopReviews[] = [];
   const joined: Array<{ shop: ConsoleShop; profileId: string; joinedOn: string }> = [];
   const shops: ConsoleShop[] = [];
+  const leagueShops: LeagueShop[] = [];
 
   for (const r of rows) {
     const user: PilotUser | null = r.user_id ? userById.get(r.user_id) ?? null : null;
@@ -152,6 +159,7 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
       shop.reviewCount = typeof profile.review_count === 'number' ? profile.review_count : null;
       shop.unanswered = typeof profile.reviews_read === 'number' && typeof profile.reviews_answered === 'number' ? Math.max(0, profile.reviews_read - profile.reviews_answered) : null;
       joined.push({ shop, profileId: profile.id, joinedOn });
+      leagueShops.push({ retailerId: r.id, profileId: profile.id, name: r.name, town: r.town, eligible: leagueEligible(full.live, shop.held) });
       withProfile.push({ shop, profileId: profile.id, adStart: r.ad_start_date ?? null, spend: r.ad_spend_pence ?? null });
       reviewTotals.push({ live: full.live, rating: profile.review_rating === null || profile.review_rating === undefined ? null : Number(profile.review_rating), count: profile.review_count, read: profile.reviews_read, answered: profile.reviews_answered, snapshotAt: profile.review_snapshot_at });
     }
@@ -234,6 +242,7 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
   const months12 = lastMonths(12, now);
   const { data: snaps } = await db.from('score_snapshots').select('profile_id, measured_at, total').eq('tenant_id', tenantId).gte('measured_at', `${months12[0]}T00:00:00Z`);
   const trend = scoreTrend((snaps || []).map((x: any) => ({ profileId: x.profile_id, measuredAt: x.measured_at, total: x.total })), months12);
+  const scoreLeagueTable = scoreLeagueEnabled() ? scoreLeague(leagueShops, (snaps || []).map((x: any) => ({ profileId: x.profile_id, measuredAt: x.measured_at, total: x.total })), now) : null;
 
   const invitedIds = new Set((invites || []).map((i: any) => i.retailer_id));
   const openedIds = new Set((invites || []).filter((i: any) => i.opened_at || i.accepted_at).map((i: any) => i.retailer_id));
@@ -241,7 +250,7 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
   const needsCall = whoNeedsACall(shops.filter((x) => x.participating || x.accessLost || x.held), now);
   const campaigns = campaignsEnabled() ? await listCampaignsWithEffect(db, tenantId, now) : null;
   const briefs = campaignPostsEnabled() ? await loadBriefs(db, tenantId, now) : null;
-  return { generatedAt: now.toISOString(), counts, shops, league, summary, trend, funnel, needsCall, campaigns, briefs };
+  return { generatedAt: now.toISOString(), counts, shops, league, summary, trend, scoreLeague: scoreLeagueTable, funnel, needsCall, campaigns, briefs };
 }
 
 /** Fields a console response must never contain, checked in tests. */

@@ -184,6 +184,18 @@ export default function ConsoleClient({ view }: { view: View }) {
           </table></div>
         )}
         {data.league.excluded.length > 0 && <><h2 className="sl-h3" style={{ marginTop: 24 }}>Not ranked yet</h2><ul className="sl-list">{data.league.excluded.map((e: any) => <li key={e.retailerId}>{e.name}: {e.reason}</li>)}</ul></>}
+        {data.scoreLeague && (
+          <div style={{ marginTop: 56 }}>
+            <h2 className="sl-h2">Score league, {data.scoreLeague.monthLabel}</h2>
+            <p className="sl-p sl-muted" style={{ marginTop: 12 }}>Live shops only, by their latest connected score out of 100. A shop on a listing waiting for a check is left out, and the June public-data score is never counted. Each shop sees only its own place, once it has scores in two months.</p>
+            {data.scoreLeague.rows.length === 0 ? <p className="sl-p" style={{ marginTop: 16 }}>No live shop has a score yet.</p> : (
+              <div className="sl-table-wrap"><table className="sl-table">
+                <thead><tr><th scope="col">#</th><th scope="col">Shop</th><th scope="col">Town</th><th scope="col">Score</th><th scope="col">{data.scoreLeague.lastMonthLabel}</th><th scope="col">Movement</th></tr></thead>
+                <tbody>{data.scoreLeague.rows.map((r: any) => <tr key={r.retailerId}><td>{r.tied ? `=${r.position}` : r.position}</td><th scope="row">{r.name}</th><td>{r.town || ''}</td><td className="sl-strong">{r.score}</td><td>{r.lastScore ?? 'n/a'}</td><td>{r.movement === null ? 'new' : r.movement > 0 ? `up ${r.movement}` : r.movement < 0 ? `down ${-r.movement}` : 'same'}</td></tr>)}</tbody>
+              </table></div>
+            )}
+          </div>
+        )}
         <EndMark />
       </section>
     </Shell>
