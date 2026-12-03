@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'crypto';
 /**
  * What to tell a shop whose sign-in with Google did not finish, and what to
  * tell whoever is helping it. One place, so the shop's screen, /admin/pilot and
@@ -86,6 +87,94 @@ export const HELP: Record<HelpReason, HelpText> = {
     supportAction: 'Ask them to open the same link and try again.',
   },
 };
+
+/**
+ * Stellar's words for the same six cases: plain, no blame, and always where the
+ * listing is looked after (business.google.com, the account that owns or manages it).
+ * The support labels and actions (for /admin/pilot) are shared with HELP.
+ * For "no listing" we say plainly that we cannot tell why: Google does not say.
+ */
+export const STELLAR_HELP: Record<HelpReason, Pick<HelpText, 'title' | 'what' | 'next' | 'button'>> = {
+  cancelled: {
+    title: 'Nothing was connected',
+    what: 'You stopped at Google\'s permission screen, so nothing has been connected and nothing on your listing has changed.',
+    next: [
+      'Google asks whether Stellar Local may look after your business listing. That is all it covers: we cannot see your emails, photos or files, and you can remove us at any time in your Google account.',
+      'When you are ready, press the button and choose Continue on Google\'s screen.',
+    ],
+    button: 'Try again',
+  },
+  unticked: {
+    title: 'One box on Google\'s screen was left empty',
+    what: 'You signed in, but the box that lets us see your business listing was not ticked, so Google did not let us in. Nothing has been connected.',
+    next: ['Press the button below. On Google\'s screen, tick the box next to the line about your business listings (on some phones it is further down), then press Continue.'],
+    button: 'Try again and tick the box',
+  },
+  no_listing: {
+    title: 'We could not find your shop on that Google account',
+    what: 'The Google account you signed in with does not look after any business listing. Nothing has been connected, and your link still works.',
+    next: [
+      'Your listing is looked after at business.google.com, by whichever Google account owns or manages it. It is usually the one you use to reply to reviews or change your opening times.',
+      'Not sure which account that is? Open business.google.com. If it shows your shop, that is the right account. If it asks you to add a business, try another of your Google accounts.',
+      'If somebody else set up your listing, ask them to add you as an owner or manager there, or forward your invitation to them.',
+    ],
+    button: 'Try a different Google account',
+  },
+  wrong_account: {
+    title: 'That Google account looks after a different listing',
+    what: 'The account you signed in with manages other listings on Google, but not this shop\'s. Nothing has been connected, and your link still works.',
+    next: [
+      'Open business.google.com and see which of your Google accounts shows this shop. Sign in with that one.',
+      'If somebody else looks after your listing, forward your invitation to them.',
+    ],
+    button: 'Try a different Google account',
+  },
+  google_error: {
+    title: 'Google did not answer',
+    what: 'We asked Google about your listing and it did not reply. Nothing is wrong with your account, and nothing has been connected yet.',
+    next: ['This nearly always clears by itself. Wait a minute or two, then press the button.'],
+    button: 'Try again',
+  },
+  unknown: {
+    title: 'We could not tell what happened',
+    what: 'Something stopped the connection part way, and this page was not told what. Nothing on your listing has changed.',
+    next: ['Open the link in your invitation again and press Connect. If it stops again, write to us and say what you saw on Google\'s screen.'],
+    button: 'Try again',
+  },
+};
+
+/** The shop's words for a reason, by brand. Chocka keeps HELP. */
+export function helpFor(why: HelpReason, tenantSlug: string): Pick<HelpText, 'title' | 'what' | 'next' | 'button'> {
+  return tenantSlug === 'stellar' ? STELLAR_HELP[why] : HELP[why];
+}
+
+/** "jo@example.com" as "j…@example.com": enough to recognise, not enough to read out. */
+export function maskEmail(email: string | null | undefined): string | null {
+  const m = String(email || '').trim().match(/^([^@\s])[^@\s]*@([^@\s]+\.[^@\s]+)$/);
+  return m ? `${m[1]}\u2026@${m[2]}` : null;
+}
+
+/**
+ * Which Google account a shop just signed in with, for the "no listing" help pages
+ * (Stellar only): masked, signed, and kept for ten minutes in a cookie, never in the
+ * address. A cookie that fails its signature is ignored.
+ */
+export const HELP_ACCOUNT_COOKIE = 'stellar_help_account';
+export const HELP_ACCOUNT_MAX_AGE = 600;
+function helpSecret(): string | null { return process.env.SESSION_SECRET || process.env.CANCEL_HASH_SECRET || null; }
+export function helpAccountValue(email: string | null | undefined, secret: string | null = helpSecret()): string | null {
+  const masked = maskEmail(email);
+  if (!masked || !secret) return null;
+  const sig = createHmac('sha256', secret).update(`help-account:${masked}`).digest('hex').slice(0, 32);
+  return `${Buffer.from(masked).toString('base64url')}.${sig}`;
+}
+export function readHelpAccount(value: string | null | undefined, secret: string | null = helpSecret()): string | null {
+  const [b64, sig] = String(value || '').split('.');
+  if (!b64 || !sig || !secret) return null;
+  const masked = Buffer.from(b64, 'base64url').toString('utf8');
+  const want = createHmac('sha256', secret).update(`help-account:${masked}`).digest('hex').slice(0, 32);
+  return sig.length === want.length && timingSafeEqual(Buffer.from(sig), Buffer.from(want)) ? masked : null;
+}
 
 export function isHelpReason(x: unknown): x is HelpReason {
   return typeof x === 'string' && (HELP_REASONS as string[]).includes(x);
