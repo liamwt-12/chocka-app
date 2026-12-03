@@ -179,3 +179,20 @@ export function inviteScore(resolved: ResolvedScore): InviteScore {
 export function inviteScoreForRetailer(retailer: RetailerScoreInput | null | undefined): InviteScore {
   return inviteScore(resolveRetailerScore(retailer));
 }
+
+/** The June public-data fields that make up the June score. */
+export const JUNE_SCORE_FIELDS = ['score', 'band', 'scored_at', 'match_confidence'] as const;
+
+/**
+ * The retailer row as a shop's own dashboard may receive it. A Stellar shop never
+ * receives the June score (it is for operators only, on /admin/pilot), so its
+ * fields are taken out before the response leaves the server. Chocka's dashboard
+ * still shows it, so Chocka's row is unchanged.
+ */
+export function retailerForShop<T extends Record<string, unknown>>(retailer: T | null | undefined, tenantSlug: string | null | undefined): T | Omit<T, (typeof JUNE_SCORE_FIELDS)[number]> | null {
+  if (!retailer) return null;
+  if (tenantSlug !== 'stellar') return retailer;
+  const out: Record<string, unknown> = { ...retailer };
+  for (const k of JUNE_SCORE_FIELDS) delete out[k];
+  return out as Omit<T, (typeof JUNE_SCORE_FIELDS)[number]>;
+}

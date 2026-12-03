@@ -6,6 +6,7 @@ import { useTenant } from '@/lib/tenant-context';
 import { resolveRetailerScore, BADGE_DESCRIPTION } from '@/lib/retailer-score';
 import { ScoreBadge, SupersededScore, UnverifiedScoreNotice } from '@/components/ScoreBadge';
 import { StellarHome, StellarHomeLoading } from '@/components/stellar/Home';
+import { stellarHomeLive } from '@/components/stellar/HomeScore';
 
 const V = { bg:'#F0EDE8',card:'#FAFAF8',card2:'#F5F3EF',orange:'var(--brand-strong)',orangeLight:'var(--brand-strong-light)',green:'#2D7A4F',greenLight:'#E8F5EE',amber:'#B8860B',amberLight:'#FFF8E6',text:'#1A1A1A',textMid:'#555',textSoft:'#999',border:'rgba(0,0,0,0.07)',shadow:'0 2px 12px rgba(0,0,0,0.06)',star:'#FBBC04' };
 const sans = "\'DM Sans\',sans-serif";
@@ -57,11 +58,8 @@ export default function DashboardPage() {
   const timeSaved=((p?.total_posts||0)*0.25+(p?.total_replies||0)*0.08+((p?.streak_weeks||0)*0.5)).toFixed(1);
   if (tenant.slug === 'stellar') {
     // The connected score only (two readings of the same scorer), for the floor of tiles.
-    const now = p?.audit_score_after ?? p?.audit_score ?? null;
-    const live = now !== null ? { now, start: p?.audit_score ?? null } : null;
-    // The June score is shown alone, and only when there is no connected score and it is trusted.
-    const june = !live && resolved.source === 'batch' && !resolved.needsVerification ? resolved.score : null;
-    return <StellarHome d={d} live={live} juneScore={june} />;
+    // The June public-data score is never shown to a Stellar shop: operators only, on /admin/pilot.
+    return <StellarHome d={d} live={stellarHomeLive(p)} />;
   }
   const referralCount = d.referralCount || 0;
   const referralEarned = referralCount; // months earned

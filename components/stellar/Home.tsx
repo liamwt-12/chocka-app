@@ -5,15 +5,16 @@
  * the score, posts waiting, replies waiting, how the shop chose to work, the hours prompts,
  * the change log with Undo, and Google's own figures.
  *
- * The floor of tiles takes only the CONNECTED score: audit_score (when the shop connected)
- * and audit_score_after (latest measured). The June public-data score is a different
- * measurement and is shown, alone, only when there is no connected score yet.
+ * The score block is StellarHomeScore (./HomeScore.tsx): the CONNECTED score only, on the
+ * floor of tiles. The June public-data score is never shown to a shop (operators only,
+ * on /admin/pilot).
  */
 import { useTenant } from '@/lib/tenant-context';
 import AutomationChoice from '@/components/AutomationChoice';
 import PostsToManage from '@/components/PostsToManage';
 import ChangesList from '@/components/ChangesList';
-import { Page, Header, Footer, Btn, Eyebrow, Notice, RoundIcon, BigScore, Floor, EndMark } from './ui';
+import { Page, Header, Footer, Btn, Eyebrow, Notice, RoundIcon, EndMark } from './ui';
+import { StellarHomeScore, type HomeLive } from './HomeScore';
 
 export const STELLAR_NAV = (current: 'home' | 'report' | 'settings') => [
   { label: 'Home', href: '/dashboard', current: current === 'home' },
@@ -45,7 +46,7 @@ export function StellarHomeLoading({ failed }: { failed?: boolean }) {
 
 const fmt = (n: unknown) => (typeof n === 'number' ? n.toLocaleString('en-GB') : '');
 
-export function StellarHome({ d, live, juneScore }: { d: any; live: { now: number; start: number | null } | null; juneScore: number | null }) {
+export function StellarHome({ d, live }: { d: any; live: HomeLive | null }) {
   const t = useTenant();
   const p = d.profile;
   const g = d.google;
@@ -63,26 +64,7 @@ export function StellarHome({ d, live, juneScore }: { d: any; live: { now: numbe
             : <p className="sl-status" style={{ marginTop: 20 }}><RoundIcon star />Connected to Google</p>}
         </section>
 
-        <section className="sl-section" aria-labelledby="score-h">
-          {live ? (
-            <>
-              <Eyebrow as="h2"><span id="score-h">Your listing now</span></Eyebrow>
-              <BigScore n={live.now} size="md" />
-              <Floor now={live.now} start={live.start} />
-            </>
-          ) : juneScore !== null ? (
-            <>
-              <Eyebrow as="h2"><span id="score-h">Your listing in June</span></Eyebrow>
-              <BigScore n={juneScore} size="md" />
-              <p className="sl-p sl-muted">From public Google data in June. Your first full score appears once we have read your listing.</p>
-            </>
-          ) : (
-            <>
-              <Eyebrow as="h2"><span id="score-h">Your score</span></Eyebrow>
-              <p className="sl-p" style={{ marginTop: 12 }}>Your score appears here once we have read your listing.</p>
-            </>
-          )}
-        </section>
+        <StellarHomeScore live={live} />
       </div>
 
       {(d.lostAccess || d.connection) && (
