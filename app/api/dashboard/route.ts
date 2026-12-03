@@ -14,6 +14,7 @@ import { nextBestStep } from '@/lib/next-step';
 import { generateReviewHash } from '@/lib/cron';
 import { pendingRepliesForDashboard, type PendingReplyRow } from '@/lib/onboarding-reviews';
 import { retailerForShop } from '@/lib/retailer-score';
+import { thisWeekEnabled, weekCard, loadWeekFacts } from '@/lib/this-week';
 
 export async function GET(request: NextRequest) {
   try {
@@ -236,9 +237,17 @@ export async function GET(request: NextRequest) {
       lastPostDaysAgo: google.posts.lastPostDate ? Math.floor((Date.now() - Date.parse(google.posts.lastPostDate)) / 86_400_000) : null,
     }) : null;
 
+    // "This week for you" (THIS_WEEK_CARD, off): Stellar shops only. A failed read means no card, never a wrong one.
+    let thisWeek: ReturnType<typeof weekCard> | null = null;
+    if (thisWeekEnabled() && (user as any).tenants?.slug === 'stellar' && profile?.id) {
+      try { thisWeek = weekCard(await loadWeekFacts(supabaseAdmin, profile.id)); }
+      catch (e: any) { console.error('[dashboard] this week card left out:', e?.message || e); }
+    }
+
     return NextResponse.json({
       nextStep,
       lostAccess,
+      thisWeek,
       // Stellar shops only, and only while REVIEW_REQUESTS_SHOPS=on.
       reviewRequests: !!retailer && shopRequestsEnabled(),
       // Stellar shops, while CAMPAIGN_POSTS=on: whether the shop lets Tarkett's campaign posts go up without asking.
