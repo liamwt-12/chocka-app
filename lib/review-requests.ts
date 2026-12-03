@@ -387,7 +387,14 @@ export function requestHtml(p: RequestEmailInput): string {
   const body = paras.map((t, i) => {
     if (i === 1) return `<h1 style="margin:0 0 16px;font-family:${font};font-size:24px;font-weight:normal;color:#000000;">${esc(t)}</h1>`;
     if (t.startsWith('To leave a review:')) return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;"><tr><td bgcolor="#000000"><a href="${esc(p.reviewLink)}" style="display:inline-block;padding:14px 24px;font-family:${font};font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;">Leave a review on Google</a></td></tr></table>`;
-    if (t.startsWith('--\n')) return `<p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #cccccc;font-family:${font};font-size:14px;line-height:1.5;color:#333333;">${esc(t.slice(3)).replace(/\n/g, '<br>').replace(esc(p.unsubscribeUrl), `<a href="${esc(p.unsubscribeUrl)}" style="color:#333333;">${esc(p.unsubscribeUrl)}</a>`)}</p>`;
+    if (t.startsWith('--\n')) {
+      // The unsubscribe address is long and unbroken, so it is a short link here, never
+      // printed in full: printed, it made the email wider than a phone. The plain-text part keeps it whole.
+      const stop = `To stop review requests from every shop that uses ${p.tenant.brandName}:\n${p.unsubscribeUrl}`;
+      const footer = esc(t.slice(3).replace(stop, '\u0000')).replace(/\n/g, '<br>')
+        .replace('\u0000', `<a href="${esc(p.unsubscribeUrl)}" style="color:#333333;">Stop review requests</a> from every shop that uses ${esc(p.tenant.brandName)}.`);
+      return `<p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #cccccc;font-family:${font};font-size:14px;line-height:1.5;color:#333333;overflow-wrap:anywhere;word-break:break-word;">${footer}</p>`;
+    }
     return para(t);
   }).join('\n');
   return `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="color-scheme" content="light only"><title>${esc(requestQuestion(p.shopName))}</title></head><body style="margin:0;background:#ffffff;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 16px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;"><tr><td>${body}</td></tr></table></td></tr></table></body></html>`;
