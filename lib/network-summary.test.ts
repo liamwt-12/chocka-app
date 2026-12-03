@@ -4,7 +4,7 @@ import { buildNetworkSummary, MIN_SHOPS_FOR_TOTALS } from './network-summary';
 
 const NOV = { label: 'November 2026', days: 30, daysBefore: 31, complete: true };
 
-const T = (o: any = {}) => ({ searchViews: 0, mapsViews: 0, views: 0, calls: 0, websiteClicks: 0, directions: 0, conversations: 0, bookings: 0, daysWithData: 30, ...o });
+const T = (o: any = {}) => ({ searchViews: 0, mapsViews: 0, views: 0, calls: 0, websiteClicks: 0, directions: 0, messagingClicks: 0, bookings: 0, daysWithData: 30, ...o });
 const shop = (id: string, o: any = {}) => ({ retailerId: id, name: `Shop ${id}`, town: 'Town', pilotState: 'live', statusNote: null, connection: null, participating: true, joinedOn: '2026-09-01', scoreAtActivation: 40, postsLast30: 0, repliesLast30: 0, actionsChange: null, viewsChange: null, improvement: null, adStartDate: null, adSpend: null, adChange: null, ...o }) as any;
 const entry = (id: string, band: string, change: number, rank = 1) => ({ rank, retailerId: id, name: `Shop ${id}`, town: 'Town', actionsChange: change, viewsChange: null, band }) as any;
 

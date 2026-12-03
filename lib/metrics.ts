@@ -28,12 +28,11 @@ export const DAILY_METRICS = [
   'CALL_CLICKS',
   'WEBSITE_CLICKS',
   'BUSINESS_DIRECTION_REQUESTS',
-  // Checked against Google's DailyMetric reference (24 Nov 2026): BUSINESS_CONVERSATIONS
-  // is marked deprecated there, and bookings need Reserve with Google, so expect zeros
-  // for flooring shops. MESSAGING_CLICKS (a WhatsApp-style message button) is current.
-  // Stored anyway, so the record is complete if any starts counting. A zero value is
-  // left out of Google's response altogether (parseMultiDailyMetrics reads it as 0).
-  'BUSINESS_CONVERSATIONS',
+  // Checked against Google's DailyMetric reference (3 Dec 2026). BUSINESS_CONVERSATIONS
+  // and BUSINESS_FOOD_ORDERS are deprecated there, so neither is asked for (rows already
+  // stored are ignored). Bookings need Reserve with Google, so expect zeros for flooring
+  // shops. MESSAGING_CLICKS (a WhatsApp-style message button) is current. A zero value
+  // is left out of Google's response altogether (parseMultiDailyMetrics reads it as 0).
   'BUSINESS_BOOKINGS',
   'MESSAGING_CLICKS',
 ] as const;
@@ -52,7 +51,7 @@ export interface MetricTotals {
   calls: number;
   websiteClicks: number;
   directions: number;
-  conversations: number;
+  messagingClicks: number;
   bookings: number;
   /** How many distinct days in the period have any stored figure at all. */
   daysWithData: number;
@@ -101,7 +100,7 @@ export function parseMultiDailyMetrics(body: any): MetricRow[] {
 
 /** Sum stored rows over [from, to], inclusive. Pure. */
 export function totalsFor(rows: MetricRow[], from: string, to: string): MetricTotals {
-  const t: MetricTotals = { searchViews: 0, mapsViews: 0, views: 0, calls: 0, websiteClicks: 0, directions: 0, conversations: 0, bookings: 0, daysWithData: 0 };
+  const t: MetricTotals = { searchViews: 0, mapsViews: 0, views: 0, calls: 0, websiteClicks: 0, directions: 0, messagingClicks: 0, bookings: 0, daysWithData: 0 };
   const days = new Set<string>();
   for (const r of rows) {
     if (r.date < from || r.date > to) continue;
@@ -114,7 +113,7 @@ export function totalsFor(rows: MetricRow[], from: string, to: string): MetricTo
       case 'CALL_CLICKS': t.calls += r.value; break;
       case 'WEBSITE_CLICKS': t.websiteClicks += r.value; break;
       case 'BUSINESS_DIRECTION_REQUESTS': t.directions += r.value; break;
-      case 'BUSINESS_CONVERSATIONS': t.conversations += r.value; break;
+      case 'MESSAGING_CLICKS': t.messagingClicks += r.value; break;
       case 'BUSINESS_BOOKINGS': t.bookings += r.value; break;
     }
   }
