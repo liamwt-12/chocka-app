@@ -112,7 +112,7 @@ export default function ListingSettings({ cardStyle, labelStyle }: { cardStyle: 
                   ))}
                 </div>
               )}
-              <label className="sl-field" style={{ marginBottom: 0 }}><span className="sl-label">Add another date</span>
+              <label className="sl-field" style={{ marginBottom: 0, marginTop: 16 }}><span className="sl-label">Add another date</span>
                 <input type="date" className="sl-input" min={d.today} onChange={(e) => { addDay(e.target.value); e.target.value = ''; }} aria-label="Add a date" style={{ maxWidth: 260 }} />
               </label>
               <div><button type="button" className="sl-btn sl-btn--small" onClick={() => run('holiday', { step: 'holidayHours', days })} disabled={busy === 'holiday'}>{busy === 'holiday' ? 'Saving and checking…' : 'Save holiday hours'}</button></div>

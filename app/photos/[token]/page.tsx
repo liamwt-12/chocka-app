@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTenant } from '@/lib/tenant-context';
+import { Page, Header, Footer, Eyebrow, Notice, EndMark } from '@/components/stellar/ui';
 
 // The photo upload link (lib/shop-photos.ts). No sign-in: the link is for one
 // shop and can only add photos. Each photo is shrunk in the browser first (which
@@ -73,6 +74,61 @@ export default function PhotoUploadPage({ params }: { params: { token: string } 
       }
     }
     setBusy(false);
+  }
+
+  if (tenant.slug === 'stellar') {
+    // Stellar's presentation: the same steps and words, in the brand (black and white, Lato, 16px and up).
+    const doneCount = items.filter((i) => i.state === 'done').length;
+    return (
+      <Page header={<Header centre logoVariant="endorsed" />} footer={<Footer links={[{ label: 'Privacy', href: '/privacy' }, { label: 'Terms', href: '/terms' }]} />} narrow>
+        <section className="sl-section sl-stack-lg" style={{ paddingTop: 48 }}>
+          {problem ? (
+            <Notice role="alert" title="This link cannot be used"><p className="sl-p">{problem}</p></Notice>
+          ) : !shop ? (
+            <p className="sl-p sl-muted" aria-live="polite">Checking your link…</p>
+          ) : (
+            <>
+              <div>
+                <Eyebrow>For {shop.name}{shop.town ? `, ${shop.town}` : ''}</Eyebrow>
+                <h1 className="sl-h1" style={{ marginTop: 12 }}>Photos of your work</h1>
+                <p className="sl-lead" style={{ marginTop: 12 }}>We use them on your Google posts once they have been checked.</p>
+              </div>
+              <div>
+                <h2 className="sl-h3">Good photos</h2>
+                <ul className="sl-legal-list">
+                  <li>Finished jobs, your showroom, your team at work.</li>
+                  <li>Photos you took, or have permission to use.</li>
+                  <li>No customers&apos; faces, house numbers or number plates.</li>
+                </ul>
+                <p className="sl-p sl-muted" style={{ marginTop: 12 }}>We remove the hidden details phones add to photos, including where each one was taken, before anything is saved.</p>
+              </div>
+              {remaining > 0 ? (
+                <label className="sl-btn sl-btn--block-phone" style={{ cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}>
+                  {busy ? 'Uploading…' : items.length ? 'Add more photos' : 'Choose photos'}
+                  <input type="file" accept="image/jpeg,image/png" multiple disabled={busy} onChange={(e) => { upload(e.target.files); e.target.value = ''; }} style={{ display: 'none' }} />
+                </label>
+              ) : (
+                <p className="sl-p">That is as many photos as we can take for now. Thank you.</p>
+              )}
+              {items.length > 0 && (
+                <ul className="sl-list" aria-live="polite">
+                  {items.map((it, i) => (
+                    <li key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                      <span className="sl-p" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.name}</span>
+                      <span className={it.state === 'failed' ? 'sl-error' : 'sl-p sl-strong'} style={{ margin: 0, flexShrink: 0, textAlign: 'right', maxWidth: '60%' }}>
+                        {it.state === 'done' ? 'Saved' : it.state === 'failed' ? it.error : it.state === 'sending' ? 'Uploading…' : 'Waiting'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {doneCount > 0 && !busy && <p className="sl-p">{doneCount} photo{doneCount === 1 ? '' : 's'} saved. We will check {doneCount === 1 ? 'it' : 'them'} before anything is used. You can close this page.</p>}
+            </>
+          )}
+          <EndMark />
+        </section>
+      </Page>
+    );
   }
 
   const wrap: React.CSSProperties = { minHeight: '100vh', background: C.bg, color: C.text, fontFamily: sans, display: 'flex', justifyContent: 'center' };
