@@ -235,6 +235,15 @@ function fakeGoogle(world: World, url: string, init?: RequestInit): Response {
   if (u.host === 'businessprofileperformance.googleapis.com') {
     const l = findListing(world, path);
     if (!l) return googleError(404, 'NOT_FOUND', 'no such location');
+    // Monthly search terms, in Google's documented shape: a count, or only a
+    // threshold for a low-volume term; two pages, to exercise pageToken.
+    if (path.endsWith('/searchkeywords/impressions/monthly')) {
+      const page2 = u.searchParams.get('pageToken') === 'page-2';
+      const counts = page2
+        ? [{ searchKeyword: 'Tarkett LVT', insightsValue: { threshold: '15' } }]
+        : [{ searchKeyword: 'carpet shop near me', insightsValue: { value: '40' } }, { searchKeyword: 'lvt flooring', insightsValue: { value: '25' } }];
+      return json({ searchKeywordsCounts: counts, ...(page2 ? {} : { nextPageToken: 'page-2' }) });
+    }
     const d = (prefix: string) => `${u.searchParams.get(`${prefix}.year`)}-${String(u.searchParams.get(`${prefix}.month`)).padStart(2, '0')}-${String(u.searchParams.get(`${prefix}.day`)).padStart(2, '0')}`;
     const from = d('dailyRange.startDate'), to = d('dailyRange.endDate');
     const metrics = u.searchParams.getAll('dailyMetrics');
@@ -244,7 +253,7 @@ function fakeGoogle(world: World, url: string, init?: RequestInit): Response {
       multiDailyMetricTimeSeries: [{
         dailyMetricTimeSeries: metrics.map((dailyMetric) => ({
           dailyMetric,
-          timeSeries: { datedValues: days.map((day) => { const [year, month, dd] = day.split('-').map(Number); return { date: { year, month, day: dd }, value: String(metricValue(l, dailyMetric, day)) }; }) },
+          timeSeries: { datedValues: days.map((day) => { const [year, month, dd] = day.split('-').map(Number); const v = metricValue(l, dailyMetric, day); return v ? { date: { year, month, day: dd }, value: String(v) } : { date: { year, month, day: dd } }; }) },
         })),
       }],
     });

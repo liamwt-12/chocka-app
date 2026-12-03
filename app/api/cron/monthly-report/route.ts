@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifyCronSecret, unauthorizedResponse, getActiveUsersWithProfiles } from '@/lib/cron';
 import { sendEmail, monthlyReportEmail, stellarMonthlyReportEmail } from '@/lib/email';
-import { sendSMS, logSMS } from '@/lib/twilio';
+import { repliesPosted } from '@/lib/report-data';
+import { sendSMS, logSMS, canText } from '@/lib/twilio';
 import { getTenantForRow } from '@/lib/tenant';
 import { refreshAccessToken } from '@/lib/google';
 import { decryptSecret, userTokenAad } from '@/lib/secrets';
@@ -94,13 +95,18 @@ export async function GET(request: NextRequest) {
           .lt('published_at', thisMonthStart.toISOString());
 
         // Count reviews replied last month (join through reviews to scope by profile)
-        const { count: reviewsReplied } = await supabaseAdmin
+        const { count: tableReplies } = await supabaseAdmin
           .from('review_replies')
           .select('id, reviews!inner(profile_id)', { count: 'exact', head: true })
           .eq('reviews.profile_id', profile.id)
           .eq('status', 'published')
           .gte('published_at', lastMonth.toISOString())
           .lt('published_at', thisMonthStart.toISOString());
+        // Stellar counts every reply we posted, from the change log (the same as its
+        // report page). Chocka's count is unchanged.
+        const reviewsReplied = t.slug === 'stellar'
+          ? await repliesPosted(supabaseAdmin, profile.id, lastMonth.toISOString(), thisMonthStart.toISOString())
+          : tableReplies;
 
         // Last calendar month, summed day by day from daily_metrics. This used to
         // add up weekly_stats rows that each held a rolling 28-day total, which
@@ -227,7 +233,7 @@ export async function GET(request: NextRequest) {
           (Date.now() - new Date(user.created_at).getTime()) / (1000 * 60 * 60 * 24 * 7)
         );
 
-        if (weeksSinceSignup >= 4 && user.sms_enabled && user.phone_number) {
+        if (weeksSinceSignup >= 4 && canText(user, t)) {
           // Check if referral nudge already sent
           const { data: nudgeSent } = await supabaseAdmin
             .from('sms_log')
@@ -239,7 +245,7 @@ export async function GET(request: NextRequest) {
           if (!nudgeSent || nudgeSent.length === 0) {
             const appUrl = t.appUrl;
             const smsBody = `Know a tradesperson who'd benefit from ${t.brandName}? Share your link and you both get a free month: ${appUrl}/ref/${user.referral_code} - ${t.brandName}`;
-            const sid = await sendSMS({ to: user.phone_number, body: smsBody });
+            const sid = await sendSMS({ to: user.phone_number, body: smsBody, tenant: t });
             await logSMS(supabaseAdmin, user.id, user.phone_number, 'referral_nudge', smsBody, sid);
           }
         }

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifyCronSecret, unauthorizedResponse, getActiveUsersWithProfiles } from '@/lib/cron';
 import { refreshAccessToken, getPerformanceMetrics } from '@/lib/google';
-import { sendSMS, logSMS } from '@/lib/twilio';
+import { sendSMS, logSMS, canText } from '@/lib/twilio';
 import { startBudget, selectAll, rotateForRun, runIndex } from '@/lib/cron-budget';
 import { getTenantForRow } from '@/lib/tenant';
 import { decryptSecret, userTokenAad } from '@/lib/secrets';
@@ -27,13 +27,13 @@ export async function GET(request: NextRequest) {
       .from('weekly_stats').select('profile_id').eq('week_start', weekStart).order('profile_id', { ascending: true }).range(from, to));
     const done = new Set(doneRows.map((r) => r.profile_id));
     // Rotated each run, so one shop that keeps failing is not at the front every time.
-    const todo = rotateForRun<any>(users.filter((u: any) => u.profiles?.[0] && u.sms_enabled && u.phone_number && !done.has(u.profiles[0].id)), runIndex(5), 7);
+    const todo = rotateForRun<any>(users.filter((u: any) => u.profiles?.[0] && canText(u, getTenantForRow(u)) && !done.has(u.profiles[0].id)), runIndex(5), 7);
     let remaining = todo.length;
 
     for (const user of todo) {
       if (budget.exhausted()) break;
       const profile = user.profiles?.[0];
-      if (!profile || !user.sms_enabled || !user.phone_number) continue;
+      if (!profile || !canText(user, getTenantForRow(user))) continue;
 
       // Per user, not per run: one cron pass serves every tenant, so hoisting
       // this out of the loop is what made all outbound mail Chocka-branded.
@@ -105,7 +105,7 @@ export async function GET(request: NextRequest) {
         const streakStr = profile.streak_weeks > 1 ? ` 🔥 ${profile.streak_weeks} week streak!` : '';
 
         const smsBody = `Morning ${firstName}! Last 28 days: ${views} views (${viewStr} on the 28 days before), ${calls} calls (${callStr}), ${directions} directions.${streakStr} - ${t.brandName}`;
-        const sid = await sendSMS({ to: user.phone_number, body: smsBody });
+        const sid = await sendSMS({ to: user.phone_number, body: smsBody, tenant: t });
         await logSMS(supabaseAdmin, user.id, user.phone_number, 'monday_stats', smsBody, sid);
 
         // Increment streak

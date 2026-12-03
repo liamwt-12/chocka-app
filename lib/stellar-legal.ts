@@ -4,13 +4,16 @@
  * (stellar-site/terms, stellar-site/privacy, written by
  * scripts/build-stellar-legal.ts) and the wording review document.
  *
- * DRAFT for legal review (docs/wording-review.md lists every point we are unsure
- * of). Rules for the words: plain English, UK spelling, no dashes, never the word
+ * Wording version 2026-12-03, dated (it replaced 2026-11-24-draft, which no shop
+ * accepted). TERMS_ACCEPTANCE stays off until the wording is signed off
+ * (docs/wording-review.md lists the points to check).
+ *
+ * Rules for the words: plain English, UK spelling, no dashes, never the word
  * "free", nothing about how long the service lasts, nothing implying it is
  * permanent or temporary.
  */
 
-export const LEGAL_VERSION = '2026-11-24-draft';
+export const LEGAL_VERSION = '2026-12-03';
 export const LEGAL_UPDATED = '3 December 2026';
 export const PROVIDER = 'Useful for Humans Ltd';
 
@@ -28,9 +31,14 @@ export const COMPANY: { name: string; number: string | null; registeredIn: strin
   registeredOffice: 'Unit 82a James Carter Road, Bury St Edmunds, IP28 7DE',
 };
 
+/** A UK postcode at the end of an address, with a no-break space inside it, so it never wraps across two lines. */
+export function keepPostcodeTogether(address: string): string {
+  return address.replace(/\b([A-Z]{1,2}\d[A-Z\d]?) (\d[A-Z]{2})$/, '$1\u00a0$2');
+}
+
 /** "Useful for Humans Ltd is a company registered in England and Wales (company number ...). Registered office: ..." */
 export function companyLine(c: typeof COMPANY = COMPANY): string {
-  return `${c.name} is a company registered in ${c.registeredIn}${c.number ? ` (company number ${c.number})` : ''}. Registered office: ${c.registeredOffice}.`;
+  return `${c.name} is a company registered in ${c.registeredIn}${c.number ? ` (company number ${c.number})` : ''}. Registered office: ${keepPostcodeTogether(c.registeredOffice)}.`;
 }
 
 export interface LegalSection { id: string; heading: string; paragraphs?: string[]; list?: string[]; after?: string[] }
@@ -122,7 +130,7 @@ export const STELLAR_PRIVACY: LegalDoc = {
   intro: `This notice explains what information Stellar Local holds, why, who sees it, and your rights under UK data protection law. Stellar Local is run by ${PROVIDER}, which is responsible for your information as described here.`,
   sections: [
     { id: 'hold', heading: 'What we hold', list: [
-      'Your account: your name and email address from your Google sign-in, and a mobile number only if you give us one.',
+      'Your account: your name and email address from your Google sign-in.',
       'Your Google listing: its details (name, address, opening hours, description, services and categories), its reviews and our replies, and the performance figures Google provides (calls, direction requests, website clicks, views and searches).',
       'What we do: every post, reply and change we make, with what it replaced, so it can be undone.',
       'Your choices: how you chose to work (Hands-off or Ask me first) and your acceptance of the terms, each with the time and the version of the wording you saw.',

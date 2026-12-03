@@ -222,7 +222,7 @@ const STELLAR_BASE: Omit<Tenant, 'appUrl' | 'appHost' | 'emailFrom'> = {
   legalEntity: 'Useful for Humans Ltd',
   marketingUrl: 'https://stellarlocal.co.uk',
   supportEmail: 'hello@stellarlocal.co.uk',
-  teamEmail: 'team@stellarlocal.co.uk',
+  teamEmail: 'hello@stellarlocal.co.uk',
   privacyEmail: 'privacy@stellarlocal.co.uk',
   // Free to the retailer — Tarkett funds the service for its network. Any
   // price-derived copy or arithmetic must handle 0 (see app/dashboard).

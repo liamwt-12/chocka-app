@@ -4,7 +4,7 @@
  * (./sim.ts), so it is part of `npm test` and takes about a second.
  */
 import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { drain, world_, sim, world, reviewsReadFor, seedPublishedPosts, seedDuePosts, seedReviews, seedMetrics, callCron, dbProxy, advanceMinutes, SIM_START, DAY } from './harness';
+import { drain, world_, asChocka, sim, world, reviewsReadFor, seedPublishedPosts, seedDuePosts, seedReviews, seedMetrics, callCron, dbProxy, advanceMinutes, SIM_START, DAY } from './harness';
 
 vi.mock('@/lib/supabase', async () => ({ supabaseAdmin: (await import('./harness')).dbProxy }));
 
@@ -102,7 +102,7 @@ describe('scheduled jobs resume across runs', () => {
   }, SLOW);
 
   it('monday-stats: if Google cannot be read, the shop is left for the next run and is not texted "0 views"', async () => {
-    const stop = await world_(2);
+    const stop = await world_(2, asChocka); // Monday texts are Chocka's: Stellar never texts
     const inner = globalThis.fetch;
     let down = true;
     globalThis.fetch = (async (input: any, init?: RequestInit) => {
@@ -122,7 +122,7 @@ describe('scheduled jobs resume across runs', () => {
   }, SLOW);
 
   it('monday-stats: 40 shops take several runs; each shop is texted exactly once', async () => {
-    const stop = await world_(40);
+    const stop = await world_(40, asChocka);
     try {
       const d = await drain('monday-stats', 5, 36, (r) => r.remaining === 0);
       expect(d.runs).toBeGreaterThan(1);
@@ -145,7 +145,7 @@ describe('scheduled jobs resume across runs', () => {
       expect(reviewsReadFor.size).toBe(120);
       const withNew = Object.values(world.personas).filter((p) => p.listings[0].reviews.some((r) => r.reviewId === 'fresh'));
       expect(withNew.every((p) => p.listings[0].reviews.find((r) => r.reviewId === 'fresh')!.reviewReply)).toBe(true);
-      expect(world.sms).toHaveLength(withNew.length); // one "new review" text each, never two
+      expect(world.sms).toHaveLength(0); // these are Stellar shops, with mobile numbers: Stellar never texts
       expect(Math.max(first.seconds, d.longestRunSeconds)).toBeLessThan(SCHEDULER_WAITS);
     } finally { stop(); }
   }, SLOW);

@@ -93,6 +93,23 @@ export function reportSummary(name: string, posts: number, replies: number, f: F
   return `${work} You were seen ${n(f.views, 'time', 'times')} on Google. From your listing, ${n(f.calls, 'person', 'people')} called you, ${n(f.websiteClicks, 'person', 'people')} went to your website and ${n(f.directions, 'person', 'people')} asked for directions.`;
 }
 
+/**
+ * Replies we posted on a listing between two times, from the change log: every
+ * reply goes through it (lib/change-log.ts), including the ones a shop approves
+ * while it is being set up, which never reach the review_replies table. Applied
+ * replies only, never an undo, nothing since undone. If the change log cannot be
+ * read, the old review_replies count is used, so the figure is never worse than before.
+ */
+export async function repliesPosted(db: ReportDb, profileId: string, fromIso: string, toIso: string): Promise<number> {
+  const r = await db.from('change_log').select('id', { count: 'exact', head: true }).eq('profile_id', profileId).eq('action', 'reply_review')
+    .eq('status', 'applied').neq('source', 'revert').is('reverted_at', null).gte('created_at', fromIso).lt('created_at', toIso);
+  if (!r.error) return r.count || 0;
+  console.error('[report] change log unreadable, counting replies the old way:', r.error.message);
+  const old = await db.from('review_replies').select('id, reviews!inner(profile_id)', { count: 'exact', head: true })
+    .eq('reviews.profile_id', profileId).eq('status', 'published').gte('published_at', fromIso).lt('published_at', toIso);
+  return old.count || 0;
+}
+
 export async function loadMonthReport(db: ReportDb, user: { auto_post_enabled?: boolean; auto_reply_enabled?: boolean }, profileId: string, key: string): Promise<MonthReport | null> {
   const r = monthRange(key);
   if (!r) return null;
@@ -100,11 +117,10 @@ export async function loadMonthReport(db: ReportDb, user: { auto_post_enabled?: 
   const next = new Date(`${r.from}T00:00:00Z`); next.setUTCMonth(next.getUTCMonth() + 1);
   const toIso = next.toISOString();
 
-  // Exactly the email's two counts.
+  // Exactly the email's two counts (for Stellar, the email counts replies the same way).
   const { count: posts } = await db.from('scheduled_posts').select('id', { count: 'exact', head: true })
     .eq('profile_id', profileId).eq('status', 'published').gte('published_at', fromIso).lt('published_at', toIso);
-  const { count: replies } = await db.from('review_replies').select('id, reviews!inner(profile_id)', { count: 'exact', head: true })
-    .eq('reviews.profile_id', profileId).eq('status', 'published').gte('published_at', fromIso).lt('published_at', toIso);
+  const replies = await repliesPosted(db, profileId, fromIso, toIso);
 
   const totals = totalsFor(await loadMetricRows(db, profileId, r.from, r.to), r.from, r.to);
   const enough = totals.daysWithData >= MIN_DAYS_FOR_MONTHLY_FIGURES;

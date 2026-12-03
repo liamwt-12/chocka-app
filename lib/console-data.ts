@@ -13,6 +13,8 @@
  * WHAT IS NEVER SHOWN: contact details, phone numbers, review text, anything
  * about a shop's customers, and any score for a shop that has not joined.
  */
+import { scoreTrend, lastMonths, adoptionFunnel, whoNeedsACall, type TrendMonth, type FunnelStep, type CallEntry } from './console-extra';
+import { campaignsEnabled, listCampaignsWithEffect } from './campaign-data';
 import { pilotStatus, type PilotInvite, type PilotUser } from './pilot';
 import { shopStatus, STATUS_USER_COLUMNS, type StatusInvite } from './shop-status';
 import { ADMIN_LABELS, type ConnectionStatus } from './ownership';
@@ -49,6 +51,15 @@ export interface ConsoleShop {
   adSpend: string | null;
   /** Change alongside the ads, in words and a percentage. No raw counts. */
   adChange: { label: string; detail: string; flag: boolean } | null;
+  /** Added in the console extension (Nov 2026). Joined shops only, except region and rep.
+   *  No per-shop rating: Tarkett sees the network rating only, from at least three shops. */
+  region: string | null;
+  rep: string | null;
+  latestScore: number | null;
+  scoreMovement: number | null;
+  unanswered: number | null;
+  accessLost: boolean;
+  held: string | null;
 }
 
 export interface ConsoleData {
@@ -58,6 +69,12 @@ export interface ConsoleData {
   league: { ranked: LeagueEntry[]; excluded: LeagueExcluded[] };
   /** The monthly network summary (lib/network-summary.ts). */
   summary: NetworkSummary;
+  /** The network score by month, from score_snapshots (joined shops only). */
+  trend: TrendMonth[];
+  funnel: FunnelStep[];
+  needsCall: CallEntry[];
+  /** Campaigns and the figures during them (CAMPAIGNS=on only), or null. */
+  campaigns: Awaited<ReturnType<typeof listCampaignsWithEffect>> | null;
 }
 
 interface Db { from(table: string): any }
@@ -65,7 +82,7 @@ interface Db { from(table: string): any }
 export async function loadConsoleData(db: Db, tenantId: string, now: Date = new Date()): Promise<ConsoleData> {
   const { data: retailers, error } = await db
     .from('retailers')
-    .select('id, name, town, user_id, connection_status, connection_detail, connection_checked_at, connect_issue, connect_issue_at, invite_bounced_at, listing_confirmed_at, ad_start_date, ad_spend_pence')
+    .select('id, name, town, region, user_id, connection_status, connection_detail, connection_checked_at, connect_issue, connect_issue_at, invite_bounced_at, listing_confirmed_at, ad_start_date, ad_spend_pence')
     .eq('tenant_id', tenantId)
     .order('name');
   if (error) throw error;
@@ -79,12 +96,15 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
   // Tokens are read only to decide whether access works. They never leave this function.
   const { data: users, error: usersError } = userIds.length
     ? await db.from('users')
-        .select(`id, google_refresh_token, token_status, token_invalid_at, managed_by_user_id, ${STATUS_USER_COLUMNS}, ${MANAGER_EMBED}, profiles ( id, created_at, audit_score, google_location_name, review_rating, review_count, reviews_read, reviews_answered, review_snapshot_at )`)
+        .select(`id, google_refresh_token, token_status, token_invalid_at, managed_by_user_id, ${STATUS_USER_COLUMNS}, ${MANAGER_EMBED}, profiles ( id, created_at, audit_score, audit_score_after, google_location_name, review_rating, review_count, reviews_read, reviews_answered, review_snapshot_at )`)
         .in('id', userIds)
     : { data: [], error: null };
   // A failed read is an error, not "nobody has joined": without the accounts every shop would read as not connected.
   if (usersError) throw new Error(`could not read the accounts: ${usersError.message}`);
   const userById = new Map<string, any>((users || []).map((u: any) => [u.id, u]));
+  // Which rep looks after which shop (imported by an operator). A missing table means none yet.
+  const { data: reps } = ids.length ? await db.from('shop_reps').select('retailer_id, rep_name').in('retailer_id', ids) : { data: [] };
+  const repById = new Map<string, string>((reps || []).map((x: any) => [x.retailer_id, x.rep_name]));
 
   const since30 = new Date(now.getTime() - 30 * 86_400_000).toISOString();
   const leagueInputs: Parameters<typeof buildLeague>[0] = [];
@@ -112,11 +132,18 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
       participating, joinedOn: null, scoreAtActivation: null, postsLast30: null, repliesLast30: null,
       actionsChange: null, viewsChange: null, improvement: null, adStartDate: participating ? r.ad_start_date ?? null : null,
       adSpend: participating && r.ad_spend_pence != null ? formatPounds(r.ad_spend_pence) : null, adChange: null,
+      region: r.region ?? null, rep: repById.get(r.id) ?? null,
+      latestScore: null, scoreMovement: null, unanswered: null,
+      accessLost: !!(user as any) && (user as any).token_status === 'invalid',
+      held: r.connection_status && ['check_listing', 'waiting_google'].includes(r.connection_status) && !(r.connection_status === 'check_listing' && r.listing_confirmed_at) ? (ADMIN_LABELS[r.connection_status as ConnectionStatus] ?? r.connection_status) : null,
     };
     if (participating) {
       const joinedOn = isoDate(new Date(profile.created_at));
       shop.joinedOn = joinedOn;
       shop.scoreAtActivation = profile.audit_score ?? null;
+      shop.latestScore = profile.audit_score_after ?? profile.audit_score ?? null;
+      shop.scoreMovement = shop.latestScore !== null && shop.scoreAtActivation !== null ? shop.latestScore - shop.scoreAtActivation : null;
+      shop.unanswered = typeof profile.reviews_read === 'number' && typeof profile.reviews_answered === 'number' ? Math.max(0, profile.reviews_read - profile.reviews_answered) : null;
       joined.push({ shop, profileId: profile.id, joinedOn });
       withProfile.push({ shop, profileId: profile.id, adStart: r.ad_start_date ?? null, spend: r.ad_spend_pence ?? null });
       reviewTotals.push({ live: full.live, rating: profile.review_rating === null || profile.review_rating === undefined ? null : Number(profile.review_rating), count: profile.review_count, read: profile.reviews_read, answered: profile.reviews_answered, snapshotAt: profile.review_snapshot_at });
@@ -195,9 +222,26 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
   }, reviewTotals, now);
 
   const counts = shops.reduce((acc: Record<string, number>, s) => { acc[s.pilotState] = (acc[s.pilotState] || 0) + 1; return acc; }, {});
-  return { generatedAt: now.toISOString(), counts, shops, league, summary };
+
+  // The network score by month: joined shops' measurements (score_snapshots), the last 12 months.
+  const months12 = lastMonths(12, now);
+  const { data: snaps } = await db.from('score_snapshots').select('profile_id, measured_at, total').eq('tenant_id', tenantId).gte('measured_at', `${months12[0]}T00:00:00Z`);
+  const trend = scoreTrend((snaps || []).map((x: any) => ({ profileId: x.profile_id, measuredAt: x.measured_at, total: x.total })), months12);
+
+  const invitedIds = new Set((invites || []).map((i: any) => i.retailer_id));
+  const openedIds = new Set((invites || []).filter((i: any) => i.opened_at || i.accepted_at).map((i: any) => i.retailer_id));
+  const funnel = adoptionFunnel(shops.map((x) => ({ pilotState: x.pilotState, invited: invitedIds.has(x.retailerId), opened: openedIds.has(x.retailerId) || x.participating, participating: x.participating, quiet: x.quiet })));
+  const needsCall = whoNeedsACall(shops.filter((x) => x.participating || x.accessLost || x.held), now);
+  const campaigns = campaignsEnabled() ? await listCampaignsWithEffect(db, tenantId, now) : null;
+  return { generatedAt: now.toISOString(), counts, shops, league, summary, trend, funnel, needsCall, campaigns };
 }
 
 /** Fields a console response must never contain, checked in tests. */
-export const FORBIDDEN_CONSOLE_FIELDS = ['contact_email', 'contactEmail', 'email', 'phone', 'phone_number', 'google_refresh_token', 'comment', 'reviewer_name'];
+export const FORBIDDEN_CONSOLE_FIELDS = [
+  'contact_email', 'contactEmail', 'email', 'phone', 'phone_number', 'google_refresh_token', 'comment', 'reviewer_name',
+  // Review requests and customers: never in the console, for any shop.
+  'email_hash', 'first_name', 'firstName', 'customer', 'customers', 'unsubscribe', 'review_requests',
+  // Google logins.
+  'refresh_token', 'access_token', 'google_access_token', 'token_hash',
+];
 

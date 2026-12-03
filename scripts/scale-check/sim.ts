@@ -125,7 +125,7 @@ class Query {
 
   private embed(row: any): any {
     const t = this.sim.tables;
-    const user = (u: any) => (u ? { ...u, tenants: { slug: 'stellar' }, manager: null, profiles: (t.profiles || []).filter((p) => p.user_id === u.id) } : null);
+    const user = (u: any) => (u ? { ...u, tenants: { slug: u.tenant_id === 'tenant-chocka' ? 'chocka' : 'stellar' }, manager: null, profiles: (t.profiles || []).filter((p) => p.user_id === u.id) } : null);
     if (this.table === 'users') return user(row);
     if (this.table === 'scheduled_posts') {
       const p = (t.profiles || []).find((x) => x.id === row.profile_id);

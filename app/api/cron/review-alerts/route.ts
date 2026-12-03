@@ -5,7 +5,7 @@ import { refreshAccessToken, getReviews, parseStarRating } from '@/lib/google';
 import { loggedReplyToReview } from '@/lib/change-log';
 import { generateReviewReply } from '@/lib/ai';
 import { loadVoiceForUser } from '@/lib/voice';
-import { sendSMS, logSMS } from '@/lib/twilio';
+import { sendSMS, logSMS, canText } from '@/lib/twilio';
 import { sendEmail } from '@/lib/email';
 import { shopContactEmail, newReviewNotice, lowReviewNotice, holdingReplyPostedNotice } from '@/lib/shop-notices';
 import { getTenantForRow } from '@/lib/tenant';
@@ -200,10 +200,10 @@ export async function GET(request: NextRequest) {
                 .eq('id', profile.id);
 
               // SMS notification
-              if (user.sms_enabled && user.phone_number) {
+              if (canText(user, t)) {
                 const firstName = reviewerName.split(' ')[0];
                 const smsBody = `New ${rating}-star review from ${firstName}! We've replied thanking them. Nice one ⭐ - ${t.brandName}`;
-                const sid = await sendSMS({ to: user.phone_number, body: smsBody });
+                const sid = await sendSMS({ to: user.phone_number, body: smsBody, tenant: t });
                 await logSMS(supabaseAdmin, user.id, user.phone_number, 'review_positive', smsBody, sid);
               }
               await goodAlert('posted', replyContent);
@@ -243,10 +243,10 @@ export async function GET(request: NextRequest) {
 
             // SMS alert. Only for a shop with replies on, as before: the alert
             // switch is for emails and must not start texts.
-            if (user.sms_enabled && user.phone_number && switchesInForce(user).replies && !isPaused(user)) {
+            if (canText(user, t) && switchesInForce(user).replies && !isPaused(user)) {
               const firstName = reviewerName.split(' ')[0];
               const smsBody = `New ${rating}-star review from ${firstName}. We've drafted a reply — check your email to approve or handle it yourself. - ${t.brandName}`;
-              const sid = await sendSMS({ to: user.phone_number, body: smsBody });
+              const sid = await sendSMS({ to: user.phone_number, body: smsBody, tenant: t });
               await logSMS(supabaseAdmin, user.id, user.phone_number, 'review_negative', smsBody, sid);
             }
 

@@ -4,7 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { verifyCronSecret, unauthorizedResponse } from '@/lib/cron';
 import { refreshAccessToken, isDeadGrant } from '@/lib/google';
 import { loggedCreatePost } from '@/lib/change-log';
-import { sendSMS, logSMS } from '@/lib/twilio';
+import { sendSMS, logSMS, canText } from '@/lib/twilio';
 import { getTenantForRow } from '@/lib/tenant';
 import { decryptSecret, userTokenAad } from '@/lib/secrets';
 import { resolveAccess, MANAGER_EMBED } from '@/lib/managed-access';
@@ -161,10 +161,10 @@ export async function GET(request: NextRequest) {
           .eq('id', profile.id);
 
         // SMS notification
-        if (user.sms_enabled && user.phone_number) {
+        if (canText(user, t)) {
           const excerpt = post.content.substring(0, 60) + (post.content.length > 60 ? '...' : '');
           const smsBody = `Posted for you: "${excerpt}" Your Google profile stays active 👍 - ${t.brandName}`;
-          const sid = await sendSMS({ to: user.phone_number, body: smsBody });
+          const sid = await sendSMS({ to: user.phone_number, body: smsBody, tenant: t });
           await logSMS(supabaseAdmin, user.id, user.phone_number, 'post_published', smsBody, sid);
         }
 
@@ -200,9 +200,9 @@ export async function GET(request: NextRequest) {
           // Only ask someone to reconnect an account they actually control.
           // Telling 180 retailers to reconnect a Google account they never
           // connected — and cannot reach — would be both wrong and alarming.
-          if (access.via === 'self' && user.sms_enabled && user.phone_number) {
+          if (access.via === 'self' && canText(user, t)) {
             const smsBody = `Your Google connection has expired. Please reconnect at ${t.appHost}/settings so we can keep posting for you. - ${t.brandName}`;
-            const sid = await sendSMS({ to: user.phone_number, body: smsBody });
+            const sid = await sendSMS({ to: user.phone_number, body: smsBody, tenant: t });
             await logSMS(supabaseAdmin, user.id, user.phone_number, 'token_broken', smsBody, sid);
           }
         }

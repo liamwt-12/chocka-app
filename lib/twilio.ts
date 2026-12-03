@@ -1,13 +1,36 @@
 import { redact } from './redact';
+import type { Tenant } from './tenant';
+
+/**
+ * Texts are a Chocka feature. Stellar never texts: its privacy notice names no
+ * SMS provider, and a Stellar shop is never asked for a mobile number to text.
+ * Every text goes through sendSMS, which refuses a Stellar recipient; callers
+ * check canText first so that nothing is composed or logged for a text that
+ * would not go.
+ */
+export function textsAllowed(tenant: Pick<Tenant, 'slug'>): boolean {
+  return tenant.slug !== 'stellar';
+}
+
+/** The account has texts on, a number to send to, and belongs to a brand that texts. */
+export function canText(user: { sms_enabled?: boolean | null; phone_number?: string | null } | null | undefined, tenant: Pick<Tenant, 'slug'>): boolean {
+  return !!user?.sms_enabled && !!user?.phone_number && textsAllowed(tenant);
+}
 
 const TWILIO_API = 'https://api.twilio.com/2010-04-01';
 
 interface SendSMSParams {
   to: string;
   body: string;
+  /** Whose text this is. Required, so no caller can forget the brand check. */
+  tenant: Pick<Tenant, 'slug'>;
 }
 
-export async function sendSMS({ to, body }: SendSMSParams): Promise<string | null> {
+export async function sendSMS({ to, body, tenant }: SendSMSParams): Promise<string | null> {
+  if (!textsAllowed(tenant)) {
+    console.warn(`[sms] not sent: texts are off for ${tenant.slug}`);
+    return null;
+  }
   const accountSid = process.env.TWILIO_ACCOUNT_SID!;
   const authToken = process.env.TWILIO_AUTH_TOKEN!;
   const from = process.env.TWILIO_PHONE_NUMBER!;

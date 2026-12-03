@@ -42,11 +42,12 @@ export type AutomationMode = 'hands_off' | 'ask_first';
  * it whenever HANDS_OFF_WORDING changes in meaning, so a stored permission can
  * always be matched to the words that were on the screen.
  *
- * DRAFT: needs solicitor review before HANDS_OFF_MODE is switched on.
+ * Version 2026-12-03, dated (it replaced 2026-11-24-draft, which no shop accepted).
+ * HANDS_OFF_MODE stays off until the wording is signed off.
  */
-export const HANDS_OFF_WORDING_VERSION = '2026-11-24-draft';
+export const HANDS_OFF_WORDING_VERSION = '2026-12-03';
 
-/** What the shop reads before it chooses. {brand} is the brand name. DRAFT: needs solicitor review. */
+/** What the shop reads before it chooses. {brand} is the brand name. Version HANDS_OFF_WORDING_VERSION; signed off before HANDS_OFF_MODE is on. */
 export const HANDS_OFF_WORDING = {
   title: 'Hands-off',
   summary: 'We post and reply on your Google listing without asking you first, until you say otherwise.',
