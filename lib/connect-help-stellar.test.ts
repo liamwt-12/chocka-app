@@ -50,3 +50,14 @@ describe('which Google account was used', () => {
     expect(src('app/connect-help/page.tsx')).toMatch(/why === 'no_listing' \|\| why === 'wrong_account' \? readHelpAccount/);
   });
 });
+
+describe('business.google.com is a link on the Stellar help pages', () => {
+  it('splits a line around it, and leaves other lines alone', async () => {
+    const { splitForLink } = await import('./connect-help');
+    expect(splitForLink('Open business.google.com and see.')).toEqual([{ text: 'Open ' }, { text: 'business.google.com', link: 'https://business.google.com' }, { text: ' and see.' }]);
+    expect(splitForLink('No link here.')).toEqual([{ text: 'No link here.' }]);
+  });
+  it('the unknown page does not repeat "open the link in your invitation"', () => {
+    expect(src('app/connect-help/page.tsx')).toMatch(/retry \|\| why === 'unknown' \? \[\]/);
+  });
+});

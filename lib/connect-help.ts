@@ -176,6 +176,14 @@ export function readHelpAccount(value: string | null | undefined, secret: string
   return sig.length === want.length && timingSafeEqual(Buffer.from(sig), Buffer.from(want)) ? masked : null;
 }
 
+/** The help lines with business.google.com as a link (Stellar pages). */
+export const BUSINESS_SITE = 'business.google.com';
+export function splitForLink(line: string): Array<{ text: string; link?: string }> {
+  const i = line.indexOf(BUSINESS_SITE);
+  if (i < 0) return [{ text: line }];
+  return [{ text: line.slice(0, i) }, { text: BUSINESS_SITE, link: 'https://business.google.com' }, ...splitForLink(line.slice(i + BUSINESS_SITE.length))].filter((x) => x.text);
+}
+
 export function isHelpReason(x: unknown): x is HelpReason {
   return typeof x === 'string' && (HELP_REASONS as string[]).includes(x);
 }

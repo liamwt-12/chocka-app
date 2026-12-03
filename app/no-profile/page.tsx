@@ -5,11 +5,15 @@
  */
 import { cookies } from 'next/headers';
 import { getRequestTenant } from '@/lib/tenant-request';
-import { STELLAR_HELP, readHelpAccount, HELP_ACCOUNT_COOKIE } from '@/lib/connect-help';
+import { STELLAR_HELP, readHelpAccount, HELP_ACCOUNT_COOKIE, splitForLink } from '@/lib/connect-help';
 import { StellarMessage } from '@/components/stellar/Message';
 import NoProfileClient from './no-profile-client';
 
 export const dynamic = 'force-dynamic';
+
+function withLinks(line: string) {
+  return <>{splitForLink(line).map((x, i) => (x.link ? <a key={i} className="sl-inline-link" href={x.link}>{x.text}</a> : <span key={i}>{x.text}</span>))}</>;
+}
 
 export default function NoProfilePage() {
   const tenant = getRequestTenant();
@@ -19,7 +23,7 @@ export default function NoProfilePage() {
   return (
     <StellarMessage
       title={text.title}
-      lines={[...(account ? [`You signed in as ${account}.`] : []), text.what.replace(', and your link still works', ''), ...text.next]}
+      lines={[...(account ? [`You signed in as ${account}.`] : []), text.what.replace(', and your link still works', ''), ...text.next].map(withLinks)}
       action={{ label: text.button, href: '/api/auth/callback/google?action=login' }}
       help={<>Stuck? Write to <a className="sl-inline-link" href={`mailto:${tenant.supportEmail}`}>{tenant.supportEmail}</a> or ask your Tarkett rep.</>}
     />

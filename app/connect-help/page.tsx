@@ -11,7 +11,7 @@
 import { getRequestTenant } from '@/lib/tenant-request';
 import { supabaseAdmin } from '@/lib/supabase';
 import { parseInviteRef } from '@/lib/invite-token';
-import { HELP, STELLAR_HELP, isHelpReason, readHelpAccount, HELP_ACCOUNT_COOKIE } from '@/lib/connect-help';
+import { HELP, STELLAR_HELP, isHelpReason, readHelpAccount, HELP_ACCOUNT_COOKIE, splitForLink } from '@/lib/connect-help';
 import { cookies } from 'next/headers';
 import { StellarMessage } from '@/components/stellar/Message';
 
@@ -23,6 +23,10 @@ async function shopFor(inviteRef: string | undefined): Promise<{ name: string; t
     const r: any = Array.isArray((data as any)?.retailers) ? (data as any).retailers[0] : (data as any)?.retailers;
     return r?.name ? { name: r.name, town: r.town ?? null } : null;
   } catch { return null; }
+}
+
+function withLinks(line: string) {
+  return <>{splitForLink(line).map((x, i) => (x.link ? <a key={i} className="sl-inline-link" href={x.link}>{x.text}</a> : <span key={i}>{x.text}</span>))}</>;
 }
 
 export default async function ConnectHelpPage({ searchParams }: { searchParams: { why?: string; invite?: string } }) {
@@ -43,7 +47,7 @@ export default async function ConnectHelpPage({ searchParams }: { searchParams: 
       <StellarMessage
         eyebrow={shop ? `${shop.name}${shop.town ? `, ${shop.town}` : ''}` : undefined}
         title={words.title}
-        lines={[...(account ? [`You signed in as ${account}.`] : []), words.what, ...words.next, ...(retry ? [] : ['Open the link in your invitation again to have another go.'])]}
+        lines={[...(account ? [`You signed in as ${account}.`] : []), words.what, ...words.next, ...(retry || why === 'unknown' ? [] : ['Open the link in your invitation again to have another go.'])].map(withLinks)}
         action={retry ? { label: words.button, href: retry } : undefined}
         help={<>Stuck? Write to <a className="sl-inline-link" href={`mailto:${tenant.supportEmail}`}>{tenant.supportEmail}</a>{tenant.fundedBy ? ` or ask your ${tenant.fundedBy} rep` : ''}. Tell us the name of your shop and we will help.</>}
       />
