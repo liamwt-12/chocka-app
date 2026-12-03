@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifyCronSecret, unauthorizedResponse, getActiveUsersWithProfiles } from '@/lib/cron';
 import { sendEmail, monthlyReportEmail, stellarMonthlyReportEmail } from '@/lib/email';
+import { repliesPosted } from '@/lib/report-data';
 import { sendSMS, logSMS, canText } from '@/lib/twilio';
 import { getTenantForRow } from '@/lib/tenant';
 import { refreshAccessToken } from '@/lib/google';
@@ -94,13 +95,18 @@ export async function GET(request: NextRequest) {
           .lt('published_at', thisMonthStart.toISOString());
 
         // Count reviews replied last month (join through reviews to scope by profile)
-        const { count: reviewsReplied } = await supabaseAdmin
+        const { count: tableReplies } = await supabaseAdmin
           .from('review_replies')
           .select('id, reviews!inner(profile_id)', { count: 'exact', head: true })
           .eq('reviews.profile_id', profile.id)
           .eq('status', 'published')
           .gte('published_at', lastMonth.toISOString())
           .lt('published_at', thisMonthStart.toISOString());
+        // Stellar counts every reply we posted, from the change log (the same as its
+        // report page). Chocka's count is unchanged.
+        const reviewsReplied = t.slug === 'stellar'
+          ? await repliesPosted(supabaseAdmin, profile.id, lastMonth.toISOString(), thisMonthStart.toISOString())
+          : tableReplies;
 
         // Last calendar month, summed day by day from daily_metrics. This used to
         // add up weekly_stats rows that each held a rolling 28-day total, which
