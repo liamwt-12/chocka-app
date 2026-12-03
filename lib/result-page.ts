@@ -21,8 +21,8 @@ import { type Tenant } from './tenant';
  * something a user supplied, escape it there or add escaping here — do not assume
  * this is safe by default.
  */
-export function resultPage(t: Tenant, title: string, message: string): string {
-  if (t.slug === 'stellar') return stellarActionPage(t, title, message);
+export function resultPage(t: Tenant, title: string, message: string, opts?: ActionPageOptions): string {
+  if (t.slug === 'stellar') return stellarActionPage(t, title, message, undefined, opts);
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -63,8 +63,8 @@ function escapeHtml(s: string): string {
  * `actionPath` is the path plus query string of the link itself. It is escaped
  * here because it comes from the request URL.
  */
-export function confirmPage(t: Tenant, title: string, message: string, buttonLabel: string, actionPath: string): string {
-  if (t.slug === 'stellar') return stellarActionPage(t, title, message, { label: buttonLabel, actionPath });
+export function confirmPage(t: Tenant, title: string, message: string, buttonLabel: string, actionPath: string, opts?: ActionPageOptions): string {
+  if (t.slug === 'stellar') return stellarActionPage(t, title, message, { label: buttonLabel, actionPath }, opts);
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -94,11 +94,36 @@ export function confirmPage(t: Tenant, title: string, message: string, buttonLab
 }
 
 /**
+ * Where the page sends the reader afterwards (Stellar only; Chocka's pages have no link).
+ * The default is the shop's home page. A customer (unsubscribing) has no home page here,
+ * so back: null shows no link; a Tarkett reader goes back to the console.
+ */
+export interface ActionPageOptions { back?: { href: string; label: string } | null }
+
+/**
+ * The words these routes share with Chocka, said the Stellar way: no dashes, no
+ * "Nice one", nothing breezy. Exact strings, so a change to a route's wording shows
+ * up in the tests rather than slipping through. Any dash left over becomes a colon.
+ */
+export const STELLAR_WORDS: Record<string, string> = {
+  'Your reply is now live on Google. Nice one.': 'Your reply is now on your Google listing.',
+  "We won't post that reply. Handle it however you see fit.": 'We will not post that reply. You can reply to the review yourself on Google, or leave it.',
+  'This is usually temporary. Try the approve link again in a few minutes \u2014 the reply is still saved. If it keeps failing you can post it on Google directly.': 'This is usually temporary. Try the link again in a few minutes: the reply is still saved. If it keeps failing, you can post it on Google yourself.',
+};
+export function stellarWords(s: string): string {
+  return (STELLAR_WORDS[s] ?? s).replace(/\s*[\u2014\u2013]\s*/g, ': ');
+}
+
+/**
  * Stellar's version of both pages (brand rebuild): the logo, Lato from this app, a
  * square black button, and a way back to the home page. Everything is escaped.
  * The page title uses a bar, never a dash.
  */
-function stellarActionPage(t: Tenant, title: string, message: string, form?: { label: string; actionPath: string }): string {
+function stellarActionPage(t: Tenant, rawTitle: string, rawMessage: string, form?: { label: string; actionPath: string }, opts?: ActionPageOptions): string {
+  const title = stellarWords(rawTitle);
+  const message = stellarWords(rawMessage);
+  const back = opts?.back === undefined ? { href: '/dashboard', label: 'Go to your home page' } : opts.back;
+  const backLink = back ? `<a href="${escapeHtml(back.href)}">${escapeHtml(back.label)}${form ? ' instead' : ''}</a>` : '';
   return `<!DOCTYPE html>
 <html lang="en-GB" data-brand="stellar">
 <head>
@@ -131,7 +156,7 @@ function stellarActionPage(t: Tenant, title: string, message: string, form?: { l
     <h1>${escapeHtml(title)}</h1>
     <p>${escapeHtml(message)}</p>
     ${form ? `<form method="POST" action="${escapeHtml(form.actionPath)}"><button type="submit">${escapeHtml(form.label)}</button></form>
-    <p style="margin-top:24px"><a href="/dashboard">Go to your home page instead</a></p>` : `<p><a href="/dashboard">Go to your home page</a></p>`}
+    ${backLink ? `<p style="margin-top:24px">${backLink}</p>` : ''}` : (backLink ? `<p>${backLink}</p>` : '')}
   </main>
 </body>
 </html>`;

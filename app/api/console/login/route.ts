@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { consoleGate } from '@/lib/console-api';
 import { newLoginToken, hashLoginToken, normaliseEmail, LOGIN_TOKEN_MINUTES, MAX_LINKS_PER_HOUR } from '@/lib/funder-auth';
 import { sendEmail } from '@/lib/email';
+import { consoleLoginEmail } from '@/lib/console-login-email';
 import { getTenantBySlug } from '@/lib/tenant';
 
 /**
@@ -46,11 +47,7 @@ export async function POST(request: NextRequest) {
 
   const t = getTenantBySlug('stellar');
   const link = `${t.appUrl}/api/console/verify?token=${token}`;
-  await sendEmail({
-    to: funder.email,
-    subject: 'Your Stellar Local console sign-in link',
-    html: `<p>Here is your sign-in link for the Stellar Local console. It works once, for ${LOGIN_TOKEN_MINUTES} minutes.</p><p><a href="${link}">Sign in to the console</a></p><p>If you did not ask for this, you can ignore it.</p>`,
-    tenant: t,
-  });
+  const mail = consoleLoginEmail({ link, minutes: LOGIN_TOKEN_MINUTES, tenant: t });
+  await sendEmail({ to: funder.email, subject: mail.subject, html: mail.html, text: mail.text, tenant: t });
   return NextResponse.json(SAME_ANSWER);
 }
