@@ -26,9 +26,17 @@ describe('resultPage', () => {
   });
 
   it('puts the brand in the document title, where the tab shows it', () => {
+    // Stellar's titles use a bar: the brand's copy has no dashes (brand rebuild, Nov 2026).
     expect(resultPage(stellar, 'Reply published', 'Live now.')).toContain(
-      '<title>Reply published — Stellar Local</title>',
+      '<title>Reply published | Stellar Local</title>',
     );
+  });
+
+  it('gives a Stellar shop its own page: the logo, a way home, no dash and nothing from Google Fonts', () => {
+    const html = resultPage(stellar, 'Post approved', 'It will go up at the scheduled time.');
+    expect(html).toContain('/brand/stellar/logo-secondary-black.svg');
+    expect(html).toContain('href="/dashboard"');
+    expect(html).not.toMatch(/\u2014|fonts\.googleapis/);
   });
 
   it('renders Chocka exactly as before for the primary tenant', () => {

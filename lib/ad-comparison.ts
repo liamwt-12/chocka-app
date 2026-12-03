@@ -134,7 +134,8 @@ export function comparisonRanges(start: string): DayRange[] {
 const fmtPct = (p: number | null) => (p === null ? '' : ` (${p > 0 ? '+' : ''}${p}%)`);
 
 /** The email section. Always labelled as change during the ads, never as results. */
-export function adComparisonEmailSection(c: AdComparison): string {
+export function adComparisonEmailSection(c: AdComparison, opts: { stellar?: boolean } = {}): string {
+  if (opts.stellar) return stellarAdSection(c);
   const head = `<h3 style="font-size: 15px; margin: 0 0 6px;">Change during your ads</h3>`;
   if (c.status !== 'ok') {
     return `<div style="background:#F5F3EF;border-radius:12px;padding:16px;margin-bottom:24px;">${head}<p style="font-size:13px;color:#555;margin:0;">${c.message}</p></div>`;
@@ -156,4 +157,44 @@ export function adComparisonEmailSection(c: AdComparison): string {
     <table width="100%" cellpadding="0" cellspacing="0">${rows}</table>
     <p style="font-size:12px;color:#777;margin:10px 0 0;">${netNote} This shows what changed while your ads were running. Other things affect these numbers too, such as the time of year, so it is not proof of what the ads did.</p>
   </div>`;
+}
+
+// ── Stellar (brand rebuild): the same comparison and the same words, in Stellar's type ──
+const basisLine = (c: Extract<AdComparison, { status: 'ok' }>) => c.basis === 'last_year'
+  ? `The same four weeks last year compared with the four weeks from ${c.windows.start}.`
+  : `Four weeks before ${c.windows.start} compared with the four weeks from ${c.windows.start}. (We have no figures for your listing from the same weeks last year.)`;
+const netLine = (c: Extract<AdComparison, { status: 'ok' }>) => c.network
+  ? `The right-hand column is the change across ${c.network.shops} shops without ads, measured the same way.`
+  : 'There are not yet enough shops without ads to compare against, so that column is empty.';
+const CAVEAT = 'This shows what changed while your ads were running. Other things affect these numbers too, such as the time of year, so it is not proof of what the ads did.';
+const pct = (p: number | null) => (p === null ? '' : ` (${p > 0 ? '+' : ''}${p}%)`);
+
+function stellarAdSection(c: AdComparison): string {
+  const font = "'Lato', Arial, Helvetica, sans-serif";
+  const head = `<h2 style="margin:0 0 8px;font-family:${font};font-size:20px;font-weight:bold;color:#000000;">Change during your ads</h2>`;
+  const wrap = (inner: string) => `<div style="margin:0 0 28px;padding:20px 0 0;border-top:1px solid #000000;font-family:${font};">${head}${inner}</div>`;
+  if (c.status !== 'ok') return wrap(`<p style="margin:0;font-size:16px;line-height:1.5;color:#333333;">${c.message}</p>`);
+  const net = new Map((c.network?.changes || []).map((x) => [x.key, x]));
+  const rows = c.shop.map((m) => {
+    const n = net.get(m.key);
+    return `<tr>
+      <td style="padding:8px 0;font-size:16px;color:#000000;border-bottom:1px solid #D1D3D4;">${m.label}</td>
+      <td style="padding:8px 0;font-size:16px;text-align:right;color:#000000;border-bottom:1px solid #D1D3D4;">${m.before.toLocaleString('en-GB')} to ${m.after.toLocaleString('en-GB')}${pct(m.percent)}</td>
+      <td style="padding:8px 0 8px 12px;font-size:16px;text-align:right;color:#333333;border-bottom:1px solid #D1D3D4;">${n && n.percent !== null ? `${n.percent > 0 ? '+' : ''}${n.percent}%` : 'none'}</td>
+    </tr>`;
+  }).join('');
+  return wrap(`<p style="margin:0 0 8px;font-size:16px;line-height:1.5;color:#333333;">${basisLine(c)}</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
+    <p style="margin:12px 0 0;font-size:16px;line-height:1.5;color:#333333;">${netLine(c)} ${CAVEAT}</p>`);
+}
+
+/** The same section as plain text, for the plain-text part of the Stellar email. */
+export function adComparisonText(c: AdComparison): string {
+  if (c.status !== 'ok') return `Change during your ads\n${c.message}`;
+  const net = new Map((c.network?.changes || []).map((x) => [x.key, x]));
+  const lines = c.shop.map((m) => {
+    const n = net.get(m.key);
+    return `${m.label}: ${m.before.toLocaleString('en-GB')} to ${m.after.toLocaleString('en-GB')}${pct(m.percent)}${n && n.percent !== null ? `; shops without ads ${n.percent > 0 ? '+' : ''}${n.percent}%` : ''}`;
+  });
+  return ['Change during your ads', basisLine(c), ...lines, `${netLine(c)} ${CAVEAT}`].join('\n');
 }

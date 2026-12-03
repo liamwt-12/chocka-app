@@ -1,9 +1,11 @@
+import { recordScoreSnapshot } from '@/lib/score-snapshots';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin as supaAdmin } from '@/lib/supabase';
 import { refreshAccessToken, isDeadGrant } from '@/lib/google';
 import { decryptSecret, userTokenAad } from '@/lib/secrets';
 import { resolveAccess, MANAGER_EMBED } from '@/lib/managed-access';
 import { getSessionUserId } from '@/lib/session';
+import { termsAcceptanceRequired, termsBlock, TERMS_REQUIRED_RESPONSE } from '@/lib/terms-acceptance';
 import {
   applyDescription, applyServices, applyCategories, applyHours, applySpecialHours, applyWebsite, applyReply, applyReplies, queueLowStar, scheduleFirstPost,
   measureListing, plainProblem, STEPS, type FixContext, type FixStep, type StepResult,
@@ -40,6 +42,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Unknown step', code: 'unknown_step' }, { status: 400 });
   }
 
+  // The terms tick (Stellar, TERMS_ACCEPTANCE=on only): no change to the listing before it.
+  if (step !== 'finish' && termsAcceptanceRequired()) {
+    const { data: t } = await supaAdmin.from('users').select('terms_accepted_at, terms_version, tenants ( slug )').eq('id', userId).maybeSingle();
+    if (termsBlock(t as any)) return NextResponse.json(TERMS_REQUIRED_RESPONSE, { status: 403 });
+  }
+
   try {
     const { data: userData } = await supaAdmin.from('users').select(`id, google_refresh_token, token_status, managed_by_user_id, ${MANAGER_EMBED}`).eq('id', userId).single();
     const access = resolveAccess(userData);
@@ -71,6 +79,7 @@ export async function POST(request: NextRequest) {
       try { measured = await measureListing(ctx); } catch (e) { console.error('[profile-fix] could not re-score after changes:', String((e as any)?.message).slice(0, 200)); }
       if (measured) {
         const { error } = await supaAdmin.from('profiles').update({ audit_score_after: measured.audit.score }).eq('id', profile.id);
+        await recordScoreSnapshot(supaAdmin, profile.id, profile.tenant_id, measured.audit, 'manual');
         if (error) console.error('[profile-fix] could not save the measured score:', error.message);
       }
       await supaAdmin.from('users').update({ onboarding_step: 'complete' }).eq('id', userId);

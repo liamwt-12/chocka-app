@@ -1,12 +1,16 @@
 import { getRequestTenant } from '@/lib/tenant-request';
+import { StellarLegalDoc } from '@/components/stellar/Legal';
+import { STELLAR_TERMS } from '@/lib/stellar-legal';
 
 // Resolved per request, not per process — see the note in app/privacy/page.tsx.
 export default function TermsPage() {
   const t = getRequestTenant();
+  // Stellar has its own terms and privacy notice, one source shared with the static site (lib/stellar-legal.ts).
+  if (t.slug === 'stellar') return <StellarLegalDoc doc={STELLAR_TERMS} />;
   // Written for a paid subscription. On a free tenant the payment terms describe
   // a transaction that does not exist — see the note in app/privacy/page.tsx.
   const paid = t.priceMonthlyGbp > 0;
-  return (
+  const page = (
     <div className="max-w-2xl mx-auto px-6 py-16">
       <a href="/" className="text-brand font-extrabold text-xl">{t.brandName}</a>
       <h1 className="text-3xl font-extrabold text-charcoal mt-8 mb-8">Terms of Service</h1>
@@ -102,4 +106,5 @@ export default function TermsPage() {
       </div>
     </div>
   );
+  return page;
 }

@@ -16,6 +16,8 @@
  * before) and nothing else.
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useTenant } from '@/lib/tenant-context';
+import { StellarAutomation, StellarPausedOnly } from '@/components/stellar/Automation';
 
 type Mode = 'hands_off' | 'ask_first';
 interface State {
@@ -33,6 +35,7 @@ export default function AutomationChoice({ variant, cardStyle, children, onChang
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const stellar = useTenant().slug === 'stellar';
 
   useEffect(() => {
     fetch('/api/automation-mode').then(async (r) => {
@@ -69,6 +72,7 @@ export default function AutomationChoice({ variant, cardStyle, children, onChang
   // Off, or could not be loaded: the page as it was. Never a broken card.
   if (failed || !s) return <>{failed ? children : null}</>;
   // Switch off, but the shop is paused: it must still be able to resume.
+  if (stellar && !s.enabled && s.paused) return <StellarPausedOnly busy={busy} pause={pause} note={note}>{children}</StellarPausedOnly>;
   if (!s.enabled && s.paused) return (
     <>
       <div style={cardStyle}>
@@ -81,6 +85,12 @@ export default function AutomationChoice({ variant, cardStyle, children, onChang
     </>
   );
   if (!s.enabled) return <>{children}</>;
+  if (stellar) {
+    return (
+      <StellarAutomation variant={variant} s={s} busy={busy} changing={changing} note={note} choose={choose} pause={pause}
+        setChanging={(c) => { setChanging(c); setNote(null); }}>{children}</StellarAutomation>
+    );
+  }
 
   const C = { text: '#1A1A1A', mid: '#555', soft: '#8A8A8A', card2: '#F5F3EF', border: 'rgba(0,0,0,0.1)', green: '#2D7A4F', red: '#D93025', amberL: '#FFF8E6', amber: '#B8860B' };
   const b: CSSProperties = { border: 'none', borderRadius: 10, padding: '13px 18px', fontSize: 16, fontWeight: 600, cursor: 'pointer', fontFamily: sans };

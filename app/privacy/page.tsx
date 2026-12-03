@@ -1,9 +1,13 @@
 import { getRequestTenant } from '@/lib/tenant-request';
+import { StellarLegalDoc } from '@/components/stellar/Legal';
+import { STELLAR_PRIVACY } from '@/lib/stellar-legal';
 
 // Resolved per request, not per process: this page names the data controller a
 // retailer is consenting to, so it has to match the brand they arrived through.
 export default function PrivacyPage() {
   const t = getRequestTenant();
+  // Stellar has its own terms and privacy notice, one source shared with the static site (lib/stellar-legal.ts).
+  if (t.slug === 'stellar') return <StellarLegalDoc doc={STELLAR_PRIVACY} />;
   // This policy was written for a paid subscription. On a free tenant the
   // billing passages are not merely irrelevant, they are inaccurate: there is no
   // Stripe customer, no payment processing and no billing record, so naming
@@ -13,7 +17,7 @@ export default function PrivacyPage() {
   // rather than from the retailer — see Tenant.dataSource. Undefined on Chocka,
   // which renders none of the two sections below and is unchanged by this file.
   const src = t.dataSource;
-  return (
+  const page = (
     <div className="max-w-2xl mx-auto px-6 py-16">
       <a href="/" className="text-brand font-extrabold text-xl">{t.brandName}</a>
       <h1 className="text-3xl font-extrabold text-charcoal mt-8 mb-8">Privacy Policy</h1>
@@ -113,8 +117,8 @@ export default function PrivacyPage() {
         <h2 className="text-lg font-bold text-charcoal mt-8">Data retention</h2>
         <p>
           We retain your data while your account is active. When you delete your account, your
-          account and everything attached to it — your profile, your reviews, your posts and your
-          stats — is permanently removed within 30 days.
+          account and everything attached to it (your profile, your reviews, your posts and your
+          stats) is permanently removed within 30 days.
           {paid && ' Stripe may retain billing records as required by law.'}
         </p>
         {src && (
@@ -172,4 +176,5 @@ export default function PrivacyPage() {
       </div>
     </div>
   );
+  return page;
 }

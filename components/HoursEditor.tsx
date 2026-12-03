@@ -15,10 +15,37 @@ const sans = "'DM Sans',sans-serif";
 const border = 'rgba(0,0,0,0.12)';
 const time: CSSProperties = { fontFamily: sans, fontSize: 16, padding: '8px 6px', borderRadius: 8, border: `1px solid ${border}`, background: '#fff', color: '#1A1A1A', width: '100%', minWidth: 0, boxSizing: 'border-box' };
 
-export default function HoursEditor({ value, onChange, disabled }: { value: HoursDraft; onChange: (v: HoursDraft) => void; disabled?: boolean }) {
+export default function HoursEditor({ value, onChange, disabled, variant }: { value: HoursDraft; onChange: (v: HoursDraft) => void; disabled?: boolean; variant?: 'stellar' }) {
   const set = (i: number, patch: Partial<HoursDraft[number]>) => onChange(value.map((d, j) => (j === i ? { ...d, ...patch } : d)));
   const firstOpen = value.find((d) => d.open && d.from && d.to);
   const copyWeekdays = () => { if (firstOpen) onChange(value.map((d, i) => (i < 5 ? { ...d, open: true, from: firstOpen.from, to: firstOpen.to } : d))); };
+  if (variant === 'stellar') {
+    // Stellar's presentation: the same days, the same fields, the same copy button.
+    return (
+      <div>
+        {value.map((d, i) => (
+          <div key={d.day} style={{ display: 'grid', gridTemplateColumns: 'minmax(96px, 120px) 1fr', gap: 12, alignItems: 'center', padding: '10px 0', borderTop: i ? '1px solid #D1D3D4' : 'none' }}>
+            <label className="sl-check" style={{ alignItems: 'center' }}>
+              <input type="checkbox" checked={d.open} disabled={disabled} onChange={(e) => set(i, { open: e.target.checked })} aria-label={`${DAY_LABELS[d.day]} open`} />
+              <span className="sl-strong">{DAY_LABELS[d.day].slice(0, 3)}</span>
+            </label>
+            {d.open ? (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 8, alignItems: 'center' }}>
+                <input type="time" className="sl-input" value={d.from} disabled={disabled} onChange={(e) => set(i, { from: e.target.value })} aria-label={`${DAY_LABELS[d.day]} opens at`} style={{ padding: '10px 8px', minWidth: 0 }} />
+                <span className="sl-muted">to</span>
+                <input type="time" className="sl-input" value={d.to} disabled={disabled} onChange={(e) => set(i, { to: e.target.value })} aria-label={`${DAY_LABELS[d.day]} closes at`} style={{ padding: '10px 8px', minWidth: 0 }} />
+              </div>
+            ) : <span className="sl-muted">Closed</span>}
+          </div>
+        ))}
+        {firstOpen && !disabled && (
+          <button type="button" onClick={copyWeekdays} className="sl-btn sl-btn--quiet sl-btn--small" style={{ marginTop: 12 }}>
+            Use {firstOpen.from} to {firstOpen.to} for Monday to Friday
+          </button>
+        )}
+      </div>
+    );
+  }
   return (
     <div>
       {value.map((d, i) => (

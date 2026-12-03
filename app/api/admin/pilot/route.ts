@@ -361,8 +361,8 @@ async function list(tenantId: string) {
       sourceRef: r.source_ref,
       score: r.score,
       band: r.band,
-      // What may go in this shop's invitation: the June public-data score, or
-      // "use the no-score wording" (lib/retailer-score.ts). Never a live score.
+      // The June public-data score, for operators only, or "No score"
+      // (lib/retailer-score.ts). Never a live score, never in the invitation.
       inviteScore: inviteScoreForRetailer({ score: r.score, band: r.band, scored_at: r.scored_at ?? null, match_confidence: r.match_confidence ?? null }),
       delisted: !!r.delisted_at,
       adStartDate: r.ad_start_date ?? null,

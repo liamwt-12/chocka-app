@@ -1,7 +1,8 @@
+import { recordScoreSnapshot } from '@/lib/score-snapshots';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifyCronSecret, unauthorizedResponse, getActiveUsersWithProfiles } from '@/lib/cron';
-import { sendEmail, monthlyReportEmail } from '@/lib/email';
+import { sendEmail, monthlyReportEmail, stellarMonthlyReportEmail } from '@/lib/email';
 import { sendSMS, logSMS } from '@/lib/twilio';
 import { getTenantForRow } from '@/lib/tenant';
 import { refreshAccessToken } from '@/lib/google';
@@ -9,7 +10,7 @@ import { decryptSecret, userTokenAad } from '@/lib/secrets';
 import { resolveAccess } from '@/lib/managed-access';
 import { livePresenceScore } from '@/lib/presence-score';
 import { loadMetricRows, totalsFor, previousMonth, type MetricRow, loadMetricRanges } from '@/lib/metrics';
-import { compareAdPeriod, comparisonRanges, adComparisonEmailSection } from '@/lib/ad-comparison';
+import { compareAdPeriod, comparisonRanges, adComparisonEmailSection, adComparisonText } from '@/lib/ad-comparison';
 import { sameMonthLastYear, hasFigures } from '@/lib/year-on-year';
 import { startBudget, rotateForRun, runIndex } from '@/lib/cron-budget';
 import { plainSummaryEnabled, whatWeDid, whatChanged, narrativeHtml, chooseComparison } from '@/lib/report-narrative';
@@ -142,11 +143,13 @@ export async function GET(request: NextRequest) {
         }
 
         let adComparisonHtml = '';
+        let adComparisonPlain = '';
         const adStart = adStartByUser.get(user.id);
         if (adStart) {
           try {
             const comparison = compareAdPeriod(adStart, await loadMetricRanges(supabaseAdmin, profile.id, comparisonRanges(adStart)), await comparisonRowsFor(adStart), now);
-            adComparisonHtml = adComparisonEmailSection(comparison);
+            adComparisonHtml = adComparisonEmailSection(comparison, { stellar: t.slug === 'stellar' });
+            adComparisonPlain = adComparisonText(comparison);
           } catch (e: any) {
             console.warn(`[cron:monthly-report] ad comparison skipped for user ${user.id}: ${String(e?.message).slice(0, 200)}`);
           }
@@ -165,6 +168,7 @@ export async function GET(request: NextRequest) {
             const result = await livePresenceScore(token, profile.google_location_name, profile.google_account_id);
             presenceScore = result.score;
             presenceBand = result.band;
+            await recordScoreSnapshot(supabaseAdmin, profile.id, profile.tenant_id, result, 'monthly_report');
           } catch (e: any) {
             console.warn(`[cron:monthly-report] presence score unavailable for user ${user.id}: ${String(e?.message).slice(0, 200)}`);
           }
@@ -181,7 +185,14 @@ export async function GET(request: NextRequest) {
           continue;
         }
 
-        const delivered = await sendEmail({
+        // Stellar (brand rebuild): a plain email with the logo, one sentence and a
+        // button to the report on the web, with a plain-text part. Chocka's is unchanged.
+        const stellarMail = t.slug === 'stellar' ? stellarMonthlyReportEmail({
+          businessName: profile.business_name, month: monthName, monthKey,
+          postsPublished: postsPublished || 0, reviewsReplied: reviewsReplied || 0,
+          totalViews, totalCalls, totalDirections, totalWebsiteClicks, adComparisonHtml, adComparisonText: adComparisonPlain, tenant: t,
+        }) : null;
+        const delivered = stellarMail ? await sendEmail({ to: user.email, subject: stellarMail.subject, html: stellarMail.html, text: stellarMail.text, tenant: t }) : await sendEmail({
           to: user.email,
           subject: `Your ${monthName} report — ${profile.business_name}`,
           html: monthlyReportEmail({

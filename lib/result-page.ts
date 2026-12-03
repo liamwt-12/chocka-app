@@ -22,6 +22,7 @@ import { type Tenant } from './tenant';
  * this is safe by default.
  */
 export function resultPage(t: Tenant, title: string, message: string): string {
+  if (t.slug === 'stellar') return stellarActionPage(t, title, message);
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -63,6 +64,7 @@ function escapeHtml(s: string): string {
  * here because it comes from the request URL.
  */
 export function confirmPage(t: Tenant, title: string, message: string, buttonLabel: string, actionPath: string): string {
+  if (t.slug === 'stellar') return stellarActionPage(t, title, message, { label: buttonLabel, actionPath });
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -87,6 +89,50 @@ export function confirmPage(t: Tenant, title: string, message: string, buttonLab
       <button type="submit">${escapeHtml(buttonLabel)}</button>
     </form>
   </div>
+</body>
+</html>`;
+}
+
+/**
+ * Stellar's version of both pages (brand rebuild): the logo, Lato from this app, a
+ * square black button, and a way back to the home page. Everything is escaped.
+ * The page title uses a bar, never a dash.
+ */
+function stellarActionPage(t: Tenant, title: string, message: string, form?: { label: string; actionPath: string }): string {
+  return `<!DOCTYPE html>
+<html lang="en-GB" data-brand="stellar">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>${escapeHtml(title)} | ${escapeHtml(t.brandName)}</title>
+  <link rel="icon" href="/stellar-star.svg" type="image/svg+xml">
+  <style>
+    @font-face { font-family: 'Lato'; font-weight: 300; src: url('/fonts/lato/lato-light.woff2') format('woff2'); font-display: swap; }
+    @font-face { font-family: 'Lato'; font-weight: 400; src: url('/fonts/lato/lato-normal.woff2') format('woff2'); font-display: swap; }
+    @font-face { font-family: 'Lato'; font-weight: 700; src: url('/fonts/lato/lato-bold.woff2') format('woff2'); font-display: swap; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #ffffff; color: #000000; font-family: 'Lato', -apple-system, 'Segoe UI', sans-serif; font-size: 18px; line-height: 1.55; }
+    header { border-bottom: 1px solid #000000; display: flex; justify-content: center; }
+    header img { display: block; width: 160px; height: auto; margin: 20px; }
+    main { max-width: 640px; margin: 0 auto; padding: 56px 20px 64px; }
+    h1 { color: ${t.palette.routeAccent}; font-weight: 300; font-size: clamp(36px, 6vw, 52px); line-height: 1.1; margin: 0 0 16px; }
+    p { color: #333333; margin: 0 0 24px; }
+    button { min-height: 52px; padding: 0 28px; background: #000000; color: #ffffff; border: 2px solid #000000; border-radius: 0; font: 700 18px 'Lato', sans-serif; cursor: pointer; }
+    button:hover { background: #333333; border-color: #333333; }
+    a { color: #000000; font-weight: 700; display: inline-flex; align-items: center; min-height: 44px; text-underline-offset: 4px; }
+    :focus-visible { outline: 3px solid #000000; outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <header><img src="/brand/stellar/logo-secondary-black.svg" width="160" height="46" alt="Stellar, a brand by Tarkett"></header>
+  <main>
+    <h1>${escapeHtml(title)}</h1>
+    <p>${escapeHtml(message)}</p>
+    ${form ? `<form method="POST" action="${escapeHtml(form.actionPath)}"><button type="submit">${escapeHtml(form.label)}</button></form>
+    <p style="margin-top:24px"><a href="/dashboard">Go to your home page instead</a></p>` : `<p><a href="/dashboard">Go to your home page</a></p>`}
+  </main>
 </body>
 </html>`;
 }

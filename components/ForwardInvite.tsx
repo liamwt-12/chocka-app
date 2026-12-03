@@ -13,7 +13,7 @@
  */
 import { useState } from 'react';
 
-export default function ForwardInvite({ shopName }: { shopName: string }) {
+export default function ForwardInvite({ shopName, variant }: { shopName: string; variant?: 'stellar' }) {
   const [note, setNote] = useState('');
   const pass = async () => {
     const url = window.location.href;
@@ -27,6 +27,16 @@ export default function ForwardInvite({ shopName }: { shopName: string }) {
       if (e?.name !== 'AbortError') setNote('Copy the address of this page from the top of your browser and send it to them.');
     }
   };
+  if (variant === 'stellar') {
+    return (
+      <div>
+        <button type="button" onClick={pass} className="sl-link" style={{ textAlign: 'left' }}>
+          Someone else looks after our Google listing: send this page to them
+        </button>
+        {note && <p role="status" className="sl-p sl-muted" style={{ marginTop: 8 }}>{note}</p>}
+      </div>
+    );
+  }
   return (
     <div className="mt-5 text-center">
       <button type="button" onClick={pass} className="text-sm text-gray-600 underline bg-transparent border-0 cursor-pointer">

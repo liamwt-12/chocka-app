@@ -12,6 +12,7 @@ import { getRequestTenant } from '@/lib/tenant-request';
 import { supabaseAdmin } from '@/lib/supabase';
 import { parseInviteRef } from '@/lib/invite-token';
 import { HELP, isHelpReason } from '@/lib/connect-help';
+import { StellarMessage } from '@/components/stellar/Message';
 
 async function shopFor(inviteRef: string | undefined): Promise<{ name: string; town: string | null } | null> {
   try {
@@ -32,6 +33,18 @@ export default async function ConnectHelpPage({ searchParams }: { searchParams: 
   // With a valid invite reference the button restarts sign-in with the invite
   // attached. Without one, the only safe advice is the original link.
   const retry = inviteRef ? `/api/auth/callback/google?invite=${encodeURIComponent(inviteRef)}` : null;
+
+  if (tenant.slug === 'stellar') {
+    return (
+      <StellarMessage
+        eyebrow={shop ? `${shop.name}${shop.town ? `, ${shop.town}` : ''}` : undefined}
+        title={text.title}
+        lines={[text.what, ...text.next, ...(retry ? [] : ['Open the link in your invitation again to have another go.'])]}
+        action={retry ? { label: text.button, href: retry } : undefined}
+        help={<>Stuck? Write to <a className="sl-inline-link" href={`mailto:${tenant.supportEmail}`}>{tenant.supportEmail}</a>{tenant.fundedBy ? ` or ask your ${tenant.fundedBy} rep` : ''}. Tell us the name of your shop and we will help.</>}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center px-5 py-10">

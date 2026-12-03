@@ -47,7 +47,7 @@ const tenant = getTenantBySlug('stellar');
 const ROOT = join(__dirname, '..');
 const src = (f: string) => readFileSync(join(ROOT, f), 'utf8');
 const NOW = new Date('2026-11-21T12:00:00Z');
-const ON = { REVIEW_REQUESTS: 'on' };
+const ON = { REVIEW_REQUESTS: 'on', LEGAL_REGISTERED_ADDRESS: '1 Example Street, Testtown, ZZ1 1ZZ' };
 const OFF = {};
 const PLACE = 'ChIJexampleexampleexample01';
 const shop = (id: string, n: string): RequestShop => ({ id, tenantId: 'tenant-1', name: `Example Floors ${n}`, town: 'Exampleton', contactEmail: `owner-${n}@shop.example.invalid`, reviewLink: `https://search.google.com/local/writereview?placeid=${PLACE}` });

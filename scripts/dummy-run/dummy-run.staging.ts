@@ -301,6 +301,23 @@ describe('dummy run on staging', () => {
       return '7 links, 0 messages; a second link for the same shop is refused';
     });
 
+    await step('setup', 'the invite page shows plain June findings and no score; /admin/pilot keeps the June score for operators', async () => {
+      // June public data, as the import would have set it. Test row only.
+      await db.from('retailers').update({ score: 54, band: 'Needs work', scored_at: '2026-06-21', match_confidence: 'high', has_website: false, photo_count: 2, review_count: 8, rating: 4.6 }).eq('id', shops.g.retailerId);
+      const { juneFindings, JUNE_COLUMNS } = await mod('lib/june-findings.ts');
+      const { data: row, error } = await db.from('retailers').select(JUNE_COLUMNS).eq('id', shops.g.retailerId).single();
+      need(!error, `the invite page's columns could not be read: ${error?.message}`);
+      const found: string[] = juneFindings(row);
+      need(found.length === 3, `expected three findings, got ${JSON.stringify(found)}`);
+      need(found.every((f) => !/54|out of 100|score|4\.6|rating/i.test(f)), `a finding carries a score or rating: ${JSON.stringify(found)}`);
+      const { data: unsure } = await db.from('retailers').select(JUNE_COLUMNS).eq('id', shops.g.retailerId).single();
+      need(juneFindings({ ...unsure, match_confidence: 'review' }).length === 0, 'an unverified June match produced findings');
+      const list = await admin('admin/pilot', { action: 'list' });
+      const g = list.data.retailers.find((x: any) => x.id === shops.g.retailerId);
+      need(g?.inviteScore?.kind === 'june' && g.inviteScore.score === 54, `/admin/pilot June score: ${JSON.stringify(g?.inviteScore)}`);
+      return `${found.join(' ')} The operator view still reads ${g.inviteScore.text}`;
+    });
+
     await step('readiness', 'the launch check finds every database change in place, and never shows a secret', async () => {
       const r = await admin('admin/pilot', { action: 'readiness' });
       need(r.status === 200, `readiness gave ${r.status}`);
@@ -919,7 +936,29 @@ describe('dummy run on staging', () => {
       need(missing.length === 0, `the report does not show the true figure for: ${missing.map(([k, n]) => `${k} (${n})`).join(', ')}`);
       const fourTimes = Object.entries(want).filter(([, n]) => has(n * 4) && !has(n));
       need(fourTimes.length === 0, 'the report shows four times the true figure');
+      // Stellar (brand rebuild): the email has a plain-text part and a button to the report on
+      // the web, and the web report shows the same figures as the email.
+      const monthKey = `${first.getUTCFullYear()}-${String(first.getUTCMonth() + 1).padStart(2, '0')}`;
+      need(mine[0].text && mine[0].text.includes(`/report?month=${monthKey}`) && html.includes(`/report?month=${monthKey}`), 'the report email has no plain-text part, or no link to the report on the web');
+      need(!/\u2014|\bfree\b/i.test(mine[0].subject + mine[0].html + mine[0].text), 'the report email has a dash or the word free in it');
+      const web = await call('report', 'GET', `/api/report?month=${monthKey}`, { cookie: A().cookie });
+      need(web.status === 200 && web.data.report?.figures, `the web report gave ${web.status} ${web.text.slice(0, 160)}`);
+      const wf = web.data.report.figures;
+      need(wf.calls === want.calls && wf.websiteClicks === want.website && wf.directions === want.directions && wf.views === want.views, `the web report's figures differ from the email's: ${JSON.stringify(wf)}`);
+      const stranger = await call('report', 'GET', `/api/report?month=${monthKey}`, {});
+      need(stranger.status === 401, `the web report answered ${stranger.status} without a session`);
       return `shop A: views ${want.views}, calls ${want.calls}, website clicks ${want.website}, directions ${want.directions}: all match; ${sent.length} reports captured (not sent), all to test addresses`;
+    });
+    await step('score history', 'every measurement is kept: the first at connection, re-checks, and the monthly report, each with all 14 checks adding up to its total', async () => {
+      const { data: rows } = await db.from('score_snapshots').select('source, total, checks, tenant_id').eq('profile_id', A().profileId).order('measured_at', { ascending: true });
+      need(rows && rows.length >= 3, `shop A has ${rows?.length ?? 0} snapshots`);
+      need(rows![0].source === 'connect' && rows!.filter((r: any) => r.source === 'connect').length === 1, `the first snapshot is ${rows![0].source}; connect rows: ${rows!.filter((r: any) => r.source === 'connect').length}`);
+      need(rows!.some((r: any) => r.source === 'manual') && rows!.some((r: any) => r.source === 'monthly_report'), `sources: ${rows!.map((r: any) => r.source).join(', ')}`);
+      for (const r of rows as any[]) {
+        need(Array.isArray(r.checks) && r.checks.length === 14, `a snapshot has ${r.checks?.length} checks`);
+        need(r.checks.reduce((n: number, c: any) => n + c.max, 0) === 100 && r.checks.reduce((n: number, c: any) => n + c.score, 0) === r.total, 'a snapshot does not add up');
+      }
+      return `${rows!.length} snapshots for shop A: ${rows!.map((r: any) => `${r.source} ${r.total}`).join(', ')}`;
     });
     await step('report', 'the report is sent once: every listing is marked for the month, and a second run sends nothing', async () => {
       const { data: marks } = await db.from('profiles').select('id, monthly_report_sent_for').in('id', ['a', 'b', 'c', 'd', 'e'].map((k) => shops[k].profileId).filter(Boolean));
@@ -1100,6 +1139,30 @@ describe('dummy run on staging', () => {
       return 'refused until SESSION_ACCEPT_LEGACY_COOKIE=false';
     });
     process.env.SESSION_ACCEPT_LEGACY_COOKIE = 'false';
+    await step('terms', 'with TERMS_ACCEPTANCE on, a shop cannot choose how we work or change its listing until it ticks the terms; the tick is recorded with the time and the version; Pause is never blocked', async () => {
+      process.env.TERMS_ACCEPTANCE = 'on';
+      try {
+        const terms = (body?: any) => call('terms', body ? 'POST' : 'GET', '/api/terms', { cookie: shops.d.cookie, ...(body ? { body } : {}) });
+        const before = await terms();
+        need(before.status === 200 && before.data.required === true && before.data.accepted === false && before.data.version, `terms status before: ${before.text.slice(0, 160)}`);
+        const got = await mode('d');
+        const refused = await mode('d', { mode: 'ask_first' });
+        need(refused.status === 403 && refused.data.code === 'terms_required', `choosing a mode before the tick gave ${refused.status}`);
+        const fixRefused = await call('profile-fix', 'POST', '/api/profile-fix', { cookie: shops.d.cookie, body: { step: 'description', text: 'A test description that must not be written.' } });
+        need(fixRefused.status === 403 && fixRefused.data.code === 'terms_required', `a listing change before the tick gave ${fixRefused.status}`);
+        const paused = await mode('d', { paused: true });
+        const resumed = await mode('d', { paused: false });
+        need(paused.status === 200 && resumed.status === 200, `Pause or Resume was blocked by the terms (${paused.status}, ${resumed.status})`);
+        const stale = await terms({ version: 'an-older-version' });
+        need(stale.status === 409, `an out-of-date version was accepted (${stale.status})`);
+        const ok = await terms({ version: before.data.version });
+        const { data: u } = await db.from('users').select('terms_accepted_at, terms_version').eq('id', shops.d.userId).single();
+        need(ok.status === 200 && u.terms_accepted_at && u.terms_version === before.data.version, `the tick was not recorded: ${ok.status} ${JSON.stringify(u)}`);
+        need((await terms()).data.accepted === true, 'the tick did not count');
+        need(!(await db.from('users').select('automation_mode').eq('id', shops.d.userId).single()).data.automation_mode, 'a refused choice was recorded');
+        return `refused before the tick (mode 403, listing change 403), Pause and Resume allowed, stale version refused (409), tick recorded with version ${u.terms_version}; got ${got.status}`;
+      } finally { delete process.env.TERMS_ACCEPTANCE; }
+    });
     await step('hands-off', 'the shop presses one of two buttons; the choice is recorded as its permission, with the time and the wording version; out-of-date wording is refused', async () => {
       const got = await mode('d');
       need(got.data.enabled && got.data.offeredFirst === 'hands_off' && got.data.chosen === false && got.data.mode === 'ask_first', `the choice as offered: ${got.text.slice(0, 200)}`);
@@ -1155,11 +1218,15 @@ describe('dummy run on staging', () => {
       const calls = world.modelCalls.slice(calls0);
       need(calls.length === 1 && !/LOWSTAR/.test(calls[0].user), `model calls: ${calls.length}`);
       const mail = world.emails.slice(em0).filter((e) => e.to === EMAIL('d'));
-      need(mail.length === 1 && /we have replied for you/.test(mail[0].subject) && mail[0].html === '' && mail[0].text.includes('Thank you for your feedback, Lola.') && /undo it in Settings/.test(mail[0].text), `the shop was not told (${mail.map((e) => e.subject)})`);
+      // Hands-off promises an email for every reply we post (wording, Nov 2026): the low one and the 5-star one.
+      const low = mail.filter((e) => /we have replied for you/.test(e.subject));
+      const good = mail.filter((e) => /5-star review/.test(e.subject));
+      need(mail.length === 2 && low.length === 1 && low[0].html === '' && low[0].text.includes('Thank you for your feedback, Lola.') && /undo it in Settings/.test(low[0].text), `the shop was not told about the low review (${mail.map((e) => e.subject)})`);
+      need(good.length === 1 && good[0].html === '' && /We replied for you/.test(good[0].text) && /undo our reply in Settings/.test(good[0].text), `the shop was not emailed the 5-star reply with an undo link (${mail.map((e) => e.subject)})`);
       const { data: stored } = await db.from('review_replies').select('status, reply_content, reviews!inner(profile_id, google_review_id)').eq('reviews.profile_id', shops.d.profileId).eq('reviews.google_review_id', 'rev-d-new-2');
       need(stored?.length === 1 && stored[0].status === 'published', `the holding reply is recorded as ${stored?.map((x: any) => x.status)}`);
       const again = await cron('review-alerts');
-      need(world.emails.slice(em0).filter((e) => e.to === EMAIL('d')).length === 1 && again.status === 200, 'a second run told the shop again');
+      need(world.emails.slice(em0).filter((e) => e.to === EMAIL('d')).length === 2 && again.status === 200, 'a second run told the shop again');
       return 'holding reply posted (the fixed wording), shop told by email with how to undo it; 5-star answered; an old review left alone; one model call, none for the low review';
     });
 
@@ -1436,6 +1503,7 @@ describe('dummy run on staging', () => {
       need((await rr({ action: 'suppress', email: 'not an address' })).status === 400, 'a malformed address was accepted');
 
       process.env.REVIEW_REQUESTS = 'on';
+      process.env.LEGAL_REGISTERED_ADDRESS = '1 Example Street, Testtown, ZZ1 1ZZ'; // made up: the footer must name one
       try {
         // An operator records a "stop" by hand, typed in mixed case with spaces.
         const added = await rr({ action: 'suppress', email: `  ${RR_ADDRESSES[1].toUpperCase().replace('INVALID.EXAMPLE', 'Invalid.Example')} ` });
@@ -1488,7 +1556,7 @@ describe('dummy run on staging', () => {
         need(!stored.includes('@'), 'an address was stored in a review request table');
         return 'off: dry run only, send refused, 0 captured; on: a "stop" added by hand in mixed case left out of D\'s dry run and send; 3 sent to D, each with its unsubscribe link and List-Unsubscribe headers (captured, not sent); one unsubscribed by one-click POST; F\'s file with both of them sent to the other address only; hashes only stored';
       } finally {
-        delete process.env.REVIEW_REQUESTS;
+        delete process.env.REVIEW_REQUESTS; delete process.env.LEGAL_REGISTERED_ADDRESS;
       }
     });
 

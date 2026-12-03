@@ -11,13 +11,14 @@ import { holidayPrompt, datesCovered } from '@/lib/bank-holidays';
 import { nextBestStep } from '@/lib/next-step';
 import { generateReviewHash } from '@/lib/cron';
 import { pendingRepliesForDashboard, type PendingReplyRow } from '@/lib/onboarding-reviews';
+import { retailerForShop } from '@/lib/retailer-score';
 
 export async function GET(request: NextRequest) {
   try {
     const userId = getSessionUserId(request);
     if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
 
-    const { data: user } = await supabaseAdmin.from('users').select(`*, ${MANAGER_EMBED}`).eq('id', userId).single();
+    const { data: user } = await supabaseAdmin.from('users').select(`*, ${MANAGER_EMBED}, tenants ( slug )`).eq('id', userId).single();
     if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
     // One "opened the dashboard" stamp, at most hourly, only while the retention view is on.
     if (retentionEnabled()) await markSeen(supabaseAdmin, user);
@@ -236,7 +237,8 @@ export async function GET(request: NextRequest) {
       holiday,
       postsToManage,
       pendingReplies,
-      retailer: retailer ?? null,
+      // A Stellar shop never receives the June score (operators only, on /admin/pilot).
+      retailer: retailerForShop(retailer, (user as any).tenants?.slug ?? null),
       // Plain-English status for invited shops that are not fully connected yet.
       // A "check listing" a person has since confirmed is no longer a question for the shop.
       connection: retailer?.connection_status && ['check_listing', 'waiting_google'].includes(retailer.connection_status) && !(retailer.connection_status === 'check_listing' && retailer.listing_confirmed_at)

@@ -8,6 +8,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const tenant = useTenant();
 
+  // Stellar's pages draw their own header, navigation and footer (components/stellar/Home).
+  if (tenant.slug === 'stellar') return <>{children}</>;
+
   return (
     <div style={{ minHeight: '100vh', background: '#F0EDE8', fontFamily: "'DM Sans', sans-serif", color: '#1A1A1A' }}>
       <nav style={{

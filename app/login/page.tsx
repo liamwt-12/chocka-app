@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTenant } from '@/lib/tenant-context';
+import { StellarLogin } from '@/components/stellar/Login';
 
 const bg = '#efede4';
 const text = '#1a1a1a';
@@ -52,6 +53,10 @@ export default function LoginPage() {
     const plan = params.get('plan') || 'monthly';
     window.location.href = `/api/auth/callback/google?action=login&plan=${plan}`;
   };
+
+  if (tenant.slug === 'stellar') {
+    return <StellarLogin errorCode={errorCode} onGoogle={handleGoogleLogin} teamEmail={tenant.teamEmail} fundedBy={tenant.fundedBy ?? null} />;
+  }
 
   const radius = 34;
   const circumference = 2 * Math.PI * radius;

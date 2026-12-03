@@ -140,23 +140,27 @@ export function resolveRetailerScore(
 
 // ── The score that goes in an invitation ────────────────────────────────────
 
-/** Exactly what /admin/pilot shows next to a shop's link. docs/invite-wording.md tells Tarkett to look for these words. */
+/**
+ * Exactly what /admin/pilot shows next to a shop's link. For operators only:
+ * the June score is never put in the invitation email or shown to the shop,
+ * which sees plain findings instead (lib/june-findings.ts).
+ */
 export const JUNE_SCORE_LABEL = 'June public data';
-export const NO_INVITE_SCORE_LABEL = 'No score: use the no-score wording';
+export const NO_INVITE_SCORE_LABEL = 'No score';
 
 export type InviteScore =
   | { kind: 'june'; score: number; text: string }
   | { kind: 'none'; score: null; text: string };
 
 /**
- * Whether an invitation may quote a score, and the line that says which wording
- * to use. Takes the resolver's answer rather than re-deciding anything.
+ * The June score as operators see it on /admin/pilot. Takes the resolver's
+ * answer rather than re-deciding anything.
  *
- * Quoted only when the resolver says it is a batch score (the June scrape of
- * public Google data) and needsVerification is false: the same rule the invite
- * page uses to show the number, so the email and the page always agree.
+ * Shown only when the resolver says it is a batch score (the June scrape of
+ * public Google data) and needsVerification is false: the same rule that
+ * decides whether the invite page may show June findings.
  *
- * Anything else gets the no-score wording, INCLUDING a live score. A live score
+ * Anything else reads "No score", INCLUDING a live score. A live score
  * is never labelled June, and is never put next to the June one, so nothing
  * here can read as a trend between two different measurements (module header).
  */
@@ -174,4 +178,21 @@ export function inviteScore(resolved: ResolvedScore): InviteScore {
  */
 export function inviteScoreForRetailer(retailer: RetailerScoreInput | null | undefined): InviteScore {
   return inviteScore(resolveRetailerScore(retailer));
+}
+
+/** The June public-data fields that make up the June score. */
+export const JUNE_SCORE_FIELDS = ['score', 'band', 'scored_at', 'match_confidence'] as const;
+
+/**
+ * The retailer row as a shop's own dashboard may receive it. A Stellar shop never
+ * receives the June score (it is for operators only, on /admin/pilot), so its
+ * fields are taken out before the response leaves the server. Chocka's dashboard
+ * still shows it, so Chocka's row is unchanged.
+ */
+export function retailerForShop<T extends Record<string, unknown>>(retailer: T | null | undefined, tenantSlug: string | null | undefined): T | Omit<T, (typeof JUNE_SCORE_FIELDS)[number]> | null {
+  if (!retailer) return null;
+  if (tenantSlug !== 'stellar') return retailer;
+  const out: Record<string, unknown> = { ...retailer };
+  for (const k of JUNE_SCORE_FIELDS) delete out[k];
+  return out as Omit<T, (typeof JUNE_SCORE_FIELDS)[number]>;
 }

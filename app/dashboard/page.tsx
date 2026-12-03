@@ -5,6 +5,8 @@ import { useState, useEffect } from 'react';
 import { useTenant } from '@/lib/tenant-context';
 import { resolveRetailerScore, BADGE_DESCRIPTION } from '@/lib/retailer-score';
 import { ScoreBadge, SupersededScore, UnverifiedScoreNotice } from '@/components/ScoreBadge';
+import { StellarHome, StellarHomeLoading } from '@/components/stellar/Home';
+import { stellarHomeLive } from '@/components/stellar/HomeScore';
 
 const V = { bg:'#F0EDE8',card:'#FAFAF8',card2:'#F5F3EF',orange:'var(--brand-strong)',orangeLight:'var(--brand-strong-light)',green:'#2D7A4F',greenLight:'#E8F5EE',amber:'#B8860B',amberLight:'#FFF8E6',text:'#1A1A1A',textMid:'#555',textSoft:'#999',border:'rgba(0,0,0,0.07)',shadow:'0 2px 12px rgba(0,0,0,0.06)',star:'#FBBC04' };
 const sans = "\'DM Sans\',sans-serif";
@@ -19,6 +21,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   useEffect(() => { fetch('/api/dashboard').then(r=>r.ok?r.json():Promise.reject()).then(x=>{setD(x);setLoading(false)}).catch(()=>setLoading(false)); }, []);
 
+  if (tenant.slug === 'stellar' && (loading || !d)) return <StellarHomeLoading failed={!loading && !d} />;
   if (loading) return <div style={{display:'flex',justifyContent:'center',padding:'5rem 0'}}><div style={{width:24,height:24,border:`3px solid ${V.card2}`,borderTopColor:V.orange,borderRadius:'50%',animation:'spin .8s linear infinite'}}/></div>;
   if (!d) return <div style={{textAlign:'center',padding:'5rem 1rem',fontFamily:sans}}><p style={{color:V.textSoft}}>Could not load dashboard</p></div>;
 
@@ -53,6 +56,11 @@ export default function DashboardPage() {
   const roi=showRoi&&estValue>0?Math.round(estValue/tenant.priceMonthlyGbp):0;
   const totalActions=(p?.total_posts||0)+(p?.total_replies||0);
   const timeSaved=((p?.total_posts||0)*0.25+(p?.total_replies||0)*0.08+((p?.streak_weeks||0)*0.5)).toFixed(1);
+  if (tenant.slug === 'stellar') {
+    // The connected score only (two readings of the same scorer), for the floor of tiles.
+    // The June public-data score is never shown to a Stellar shop: operators only, on /admin/pilot.
+    return <StellarHome d={d} live={stellarHomeLive(p)} />;
+  }
   const referralCount = d.referralCount || 0;
   const referralEarned = referralCount; // months earned
 

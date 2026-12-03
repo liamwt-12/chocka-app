@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   // Same '@/' alias as tsconfig, so route handlers can be tested directly.
   resolve: { alias: { '@': fileURLToPath(new URL('.', import.meta.url)) } },
+  // tsconfig keeps JSX as written for Next ("preserve"); tests that render a
+  // component to HTML need it compiled. Affects the test run only.
+  oxc: { jsx: { runtime: 'automatic' } },
   test: {
     // `.netlify/` holds generated Deno edge-function bundles, including a
     // vendored utils.test.ts that imports over https: and cannot be loaded by

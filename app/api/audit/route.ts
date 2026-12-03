@@ -1,3 +1,4 @@
+import { recordScoreSnapshot } from '@/lib/score-snapshots';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin as supaAdmin } from '@/lib/supabase';
 import { refreshAccessToken, getLocationFull, getGoogleUpdated, getAttributes, getMedia, getReviews, getLocalPosts, GbpError, fetchDailyMetrics, isDeadGrant } from '@/lib/google';
@@ -109,6 +110,8 @@ export async function POST(request: NextRequest) {
     const scores: Record<string, number> = { audit_score_after: audit.score };
     if (profile.audit_score === null || profile.audit_score === undefined) scores.audit_score = audit.score;
     const { error: updateErr } = await supaAdmin.from('profiles').update(scores).eq('id', profile.id);
+    // Score history: the first measurement is the one at connection; any later one is a re-check.
+    await recordScoreSnapshot(supaAdmin, profile.id, profile.tenant_id, audit, scores.audit_score !== undefined ? 'connect' : 'manual');
     if (updateErr) console.error('Failed to save audit scores:', updateErr);
 
     return NextResponse.json({

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { compareAdPeriod, adWindows, comparisonRanges, percentChange, adComparisonEmailSection, MIN_BASE_FOR_PERCENT } from './ad-comparison';
+import { compareAdPeriod, adWindows, comparisonRanges, percentChange, adComparisonEmailSection, adComparisonText, MIN_BASE_FOR_PERCENT } from './ad-comparison';
 import { addDaysIso, type MetricRow } from './metrics';
 import { parseAdStartDate } from './pilot';
 
@@ -137,6 +137,17 @@ describe('email section wording', () => {
     const html = adComparisonEmailSection(compareAdPeriod(START, shopRows, [flat(), flat(), flat()], NOW));
     expect(html).toContain('not proof of what the ads did');
     expect(html).toContain('3 shops without ads');
+  });
+  it('Stellar: the same words and the caveat, in its own style and as plain text, with no dashes', () => {
+    for (const c of [compareAdPeriod(START, shopRows, [flat(), flat(), flat()], NOW), compareAdPeriod(START, shopRows, [], NOW), compareAdPeriod(START, [], [], NOW)]) {
+      const html = adComparisonEmailSection(c, { stellar: true });
+      const text = adComparisonText(c);
+      for (const out of [html, text]) {
+        expect(out).toContain('Change during your ads');
+        expect(out).not.toMatch(/\u2014|\u2013|&ndash;|&mdash;|Courier|border-radius/);
+      }
+      if (c.status === 'ok') { expect(html).toContain('not proof of what the ads did'); expect(text).toContain('not proof of what the ads did'); }
+    }
   });
 });
 

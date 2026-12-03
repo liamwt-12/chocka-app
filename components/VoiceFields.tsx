@@ -36,7 +36,7 @@ export function draftIsEmpty(d: VoiceDraft): boolean {
   return !Object.values(d).some((x) => x.trim());
 }
 
-export default function VoiceFields({ value, onChange, inputStyle, labelStyle, hintStyle, accent = '#1A1A1A', disabled }: {
+export default function VoiceFields({ value, onChange, inputStyle, labelStyle, hintStyle, accent = '#1A1A1A', disabled, variant }: {
   value: VoiceDraft;
   onChange: (next: VoiceDraft) => void;
   inputStyle: CSSProperties;
@@ -44,6 +44,8 @@ export default function VoiceFields({ value, onChange, inputStyle, labelStyle, h
   hintStyle: CSSProperties;
   accent?: string;
   disabled?: boolean;
+  /** Stellar: square tone buttons at full tap size; the rest is styled through the props. */
+  variant?: 'stellar';
 }) {
   const set = (k: keyof VoiceDraft) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
   const field: CSSProperties = { ...inputStyle, width: '100%', boxSizing: 'border-box' };
@@ -53,10 +55,14 @@ export default function VoiceFields({ value, onChange, inputStyle, labelStyle, h
     <div>
       <div style={block}>
         <div style={labelStyle}>How should it sound?</div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: variant === 'stellar' ? 8 : 6 }}>
           {(Object.keys(TONE_LABELS) as Tone[]).map((t) => {
             const on = value.tone === t;
             return (
+              variant === 'stellar' ? (
+              <button key={t} type="button" disabled={disabled} aria-pressed={on} onClick={() => onChange({ ...value, tone: on ? '' : t })}
+                className={`sl-btn sl-btn--small${on ? '' : ' sl-btn--quiet'}`}>{TONE_LABELS[t]}</button>
+              ) :
               <button key={t} type="button" disabled={disabled} aria-pressed={on} onClick={() => onChange({ ...value, tone: on ? '' : t })}
                 style={{ border: `1px solid ${on ? accent : 'rgba(0,0,0,0.15)'}`, background: on ? accent : 'transparent', color: on ? '#fff' : 'inherit', borderRadius: 999, padding: '6px 12px', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>
                 {TONE_LABELS[t]}

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getSessionUserId } from '@/lib/session';
+import { termsAcceptanceRequired, termsBlock, TERMS_REQUIRED_RESPONSE } from '@/lib/terms-acceptance';
 import { getTenantBySlug } from '@/lib/tenant';
 import { automationHeld } from '@/lib/shop-status';
 import { AWAITING_APPROVAL, PUBLISHABLE, holdingReply } from '@/lib/safe-automation';
@@ -56,6 +57,12 @@ export async function POST(request: NextRequest) {
   let body: any;
   try { body = await request.json(); } catch { return NextResponse.json({ error: 'Bad request' }, { status: 400 }); }
   const now = new Date();
+  // The terms tick (Stellar, TERMS_ACCEPTANCE=on only) comes before choosing how we work.
+  // Pause and Resume are never blocked.
+  if (body?.mode !== undefined && termsAcceptanceRequired()) {
+    const { data: t } = await supabaseAdmin.from('users').select('terms_accepted_at, terms_version, tenants ( slug )').eq('id', userId).maybeSingle();
+    if (termsBlock(t as any)) return NextResponse.json(TERMS_REQUIRED_RESPONSE, { status: 403 });
+  }
 
   try {
     // Pause and Resume work whether or not the hands-off switch is on: a shop

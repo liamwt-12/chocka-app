@@ -1,86 +1,55 @@
 <!doctype html>
 <html lang="en-GB">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Stellar Local · a brand by Tarkett</title>
-  <meta name="description" content="Stellar Local is a done-for-you local marketing service that manages a retailer's Google Business Profile on their behalf." />
-  <!-- TODO(launch, week 6): remove this noindex to let the site be crawled.
-       Kept pre-launch because the site carries Tarkett's name and is not
-       announced yet. /preview keeps its own noindex permanently. -->
-  <meta name="robots" content="noindex" />
-  <meta property="og:title" content="Stellar Local" />
-  <meta property="og:description" content="A done-for-you local marketing service for the Tarkett retailer network." />
-  <meta property="og:type" content="website" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 3 C54 40 60 46 97 50 C60 54 54 60 50 97 C46 60 40 54 3 50 C40 46 46 40 50 3 Z' fill='%23B8923C'/%3E%3C/svg%3E" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stellar Local</title>
+  <meta name="description" content="Stellar Local looks after the Google listings of retailers in the Tarkett network.">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/assets/star-black.svg" type="image/svg+xml">
   <style>
-    .home { max-width: 44rem; margin: 0 auto; padding: 64px 24px 96px; text-align: center; }
-    .home .mark .star { width: 56px; height: 56px; }
-    .home h1 { font-weight: 900; letter-spacing: 0.16em; text-transform: uppercase; font-size: clamp(30px, 6vw, 46px); margin: 18px 0 6px; line-height: 1.05; }
-    .home .by { color: var(--ink-faint); font-size: 14px; letter-spacing: 0.06em; margin: 0 0 22px; }
-    .home .lede { max-width: 34rem; color: var(--ink-soft); font-size: 19px; margin: 0 auto 44px; }
-    .home h2 { font-size: 20px; font-weight: 800; margin: 44px 0 14px; }
-    .home .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; text-align: left; }
-    @media (max-width: 640px) { .home .cards { grid-template-columns: 1fr; } }
-    .home .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow); }
-    .home .card b { display: block; color: var(--ink); margin-bottom: 4px; }
-    .home .card p { margin: 0; color: var(--ink-soft); font-size: 15px; line-height: 1.55; }
-    .home .control { max-width: 36rem; margin: 0 auto; color: var(--ink-soft); font-size: 16px; }
-    .home .control b { color: var(--ink); }
-    .home .preview-link { display: inline-block; margin-top: 34px; padding: 13px 24px; font-weight: 700; font-size: 15px; color: var(--paper); background: var(--ink); border-radius: 10px; }
-    .home .preview-link:hover { background: #000; text-decoration: none; }
-    .home footer { margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-faint); }
-    .home footer a { color: var(--ink-faint); text-decoration: underline; }
-    .home footer .sep { margin: 0 10px; opacity: 0.5; }
+    @font-face { font-family: 'Lato'; font-weight: 300; font-display: swap; src: url('/assets/fonts/lato-light.woff2') format('woff2'); }
+    @font-face { font-family: 'Lato'; font-weight: 400; font-display: swap; src: url('/assets/fonts/lato-normal.woff2') format('woff2'); }
+    @font-face { font-family: 'Lato'; font-weight: 700; font-display: swap; src: url('/assets/fonts/lato-bold.woff2') format('woff2'); }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #fff; color: #000; font-family: 'Lato', -apple-system, 'Segoe UI', sans-serif; font-size: 18px; line-height: 1.6; }
+    a { color: inherit; text-underline-offset: 3px; } a:focus-visible { outline: 3px solid #000; outline-offset: 3px; }
+    .skip { position: absolute; left: -9999px; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; background: #000; color: #fff; } .skip:focus { left: 8px; top: 8px; }
+    header { border-bottom: 1px solid #000; display: flex; justify-content: center; }
+    header img { display: block; width: 160px; height: auto; margin: 20px; }
+    main { max-width: 760px; margin: 0 auto; padding: 48px 20px 32px; }
+    .eyebrow { font-size: 16px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; margin: 0; }
+    h1 { font-weight: 300; font-size: clamp(36px, 6vw, 60px); line-height: 1.08; margin: 12px 0 8px; }
+    h2 { font-weight: 700; font-size: 19px; margin: 40px 0 8px; }
+    p, li { max-width: 42em; } p { margin: 0 0 10px; } .muted { color: #333; } .lead { font-weight: 300; font-size: 22px; line-height: 1.45; margin-top: 20px; }
+    ul { padding-left: 1.25em; margin: 10px 0; } li + li { margin-top: 6px; }
+    footer { border-top: 1px solid #000; padding: 12px 0 48px; }
+    footer .in { max-width: 760px; margin: 0 auto; padding: 0 20px; display: flex; flex-wrap: wrap; gap: 0 24px; align-items: center; }
+    footer a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+    .end { display: block; width: 36px; height: 36px; margin-top: 40px; }
   </style>
 </head>
 <body>
-  <main class="home">
-    <div class="mark">
-      <svg class="star" viewBox="0 0 100 100" aria-hidden="true">
-        <path d="M50 3 C54 40 60 46 97 50 C60 54 54 60 50 97 C46 60 40 54 3 50 C40 46 46 40 50 3 Z" fill="#B8923C" />
-      </svg>
-    </div>
+  <a class="skip" href="#main">Skip to the content</a>
+  <header><a href="/"><img src="/assets/logo-secondary-black.svg" width="160" height="46" alt="Stellar, a brand by Tarkett"></a></header>
+  <main id="main">
+    <p class="eyebrow">A brand by Tarkett</p>
     <h1>Stellar Local</h1>
-    <p class="by">A brand by Tarkett</p>
-    <p class="lede">Stellar Local is a done-for-you local marketing service for retailers in the Tarkett network. With a retailer's permission, it connects to their Google Business Profile and keeps it active and easy to find, so more local customers find them, call them and visit them.</p>
-
-    <h2>What Stellar Local does</h2>
-    <div class="cards">
-      <div class="card">
-        <b>Publishes posts, in the shop's voice</b>
-        <p>Regular updates to the retailer's Google Business Profile, written for them, so their listing always looks active.</p>
-      </div>
-      <div class="card">
-        <b>Replies to every review</b>
-        <p>Prompt, polite responses to customer reviews on the retailer's behalf, so they always look on top of it.</p>
-      </div>
-      <div class="card">
-        <b>Adds photos of their work</b>
-        <p>Retailers send photos of finished jobs, and Stellar Local adds them to their profile to show it off.</p>
-      </div>
-      <div class="card">
-        <b>Reports what it delivered</b>
-        <p>A simple monthly report of the shop's presence score and results: how often it was found, calls, and direction requests.</p>
-      </div>
-    </div>
-
+    <p class="lead">Stellar Local looks after the Google listings of retailers in the Tarkett network: the panel customers see when they search for a shop on Google or Google Maps.</p>
+    <h2>What it does</h2>
+    <ul>
+      <li>Suggests improvements to a shop's listing, such as a description, services and opening hours. Only the ones the shop ticks are made, and each is checked on Google.</li>
+      <li>Puts a short post on the listing each week, written to sound like the shop. The shop sees each one before it goes up and can stop it.</li>
+      <li>Replies to 4 and 5 star reviews. A reply to a lower rating is left to the shop unless it chooses otherwise.</li>
+      <li>Sends the shop a report each month.</li>
+      <li>Keeps a record of every change, which the shop can undo itself.</li>
+    </ul>
     <h2>The retailer stays in control</h2>
-    <p class="control">The retailer <b>remains the owner</b> of their Google Business Profile at all times; Stellar Local acts only as a manager, with permission granted through Google sign-in, and access can be removed in a couple of taps. The service is <b>free to the retailer</b>, funded by Tarkett for its retailer network. How we handle data is set out in our <a href="/privacy">Privacy Policy</a>.</p>
-
-    <a class="preview-link" href="/preview">Retailer preview</a>
-
-    <footer>
-      <a href="/privacy">Privacy</a>
-      <span class="sep">·</span>
-      <a href="/terms">Terms</a>
-      <span class="sep">·</span>
-      Operated by Useful for Humans Ltd
-    </footer>
+    <p>The retailer stays the owner of its Google listing. Stellar Local acts only with the permission the retailer gives when it signs in with Google, and that permission can be removed at any time in Google.</p>
+    <p>Stellar Local is by invitation. If you are a Tarkett retailer and would like to know more, ask your Tarkett rep or write to <a href="mailto:hello@stellarlocal.co.uk">hello@stellarlocal.co.uk</a>.</p>
+    <p class="muted">How we handle information is set out in our <a href="/privacy/">privacy notice</a>.</p>
+    <img class="end" src="/assets/star-black.svg" alt="">
   </main>
+  <footer><div class="in"><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><span class="muted">Operated by Useful for Humans Ltd</span></div></footer>
 </body>
 </html>
