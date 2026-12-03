@@ -102,7 +102,7 @@ describe('what never happens, in any combination', () => {
     for (const rating of [0, NaN]) expect(planForReview({ ...hands, rating, sincePermission: true })).toEqual({ reply: 'holding_draft', alert: 'low_needs_input' });
   });
   it('texts are not started by the email switch', () => {
-    expect(route).toMatch(/user\.sms_enabled && user\.phone_number && switchesInForce\(user\)\.replies && !isPaused\(user\)/);
+    expect(route).toMatch(/canText\(user, t\) && switchesInForce\(user\)\.replies && !isPaused\(user\)/);
   });
   it('the alert switch never changes what is posted for a review, taken on its own', () => {
     const posted = (r: string) => (r === 'ai_publish' || r === 'holding_publish' ? r : 'nothing');

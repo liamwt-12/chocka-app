@@ -162,6 +162,10 @@ export async function drain(job: string, everyMinutes: number, maxRuns: number, 
   return { runs, longestRunSeconds: Math.round(longest * 10) / 10, results };
 }
 
+/** Every simulated shop on Chocka (subscribed) instead of Stellar: for the jobs that text, which Stellar never does. */
+// Chocka is paid, so its jobs only admit an active subscription (lib/cron.ts admitEntitled).
+export const asChocka: NonNullable<Scenario['setup']> = ({ users }) => { for (const u of users) { u.tenant_id = 'tenant-chocka'; u.subscription_status = 'active'; } };
+
 /** Seed, wire up the fakes and silence the jobs' own logging. Call the returned function when finished. */
 export async function world_(n: number, setup?: Scenario['setup'], env: Record<string, string> = {}) {
   const realFetch = globalThis.fetch;

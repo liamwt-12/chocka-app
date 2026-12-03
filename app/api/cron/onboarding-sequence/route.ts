@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifyCronSecret, unauthorizedResponse, admitEntitled } from '@/lib/cron';
-import { sendSMS, logSMS } from '@/lib/twilio';
+import { sendSMS, logSMS, canText } from '@/lib/twilio';
 import { sendEmail } from '@/lib/email';
 import { getTenantForRow } from '@/lib/tenant';
 import { purgeReviewRequests } from '@/lib/review-requests-data';
@@ -40,7 +40,8 @@ export async function GET(request: NextRequest) {
     // <any> for the same reason getActiveUsersWithProfiles pins its return type:
     // the loop below reads far more of the row than the gate's constraint names.
     for (const user of admitEntitled<any>(users || [], 'onboarding-sequence')) {
-      if (!user.phone_number || !user.sms_enabled) continue;
+      // Texts only (and the welcome email that goes with the first one): never a Stellar account.
+      if (!canText(user, getTenantForRow(user))) continue;
       const profile = user.profiles?.[0];
 
       // Per user, not per run — one pass serves every tenant.
@@ -121,7 +122,7 @@ export async function GET(request: NextRequest) {
 
       if (!smsBody) continue;
 
-      const sid = await sendSMS({ to: user.phone_number, body: smsBody });
+      const sid = await sendSMS({ to: user.phone_number, body: smsBody, tenant: t });
       await logSMS(supabaseAdmin, user.id, user.phone_number, `onboarding_day${daysSinceSignup}`, smsBody, sid);
 
       // Update onboarding step

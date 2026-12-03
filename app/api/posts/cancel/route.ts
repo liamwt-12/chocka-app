@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { canText } from '@/lib/twilio';
 import { supabaseAdmin } from '@/lib/supabase';
 import { generateCancelHash, linkHashMatches } from '@/lib/cron';
 import { getTenantBySlug, getTenantForRow } from '@/lib/tenant';
@@ -96,7 +97,7 @@ export async function POST(request: NextRequest) {
 
   // SMS confirmation
   const user = post.profiles?.users;
-  if (user?.sms_enabled && user?.phone_number) {
+  if (canText(user, getTenantForRow(user))) {
     const { sendSMS, logSMS } = await import('@/lib/twilio');
     // Resolved from the user row rather than the Host, so the brand is right
     // even if the link is opened on the other tenant's domain.
@@ -108,7 +109,7 @@ export async function POST(request: NextRequest) {
     // known. The two only diverge if a link is opened on the wrong host, and in
     // that case each is still right about its own audience.
     const smsBody = `Post cancelled — nothing will be published this week. We'll try again next Sunday. - ${getTenantForRow(user).brandName}`;
-    const sid = await sendSMS({ to: user.phone_number, body: smsBody });
+    const sid = await sendSMS({ to: user.phone_number, body: smsBody, tenant: getTenantForRow(user) });
     await logSMS(supabaseAdmin, post.profiles.user_id, user.phone_number, 'post_cancelled', smsBody, sid);
   }
 

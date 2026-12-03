@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { verifyCronSecret, unauthorizedResponse, getActiveUsersWithProfiles } from '@/lib/cron';
 import { sendEmail, monthlyReportEmail, stellarMonthlyReportEmail } from '@/lib/email';
-import { sendSMS, logSMS } from '@/lib/twilio';
+import { sendSMS, logSMS, canText } from '@/lib/twilio';
 import { getTenantForRow } from '@/lib/tenant';
 import { refreshAccessToken } from '@/lib/google';
 import { decryptSecret, userTokenAad } from '@/lib/secrets';
@@ -227,7 +227,7 @@ export async function GET(request: NextRequest) {
           (Date.now() - new Date(user.created_at).getTime()) / (1000 * 60 * 60 * 24 * 7)
         );
 
-        if (weeksSinceSignup >= 4 && user.sms_enabled && user.phone_number) {
+        if (weeksSinceSignup >= 4 && canText(user, t)) {
           // Check if referral nudge already sent
           const { data: nudgeSent } = await supabaseAdmin
             .from('sms_log')
@@ -239,7 +239,7 @@ export async function GET(request: NextRequest) {
           if (!nudgeSent || nudgeSent.length === 0) {
             const appUrl = t.appUrl;
             const smsBody = `Know a tradesperson who'd benefit from ${t.brandName}? Share your link and you both get a free month: ${appUrl}/ref/${user.referral_code} - ${t.brandName}`;
-            const sid = await sendSMS({ to: user.phone_number, body: smsBody });
+            const sid = await sendSMS({ to: user.phone_number, body: smsBody, tenant: t });
             await logSMS(supabaseAdmin, user.id, user.phone_number, 'referral_nudge', smsBody, sid);
           }
         }
