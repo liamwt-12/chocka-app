@@ -2,9 +2,9 @@
  * "This week for you": three plain lines on a Stellar shop's Home about what we
  * really did on its listing in the last seven days (THIS_WEEK_CARD, off).
  *
- * Only facts from the same records as the monthly report: posts that went up,
- * replies that were posted, and listing changes still in place (not undone, not
- * an undo). Nothing is estimated and nothing is invented. A quiet week says so.
+ * Only facts from the change log, the record of every write we make on Google:
+ * posts that went up, replies that were posted, and listing changes still in
+ * place (not undone, not an undo). Nothing is estimated and nothing is invented. A quiet week says so.
  * If anything cannot be read, there is no card rather than a wrong one.
  */
 import { maskFields } from './change-log';
@@ -37,18 +37,20 @@ export function weekCard(f: WeekFacts): WeekCard {
   };
 }
 
-/** The facts for the seven days before `now`. Throws if any read fails. */
+/**
+ * The facts for the seven days before `now`, from the change log: every post, reply
+ * and listing change we make on Google goes through it (lib/change-log.ts), including
+ * the replies a shop approves while it is being set up. Applied writes only, never an
+ * undo, and nothing that has since been undone. Throws if the read fails.
+ */
 export async function loadWeekFacts(db: { from(table: string): any }, profileId: string, now: Date = new Date()): Promise<WeekFacts> {
   const toIso = now.toISOString();
   const fromIso = new Date(now.getTime() - WEEK_DAYS * 86_400_000).toISOString();
-  const must = <T,>(r: { data?: T | null; count?: number | null; error?: { message: string } | null }, what: string) => { if (r.error) throw new Error(`could not read ${what}: ${r.error.message}`); return r; };
-  const posts = must(await db.from('scheduled_posts').select('id', { count: 'exact', head: true })
-    .eq('profile_id', profileId).eq('status', 'published').gte('published_at', fromIso).lt('published_at', toIso), 'posts');
-  const replies = must(await db.from('review_replies').select('id, reviews!inner(profile_id)', { count: 'exact', head: true })
-    .eq('reviews.profile_id', profileId).eq('status', 'published').gte('published_at', fromIso).lt('published_at', toIso), 'replies');
-  const log = must(await db.from('change_log').select('target').eq('profile_id', profileId).eq('action', 'update_location').eq('status', 'applied')
-    .neq('source', 'revert').is('reverted_at', null).gte('created_at', fromIso).lt('created_at', toIso), 'the change log').data as any[] | null;
+  const { data, error } = await db.from('change_log').select('action, target').eq('profile_id', profileId).eq('status', 'applied')
+    .neq('source', 'revert').is('reverted_at', null).gte('created_at', fromIso).lt('created_at', toIso);
+  if (error) throw new Error(`could not read the change log: ${error.message}`);
+  const rows = (data || []) as Array<{ action: string; target: string | null }>;
   const listingChanges: string[] = [];
-  for (const row of log || []) for (const f of maskFields(row.target || '')) if (FIELD_WORDS[f]) listingChanges.push(FIELD_WORDS[f]);
-  return { posts: posts.count || 0, replies: replies.count || 0, listingChanges };
+  for (const row of rows) if (row.action === 'update_location') for (const f of maskFields(row.target || '')) if (FIELD_WORDS[f]) listingChanges.push(FIELD_WORDS[f]);
+  return { posts: rows.filter((r) => r.action === 'create_post').length, replies: rows.filter((r) => r.action === 'reply_review').length, listingChanges };
 }

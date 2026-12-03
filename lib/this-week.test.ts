@@ -44,17 +44,20 @@ describe('"This week for you": the words', () => {
 
 describe('"This week for you": the facts', () => {
   const now = new Date('2026-12-03T12:00:00Z');
-  it('reads the last seven days, only what went up, and only changes still in place', async () => {
-    const { db, calls } = fakeDb({ scheduled_posts: { count: 2 }, review_replies: { count: 1 }, change_log: { data: [{ target: 'regularHours' }, { target: 'profile,serviceItems' }, { target: 'somethingElse' }] } });
+  it('reads the last seven days of the change log: applied writes only, never an undo or an undone change', async () => {
+    const { db, calls } = fakeDb({ change_log: { data: [
+      { action: 'create_post', target: null }, { action: 'create_post', target: null },
+      { action: 'reply_review', target: 'accounts/1/locations/2/reviews/3' },
+      { action: 'update_location', target: 'regularHours' }, { action: 'update_location', target: 'profile,serviceItems' }, { action: 'update_location', target: 'somethingElse' },
+    ] } });
     expect(await loadWeekFacts(db, 'p1', now)).toEqual({ posts: 2, replies: 1, listingChanges: ['opening hours', 'description', 'services'] });
     const from = '2026-11-26T12:00:00.000Z', to = '2026-12-03T12:00:00.000Z';
-    expect(calls.scheduled_posts).toEqual(expect.arrayContaining([['eq', 'profile_id', 'p1'], ['eq', 'status', 'published'], ['gte', 'published_at', from], ['lt', 'published_at', to]]));
-    expect(calls.review_replies).toEqual(expect.arrayContaining([['eq', 'reviews.profile_id', 'p1'], ['eq', 'status', 'published'], ['gte', 'published_at', from]]));
-    expect(calls.change_log).toEqual(expect.arrayContaining([['eq', 'status', 'applied'], ['neq', 'source', 'revert'], ['is', 'reverted_at', null], ['eq', 'action', 'update_location'], ['gte', 'created_at', from]]));
+    expect(calls.change_log).toEqual(expect.arrayContaining([['eq', 'profile_id', 'p1'], ['eq', 'status', 'applied'], ['neq', 'source', 'revert'], ['is', 'reverted_at', null], ['gte', 'created_at', from], ['lt', 'created_at', to]]));
+    expect(Object.keys(calls)).toEqual(['change_log']);
   });
   it('a failed read throws, so no card is shown rather than a wrong one', async () => {
-    const { db } = fakeDb({ scheduled_posts: { count: 2 }, review_replies: { error: { message: 'down' } } });
-    await expect(loadWeekFacts(db, 'p1', now)).rejects.toThrow(/replies/);
+    const { db } = fakeDb({ change_log: { error: { message: 'down' } } });
+    await expect(loadWeekFacts(db, 'p1', now)).rejects.toThrow(/change log/);
   });
 });
 
