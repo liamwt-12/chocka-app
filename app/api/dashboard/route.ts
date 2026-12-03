@@ -15,8 +15,6 @@ import { generateReviewHash } from '@/lib/cron';
 import { pendingRepliesForDashboard, type PendingReplyRow } from '@/lib/onboarding-reviews';
 import { retailerForShop } from '@/lib/retailer-score';
 import { thisWeekEnabled, weekCard, loadWeekFacts } from '@/lib/this-week';
-import { scoreLeagueEnabled } from '@/lib/score-league';
-import { loadShopPlace } from '@/lib/score-league-data';
 
 export async function GET(request: NextRequest) {
   try {
@@ -246,20 +244,10 @@ export async function GET(request: NextRequest) {
       catch (e: any) { console.error('[dashboard] this week card left out:', e?.message || e); }
     }
 
-    // The shop's own place in the score league (SCORE_LEAGUE, off): Stellar shops only, its own place only.
-    let place: Awaited<ReturnType<typeof loadShopPlace>> | null = null;
-    if (scoreLeagueEnabled() && (user as any).tenants?.slug === 'stellar' && user.tenant_id) {
-      try {
-        const { data: own } = await supabaseAdmin.from('retailers').select('id').eq('user_id', userId).maybeSingle();
-        if (own?.id) place = await loadShopPlace(supabaseAdmin, user.tenant_id, own.id);
-      } catch (e: any) { console.error('[dashboard] league place left out:', e?.message || e); }
-    }
-
     return NextResponse.json({
       nextStep,
       lostAccess,
       thisWeek,
-      place,
       // Stellar shops only, and only while REVIEW_REQUESTS_SHOPS=on.
       reviewRequests: !!retailer && shopRequestsEnabled(),
       // Stellar shops, while CAMPAIGN_POSTS=on: whether the shop lets Tarkett's campaign posts go up without asking.
