@@ -4,13 +4,16 @@
  * (stellar-site/terms, stellar-site/privacy, written by
  * scripts/build-stellar-legal.ts) and the wording review document.
  *
- * DRAFT for legal review (docs/wording-review.md lists every point we are unsure
- * of). Rules for the words: plain English, UK spelling, no dashes, never the word
+ * Wording version 2026-12-03, dated (it replaced 2026-11-24-draft, which no shop
+ * accepted). TERMS_ACCEPTANCE stays off until the wording is signed off
+ * (docs/wording-review.md lists the points to check).
+ *
+ * Rules for the words: plain English, UK spelling, no dashes, never the word
  * "free", nothing about how long the service lasts, nothing implying it is
  * permanent or temporary.
  */
 
-export const LEGAL_VERSION = '2026-11-24-draft';
+export const LEGAL_VERSION = '2026-12-03';
 export const LEGAL_UPDATED = '3 December 2026';
 export const PROVIDER = 'Useful for Humans Ltd';
 
