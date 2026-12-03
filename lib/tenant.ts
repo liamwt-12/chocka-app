@@ -296,7 +296,7 @@ const STELLAR_BASE: Omit<Tenant, 'appUrl' | 'appHost' | 'emailFrom'> = {
   iconSvg: '/stellar-star.svg',
   iconPng: '/stellar-icon-512.png',
   // The Stellar Brand Book v13: black and white first, charcoal for secondary
-  // text (#333333, UNCONFIRMED: the book also prints 58595B for that swatch),
+  // text (#333333, confirmed by Tarkett),
   // grey D1D3D4 for rules only. The legacy key names (orange, cream, charcoal)
   // are Chocka-era; for Stellar they carry these values.
   palette: {

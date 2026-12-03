@@ -136,7 +136,7 @@ describe('inviteScore: the score shown next to an invite link', () => {
   it('an unconfident match gets the no-score wording, whatever the number', () => {
     for (const confidence of ['review', 'not_found', null, undefined, 'anything-new']) {
       const s = inviteScore(resolveRetailerScore(batch(82, { match_confidence: confidence })));
-      expect(s).toEqual({ kind: 'none', score: null, text: 'No score: use the no-score wording' });
+      expect(s).toEqual({ kind: 'none', score: null, text: 'No score' });
     }
   });
 

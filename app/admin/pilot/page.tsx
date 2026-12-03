@@ -30,14 +30,14 @@ type Help = { key: string; label: string; live: boolean; needsHelp: boolean; sev
 type Change = { id: string; when: string; what: string; before: string; after: string; source: string; status: string; undone: boolean; canUndo: boolean; whyNot: string | null };
 type Row = { working: { mode: string; label: string; paused: boolean; permissionOn: string | null; wordingVersion: string | null; postsOn: boolean; repliesOn: boolean } | null; help: Help; note: string | null; adSpendPence: number | null; adEndDate: string | null; firstLiveOn: string | null; excludedFromCount: boolean; id: string; name: string; town: string | null; contactEmail: string | null; source: string; state: string; detail: string; joinedAt: string | null; delisted: boolean; adStartDate: string | null; connection: { status: string; label: string; detail: string | null; checkedAt: string | null; nextStep: string | null } | null; voice: Voice | null; voiceUpdatedAt: string | null; voiceUpdatedBy: string | null; photos: { pending: number; approved: number } | null; inviteScore: InviteScore | null; review: { link: string; cardPath: string; pdfPath: string; source: 'connected' | 'baseline' } | null };
 type Voice = { tone: string | null; about: string | null; specialities: string[]; signOff: string | null; wordsToUse: string[]; wordsToAvoid: string[] };
-// The score that may go in the invitation email: "62 · June public data", or
-// "No score: use the no-score wording". Decided on the server by
+// The June score, for operators only: "62 · June public data", or "No June
+// score". Never for the invitation email or the shop. Decided on the server by
 // lib/retailer-score.ts (inviteScore); this page only shows it.
 type InviteScore = { kind: 'june' | 'none'; score: number | null; text: string };
 const inviteScoreOf = (rows: Row[], id: string): InviteScore | null => rows.find((r) => r.id === id)?.inviteScore ?? null;
 function InviteScoreNote({ s }: { s: InviteScore | null }) {
   if (!s) return null;
-  return <span title="For the invitation email: see docs/invite-wording.md. Only ever the June score from public Google data, before the shop connected." style={{ color: s.kind === 'june' ? C.text : C.amber, whiteSpace: 'nowrap' }}>{s.text}</span>;
+  return <span title="For operators only. Never put it in the invitation email or show it to the shop: the invite page shows plain findings instead. The June score from public Google data, before the shop connected." style={{ color: s.kind === 'june' ? C.text : C.amber, whiteSpace: 'nowrap' }}>{s.text}</span>;
 }
 
 type Minted = { retailerId: string; name?: string; ok: boolean; link?: string; expiresAt?: string; error?: string };
@@ -270,10 +270,10 @@ export default function PilotAdminPage() {
 
   const downloadCsv = () => {
     const esc = (s: string) => `"${String(s ?? '').replace(/"/g, '""')}"`;
-    // The score columns say which paragraph of docs/invite-wording.md to use. A score only ever appears for the June public data.
-    const lines = ['shop,link,expires,june_public_data_score,wording', ...minted.filter((m) => m.ok).map((m) => {
+    // The June score is for operators only: it never goes in the invitation email.
+    const lines = ['shop,link,expires,june_score_operators_only', ...minted.filter((m) => m.ok).map((m) => {
       const s = inviteScoreOf(rows, m.retailerId);
-      return [esc(m.name || ''), esc(m.link || ''), esc((m.expiresAt || '').slice(0, 10)), esc(s?.kind === 'june' ? String(s.score) : ''), esc(s?.kind === 'june' ? 'score' : 'no score')].join(',');
+      return [esc(m.name || ''), esc(m.link || ''), esc((m.expiresAt || '').slice(0, 10)), esc(s?.kind === 'june' ? String(s.score) : '')].join(',');
     })];
     const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
     const a = document.createElement('a'); a.href = url; a.download = `stellar-invite-links-${new Date().toISOString().slice(0, 10)}.csv`; a.click();

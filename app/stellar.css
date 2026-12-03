@@ -15,7 +15,7 @@
 html[data-brand="stellar"] {
   --sl-black: #000000;
   --sl-white: #FFFFFF;
-  --sl-charcoal: #333333; /* UNCONFIRMED: the brand book gives #333333 and #58595B */
+  --sl-charcoal: #333333; /* confirmed by Tarkett: RGB 51/51/51 */
   --sl-cream: #FFDFA4;   /* sparingly */
   --sl-grey: #D1D3D4;    /* sparingly, and never for text on white */
   --sl-error: #B4372B;

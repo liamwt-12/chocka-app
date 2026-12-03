@@ -301,6 +301,23 @@ describe('dummy run on staging', () => {
       return '7 links, 0 messages; a second link for the same shop is refused';
     });
 
+    await step('setup', 'the invite page shows plain June findings and no score; /admin/pilot keeps the June score for operators', async () => {
+      // June public data, as the import would have set it. Test row only.
+      await db.from('retailers').update({ score: 54, band: 'Needs work', scored_at: '2026-06-21', match_confidence: 'high', has_website: false, photo_count: 2, review_count: 8, rating: 4.6 }).eq('id', shops.g.retailerId);
+      const { juneFindings, JUNE_COLUMNS } = await mod('lib/june-findings.ts');
+      const { data: row, error } = await db.from('retailers').select(JUNE_COLUMNS).eq('id', shops.g.retailerId).single();
+      need(!error, `the invite page's columns could not be read: ${error?.message}`);
+      const found: string[] = juneFindings(row);
+      need(found.length === 3, `expected three findings, got ${JSON.stringify(found)}`);
+      need(found.every((f) => !/54|out of 100|score|4\.6|rating/i.test(f)), `a finding carries a score or rating: ${JSON.stringify(found)}`);
+      const { data: unsure } = await db.from('retailers').select(JUNE_COLUMNS).eq('id', shops.g.retailerId).single();
+      need(juneFindings({ ...unsure, match_confidence: 'review' }).length === 0, 'an unverified June match produced findings');
+      const list = await admin('admin/pilot', { action: 'list' });
+      const g = list.data.retailers.find((x: any) => x.id === shops.g.retailerId);
+      need(g?.inviteScore?.kind === 'june' && g.inviteScore.score === 54, `/admin/pilot June score: ${JSON.stringify(g?.inviteScore)}`);
+      return `${found.join(' ')} The operator view still reads ${g.inviteScore.text}`;
+    });
+
     await step('readiness', 'the launch check finds every database change in place, and never shows a secret', async () => {
       const r = await admin('admin/pilot', { action: 'readiness' });
       need(r.status === 200, `readiness gave ${r.status}`);
