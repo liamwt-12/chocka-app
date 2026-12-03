@@ -15,6 +15,7 @@ import PostsToManage from '@/components/PostsToManage';
 import ChangesList from '@/components/ChangesList';
 import { Page, Header, Footer, Btn, Eyebrow, Notice, RoundIcon, EndMark } from './ui';
 import { StellarHomeScore, type HomeLive } from './HomeScore';
+import { StellarThisWeek } from './ThisWeek';
 
 export const STELLAR_NAV = (current: 'home' | 'report' | 'settings') => [
   { label: 'Home', href: '/dashboard', current: current === 'home' },
@@ -66,6 +67,8 @@ export function StellarHome({ d, live }: { d: any; live: HomeLive | null }) {
 
         <StellarHomeScore live={live} />
       </div>
+
+      <StellarThisWeek week={d.thisWeek} />
 
       {(d.lostAccess || d.connection) && (
         <section className="sl-section sl-stack">
