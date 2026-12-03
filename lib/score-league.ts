@@ -17,8 +17,8 @@ export function scoreLeagueEnabled(env: Record<string, string | undefined> = pro
   return (env.SCORE_LEAGUE || '').trim().toLowerCase() === 'on';
 }
 
-/** At least this many ranked shops before a shop is told its place (as for anything else a shop might see). */
-export const MIN_LEAGUE_SHOPS = 3;
+/** At least this many ranked shops before a shop is told its own place (Liam, 3 December 2026). */
+export const MIN_LEAGUE_SHOPS = 10;
 
 /** The one rule for who is ranked: live, and not on a listing waiting for a check. */
 export function leagueEligible(live: boolean, held: string | null | undefined): boolean {

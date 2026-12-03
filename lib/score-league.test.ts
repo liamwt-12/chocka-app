@@ -43,23 +43,30 @@ describe('the score league', () => {
 });
 
 describe('what a shop is told', () => {
-  const pts = [snap(1, '2026-11-02T00:00:00Z', 50), snap(1, '2026-12-02T00:00:00Z', 55), snap(2, '2026-11-02T00:00:00Z', 70), snap(3, '2026-11-02T00:00:00Z', 40), snap(3, '2026-12-03T00:00:00Z', 80)];
-  it('its own place and movement, once it has scores in two months and there are enough shops', () => {
-    const l = scoreLeague([shop(1), shop(2), shop(3)], pts, now);
-    expect(shopPlace(l, 'r1')).toEqual({ ranked: true, lines: ['3rd of 3 shops in the network this month.', 'Down 1 place since November.'] });
-    expect(shopPlace(l, 'r3')).toEqual({ ranked: true, lines: ['1st of 3 shops in the network this month.', 'Up 2 places since November.'] });
+  // Ten live shops with scores in November and December; shop 1 falls, shop 3 rises.
+  const ten = Array.from({ length: 10 }, (_, i) => shop(i + 1));
+  const pts = [
+    snap(1, '2026-11-02T00:00:00Z', 95), snap(1, '2026-12-02T00:00:00Z', 55),
+    snap(2, '2026-11-02T00:00:00Z', 70),
+    snap(3, '2026-11-02T00:00:00Z', 10), snap(3, '2026-12-03T00:00:00Z', 99),
+    ...[4, 5, 6, 7, 8, 9, 10].map((n) => snap(n, '2026-11-02T00:00:00Z', 20 + n)),
+  ];
+  it('its own place and movement, once it has scores in two months and at least ten shops are ranked', () => {
+    const l = scoreLeague(ten, pts, now);
+    expect(shopPlace(l, 'r1')).toEqual({ ranked: true, lines: ['3rd of 10 shops in the network this month.', 'Down 2 places since November.'] });
+    expect(shopPlace(l, 'r3')).toEqual({ ranked: true, lines: ['1st of 10 shops in the network this month.', 'Up 9 places since November.'] });
   });
   it('a plain message otherwise: one month of scores, too few shops, or not ranked', () => {
-    const one = scoreLeague([shop(1), shop(2), shop(3)], [...pts, snap(4, '2026-12-01T00:00:00Z', 99)], now);
-    expect(shopPlace(one, 'r4').ranked).toBe(false);
-    expect(shopPlace(scoreLeague([shop(1), shop(2)], pts, now), 'r1').ranked).toBe(false);
-    expect(MIN_LEAGUE_SHOPS).toBe(3);
-    expect(shopPlace(scoreLeague([shop(1, false), shop(2), shop(3)], pts, now), 'r1').lines[0]).toMatch(/^Your place among the shops in the network shows here once/);
+    const withNew = scoreLeague([...ten, shop(11)], [...pts, snap(11, '2026-12-01T00:00:00Z', 99)], now);
+    expect(shopPlace(withNew, 'r11').ranked).toBe(false); // one month of scores
+    expect(shopPlace(scoreLeague(ten.slice(0, 9), pts, now), 'r1').ranked).toBe(false); // nine shops: too few
+    expect(MIN_LEAGUE_SHOPS).toBe(10);
+    expect(shopPlace(scoreLeague([shop(1, false), ...ten.slice(1)], pts, now), 'r1').lines[0]).toMatch(/^Your place among the shops in the network shows here once/);
   });
   it('never names another shop or gives its score, in the words or on the page', () => {
-    const l = scoreLeague([shop(1), shop(2), shop(3)], pts, now);
+    const l = scoreLeague(ten, pts, now);
     const html = renderToStaticMarkup(createElement(StellarPlace, { place: shopPlace(l, 'r1') }));
-    expect(html).not.toMatch(/Example Shop|Town \d|\b(70|80|40)\b/);
+    expect(html).not.toMatch(/Example Shop|Town \d|\b(55|70|95|99)\b/);
     expect(html).toContain('No other shop sees your score or your place.');
   });
   it('off unless SCORE_LEAGUE=on; the dashboard sends only the shop\'s own place, for Stellar', () => {
