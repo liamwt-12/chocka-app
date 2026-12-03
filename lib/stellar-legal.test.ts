@@ -32,3 +32,16 @@ describe('the company details on the Stellar terms and privacy pages', () => {
     expect(registeredAddress({ LEGAL_REGISTERED_ADDRESS: COMPANY.registeredOffice })).toBe(COMPANY.registeredOffice);
   });
 });
+
+describe('no mobile number on Stellar', () => {
+  it('the privacy notice and terms never mention a mobile number or texts', () => {
+    for (const doc of [STELLAR_TERMS, STELLAR_PRIVACY]) expect(allText(doc)).not.toMatch(/mobile|phone number|text message|\bSMS\b/i);
+  });
+  it('Stellar Settings does not ask for one (Chocka still does)', () => {
+    const src = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '../app/settings/page.tsx'), 'utf8') as string;
+    const stellarBranch = src.slice(src.indexOf("if (tenant.slug === 'stellar') {"), src.indexOf('function MobileRow'));
+    const chockaPart = stellarBranch.slice(stellarBranch.indexOf('\n  return (', stellarBranch.indexOf("if (tenant.slug === 'stellar') {") + 10));
+    expect(stellarBranch.slice(0, stellarBranch.length - chockaPart.length)).not.toMatch(/MobileRow|Mobile number/);
+    expect(src).toMatch(/<MobileRow initial=\{d\.user\.phone \|\| ''\} \/>/);
+  });
+});

@@ -116,7 +116,6 @@ export default function SettingsPage() {
             <div style={{ padding: '12px 0', borderBottom: '1px solid #D1D3D4' }}><dt className="sl-strong">Business</dt><dd style={{ margin: 0 }}>{d.profile?.business_name || 'Not set'}</dd></div>
             <div style={{ padding: '12px 0', borderBottom: '1px solid #D1D3D4' }}><dt className="sl-strong">Email</dt><dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{d.user.email || 'Not set'}</dd></div>
           </dl>
-          <MobileRow initial={d.user.phone || ''} stellar />
         </section>
 
         <section className="sl-section sl-stack" aria-labelledby="delete-h">
@@ -292,7 +291,7 @@ function VoiceSettingsSection() {
   return <section className="sl-section sl-section--voice"><VoiceSettings cardStyle={{}} labelStyle={{}} /></section>;
 }
 
-function MobileRow({ initial, stellar }: { initial: string; stellar?: boolean }) {
+function MobileRow({ initial }: { initial: string }) {
   const [value, setValue] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [note, setNote] = useState('');
@@ -308,20 +307,6 @@ function MobileRow({ initial, stellar }: { initial: string; stellar?: boolean })
     } catch { setNote('We could not save that. Please try again.'); }
     setBusy(false);
   };
-  if (stellar) {
-    const same = value.replace(/\s/g, '') === saved;
-    return (
-      <div className="sl-stack">
-        <label className="sl-label" htmlFor="sl-mobile" style={{ marginBottom: 0 }}>Mobile number (optional)</label>
-        <div className="sl-row">
-          <input id="sl-mobile" type="tel" className="sl-input" value={value} onChange={(e) => { setValue(e.target.value); setNote(''); }} placeholder="None" style={{ flex: '1 1 200px', maxWidth: 320 }} />
-          <button type="button" className="sl-btn sl-btn--small" disabled={busy || same} onClick={() => save(value.trim())}>Save</button>
-          {saved && <button type="button" className="sl-link" disabled={busy} onClick={() => save('')}>Remove</button>}
-        </div>
-        {note && <p role="status" className="sl-p">{note}</p>}
-      </div>
-    );
-  }
   return (
     <div style={{ padding: '8px 0' }}>
       <label style={{ display: 'block', fontSize: 13, color: '#999', fontFamily: sansF, marginBottom: 4 }}>Mobile number (optional)</label>
