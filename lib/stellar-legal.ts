@@ -11,8 +11,27 @@
  */
 
 export const LEGAL_VERSION = '2026-11-24-draft';
-export const LEGAL_UPDATED = '24 November 2026';
+export const LEGAL_UPDATED = '3 December 2026';
 export const PROVIDER = 'Useful for Humans Ltd';
+
+/**
+ * The company behind Stellar Local, as UK company law asks a website to show it.
+ * The registered office is also the LEGAL_REGISTERED_ADDRESS setting (emails read
+ * that setting; these pages, and the static site, read this). Keep the two the same.
+ * number: the company number exactly as on Companies House. null until supplied:
+ * the line leaves it out rather than guess.
+ */
+export const COMPANY: { name: string; number: string | null; registeredIn: string; registeredOffice: string } = {
+  name: PROVIDER,
+  number: null,
+  registeredIn: 'England and Wales',
+  registeredOffice: 'Unit 82a James Carter Road, Bury St Edmunds, IP28 7DE',
+};
+
+/** "Useful for Humans Ltd is a company registered in England and Wales (company number ...). Registered office: ..." */
+export function companyLine(c: typeof COMPANY = COMPANY): string {
+  return `${c.name} is a company registered in ${c.registeredIn}${c.number ? ` (company number ${c.number})` : ''}. Registered office: ${c.registeredOffice}.`;
+}
 
 export interface LegalSection { id: string; heading: string; paragraphs?: string[]; list?: string[]; after?: string[] }
 export interface LegalDoc { title: string; intro: string; sections: LegalSection[] }
@@ -92,7 +111,8 @@ export const STELLAR_TERMS: LegalDoc = {
       'If we change these terms we will tell you before the change takes effect. If you do not accept the change, you can stop using the service.',
     ] },
     { id: 'contact', heading: 'Contact', paragraphs: [
-      `${PROVIDER}. hello@stellarlocal.co.uk`,
+      companyLine(),
+      'hello@stellarlocal.co.uk',
     ] },
   ],
 };
@@ -146,7 +166,8 @@ export const STELLAR_PRIVACY: LegalDoc = {
       'You can also complain to the Information Commissioner\'s Office at ico.org.uk/make-a-complaint. We would rather you told us first, but you do not have to.',
     ] },
     { id: 'contact', heading: 'Contact', paragraphs: [
-      `${PROVIDER}. privacy@stellarlocal.co.uk`,
+      companyLine(),
+      'privacy@stellarlocal.co.uk',
     ] },
   ],
 };
