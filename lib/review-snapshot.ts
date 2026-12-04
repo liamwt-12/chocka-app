@@ -81,7 +81,13 @@ export interface NetworkReviews {
   note: string;
 }
 
-export function networkReviews(shops: ShopReviews[], now: Date = new Date()): NetworkReviews {
+/**
+ * minShops: the fewest shops a network figure is given from. MIN_SHOPS (3) for
+ * anything a shop itself sees, so a shop can never work out another's figures.
+ * Tarkett's console passes 1: it sees each shop's own rating anyway (public on
+ * Google, and disclosed in the terms), so a floor there protects nothing.
+ */
+export function networkReviews(shops: ShopReviews[], now: Date = new Date(), minShops: number = MIN_SHOPS): NetworkReviews {
   const live = shops.filter((s) => s.live);
   const cutoff = now.getTime() - MAX_AGE_DAYS * 86_400_000;
   const fresh = live.filter((s) => !!s.snapshotAt && Date.parse(s.snapshotAt) >= cutoff);
@@ -89,15 +95,15 @@ export function networkReviews(shops: ShopReviews[], now: Date = new Date()): Ne
   const readable = fresh.filter((s) => (s.read || 0) > 0);
 
   const totalReviews = rated.reduce((t, s) => t + (s.count as number), 0);
-  const rating = rated.length >= MIN_SHOPS ? Math.round((rated.reduce((t, s) => t + (s.rating as number) * (s.count as number), 0) / totalReviews) * 10) / 10 : null;
+  const rating = rated.length >= minShops ? Math.round((rated.reduce((t, s) => t + (s.rating as number) * (s.count as number), 0) / totalReviews) * 10) / 10 : null;
   const read = readable.reduce((t, s) => t + (s.read as number), 0);
   const answered = readable.reduce((t, s) => t + Math.min(s.answered || 0, s.read as number), 0);
-  const shareAnswered = readable.length >= MIN_SHOPS ? Math.round((answered / read) * 100) : null;
+  const shareAnswered = readable.length >= minShops ? Math.round((answered / read) * 100) : null;
 
   const without = live.length - fresh.length;
   const note = !live.length ? 'No shop is live yet.'
     : rating === null && shareAnswered === null
-      ? (fresh.length ? `Only ${rated.length} live shop${rated.length === 1 ? ' has' : 's have'} reviews on record so far. These figures are shown from ${MIN_SHOPS} shops, so that a network figure is never one shop's own.` : 'No review figures have been read for the live shops yet. They are read once a day.')
+      ? (fresh.length ? `Only ${rated.length} live shop${rated.length === 1 ? ' has' : 's have'} reviews on record so far. These figures are shown from ${minShops} shop${minShops === 1 ? '' : 's'}${minShops > 1 ? ', so that a network figure is never one shop\'s own' : ''}.` : 'No review figures have been read for the live shops yet. They are read once a day.')
       : `From ${rated.length} live shop${rated.length === 1 ? '' : 's'} with reviews.${without ? ` ${without} live shop${without === 1 ? ' has' : 's have'} no recent figures and ${without === 1 ? 'is' : 'are'} left out.` : ''} The rating counts every review once, so a shop with many reviews weighs more than one with few.`;
   return { rating, totalReviews: rating === null ? null : totalReviews, ratedShops: rated.length, shareAnswered, answeredShops: readable.length, shopsWithoutFigures: without, note };
 }

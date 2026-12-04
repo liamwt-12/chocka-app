@@ -27,7 +27,7 @@ function Shell({ view, viewer, onLogout, children }: { view?: View; viewer?: str
   );
 }
 
-type SortKey = 'name' | 'region' | 'rep' | 'state' | 'start' | 'now' | 'move' | 'actions';
+type SortKey = 'name' | 'region' | 'rep' | 'state' | 'start' | 'now' | 'move' | 'rating' | 'actions';
 
 export default function ConsoleClient({ view }: { view: View }) {
   const [data, setData] = useState<any>(null);
@@ -37,6 +37,10 @@ export default function ConsoleClient({ view }: { view: View }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 });
   const [camp, setCamp] = useState({ name: '', regions: '', startDate: '', endDate: '', spend: '' });
   const [campMsg, setCampMsg] = useState('');
+  const [brief, setBrief] = useState({ body: '', regions: '', postOn: '' });
+  const [briefImage, setBriefImage] = useState<{ data: string; name: string } | null>(null);
+  const [briefMsg, setBriefMsg] = useState('');
+  const [briefBusy, setBriefBusy] = useState(false);
 
   const load = async () => {
     const res = await fetch(`/api/console/data?view=${view}`);
@@ -61,9 +65,24 @@ export default function ConsoleClient({ view }: { view: View }) {
     setCamp({ name: '', regions: '', startDate: '', endDate: '', spend: '' }); setCampMsg('Saved.'); load();
   };
 
+  const sendBrief = async () => {
+    setBriefMsg(''); setBriefBusy(true);
+    try {
+      const r = await fetch('/api/console/briefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...brief, image: briefImage }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { setBriefMsg(d.error || 'Not sent.'); return; }
+      setBrief({ body: '', regions: '', postOn: '' }); setBriefImage(null);
+      setBriefMsg(`Sent to ${d.saved.shops} ${d.saved.shops === 1 ? 'shop' : 'shops'}. Each one waits for the shop to approve it.`); load();
+    } finally { setBriefBusy(false); }
+  };
+  const pickImage = (f: File | undefined) => {
+    setBriefImage(null); if (!f) return;
+    f.arrayBuffer().then((b) => { let bin = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i++) bin += String.fromCharCode(u[i]); setBriefImage({ data: btoa(bin), name: f.name }); });
+  };
+
   const shops = useMemo(() => {
     if (!data) return [];
-    const val = (s: any): any => ({ name: s.name, region: s.region || '', rep: s.rep || '', state: STATE[s.pilotState] || s.pilotState, start: s.scoreAtActivation ?? -1, now: s.latestScore ?? -1, move: s.scoreMovement ?? -999, actions: s.actionsChange ?? -999 } as any)[sort.key];
+    const val = (s: any): any => ({ name: s.name, region: s.region || '', rep: s.rep || '', state: STATE[s.pilotState] || s.pilotState, start: s.scoreAtActivation ?? -1, now: s.latestScore ?? -1, move: s.scoreMovement ?? -999, rating: s.rating ?? -1, actions: s.actionsChange ?? -999 } as any)[sort.key];
     return [...data.shops].sort((a: any, b: any) => { const x = val(a), y = val(b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sort.dir; });
   }, [data, sort]);
 
@@ -118,7 +137,7 @@ export default function ConsoleClient({ view }: { view: View }) {
         <p className="sl-p sl-muted" style={{ marginTop: 8 }}>{s.reviews.note}</p>
         {s.reviews.rating !== null && <p className="sl-lead" style={{ marginTop: 12 }}>{s.reviews.rating.toFixed(1)} out of 5: the network rating, from {num(s.reviews.totalReviews)} reviews across {s.reviews.ratedShops} shops.</p>}
         {s.reviews.shareAnswered !== null && <p className="sl-p" style={{ marginTop: 8 }}>{s.reviews.shareAnswered}% of reviews have a reply from the shop.</p>}
-        <p className="sl-p sl-muted" style={{ marginTop: 12 }}>Live shops only, and never from fewer than three. No review text and no single shop&apos;s figures are shown.</p>
+        <p className="sl-p sl-muted" style={{ marginTop: 12 }}>Live shops only. Each shop&apos;s own rating is in the Shops table. No review text is shown.</p>
       </section>
       <section className="sl-section sl-split sl-split--even" style={{ display: 'grid' }}>
         <div>
@@ -180,7 +199,7 @@ export default function ConsoleClient({ view }: { view: View }) {
         <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Updated {new Date(data.generatedAt).toLocaleString('en-GB')}</p>
         <dl className="sl-cols3" style={{ marginTop: 24 }}>
           <div className="sl-stat"><dd className="sl-stat-n">{latest ? latest.average : 'n/a'}</dd><dt className="sl-p">average score of joined shops{latest ? `, across ${latest.shops}` : ''}</dt></div>
-          <div className="sl-stat"><dd className="sl-stat-n">{s.reviews.rating !== null ? s.reviews.rating.toFixed(1) : 'n/a'}</dd><dt className="sl-p">network rating{s.reviews.rating !== null ? `, from ${s.reviews.ratedShops} shops` : ' (needs three live shops)'}</dt></div>
+          <div className="sl-stat"><dd className="sl-stat-n">{s.reviews.rating !== null ? s.reviews.rating.toFixed(1) : 'n/a'}</dd><dt className="sl-p">network rating{s.reviews.rating !== null ? `, from ${s.reviews.ratedShops} live ${s.reviews.ratedShops === 1 ? 'shop' : 'shops'}` : ' (no live shop has reviews yet)'}</dt></div>
           <div className="sl-stat"><dd className="sl-stat-n">{data.needsCall.length}</dd><dt className="sl-p">shops worth a call</dt></div>
         </dl>
       </section>
@@ -213,7 +232,7 @@ export default function ConsoleClient({ view }: { view: View }) {
         <h2 className="sl-h2">Every shop</h2>
         <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Press a column to sort. Scores and figures only for shops that have joined. &ldquo;Actions on last year&rdquo; is calls, website clicks and direction requests in the latest four weeks against the same four weeks last year. &ldquo;Change alongside the ads&rdquo; compares the four weeks after the ads started with the same four weeks last year, against shops with no ads. It shows what changed, not what caused it.</p>
         <div className="sl-table-wrap"><table className="sl-table">
-          <thead><tr>{th('Shop', 'name')}{th('Region', 'region')}{th('Rep', 'rep')}{th('Status', 'state')}{th('Score at joining', 'start')}{th('Score now', 'now')}{th('Movement', 'move')}{th('Actions on last year', 'actions')}<th scope="col">Posts, 30 days</th><th scope="col">Replies, 30 days</th><th scope="col">Ads from</th><th scope="col">Ad spend</th><th scope="col">Change alongside the ads</th></tr></thead>
+          <thead><tr>{th('Shop', 'name')}{th('Region', 'region')}{th('Rep', 'rep')}{th('Status', 'state')}{th('Score at joining', 'start')}{th('Score now', 'now')}{th('Movement', 'move')}{th('Google rating', 'rating')}{th('Actions on last year', 'actions')}<th scope="col">Posts, 30 days</th><th scope="col">Replies, 30 days</th><th scope="col">Ads from</th><th scope="col">Ad spend</th><th scope="col">Change alongside the ads</th></tr></thead>
           <tbody>{shops.map((x: any) => (
             <tr key={x.retailerId}>
               <th scope="row">{x.name}{x.town ? <span className="sl-muted">, {x.town}</span> : null}</th>
@@ -221,7 +240,7 @@ export default function ConsoleClient({ view }: { view: View }) {
               <td>{STATE[x.pilotState] || x.pilotState}{x.statusNote ? <><br /><span className="sl-muted">{x.statusNote.label}</span></> : null}</td>
               <td>{x.scoreAtActivation ?? ''}</td><td>{x.latestScore ?? ''}</td>
               <td>{x.scoreMovement === null ? '' : `${x.scoreMovement > 0 ? '+' : ''}${x.scoreMovement}`}</td>
-              <td>{x.actionsChange === null ? (x.improvement || '') : pct(x.actionsChange)}</td>
+              <td>{x.rating === null ? '' : `${x.rating.toFixed(1)} (${x.reviewCount ?? 0})`}</td><td>{x.actionsChange === null ? (x.improvement || '') : pct(x.actionsChange)}</td>
               <td>{x.postsLast30 ?? ''}</td><td>{x.repliesLast30 ?? ''}</td>
               <td>{x.adStartDate || ''}</td><td>{x.adSpend || ''}</td>
               <td>{x.adChange ? <><strong>{x.adChange.label}</strong><br /><span className="sl-muted">{x.adChange.detail}</span></> : ''}</td>
@@ -255,6 +274,32 @@ export default function ConsoleClient({ view }: { view: View }) {
               <Btn small onClick={addCampaign}>Add campaign</Btn>
             </div>
             {campMsg && <p role="status" className="sl-p">{campMsg}</p>}
+          </div>
+        </section>
+      )}
+      {data.briefs && (
+        <section className="sl-section">
+          <h2 className="sl-h2">Campaign posts</h2>
+          <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Write a post once and every connected shop (or the regions you choose) gets it on its Home page. It waits for each shop to approve it, even shops that let us post without asking, unless the shop itself has said campaign posts may go up without asking. A shop can skip it.</p>
+          {data.briefs.length > 0 && (
+            <div className="sl-table-wrap"><table className="sl-table">
+              <thead><tr><th scope="col">Post</th><th scope="col">Goes up</th><th scope="col">Shops</th><th scope="col">Accepted</th><th scope="col">Declined</th><th scope="col">Not answered yet</th><th scope="col">Ignored</th></tr></thead>
+              <tbody>{data.briefs.map((b: any) => (
+                <tr key={b.id}><th scope="row" style={{ fontWeight: 400, maxWidth: 360 }}>{b.body.length > 140 ? `${b.body.slice(0, 140)}…` : b.body}<br /><span className="sl-muted">{b.regions?.length ? b.regions.join(', ') : 'All regions'}{b.hasImage ? ', with an image' : ''}. {b.by}</span></th>
+                  <td>{new Date(b.postOn).toLocaleDateString('en-GB')}</td><td>{b.result.shops}</td><td className="sl-strong">{b.result.accepted}</td><td>{b.result.declined}</td><td>{b.result.waiting}</td><td>{b.result.ignored}</td></tr>
+              ))}</tbody>
+            </table></div>
+          )}
+          <div className="sl-stack" style={{ marginTop: 24 }}>
+            <h3 className="sl-h3">Send a campaign post</h3>
+            <label className="sl-field"><span className="sl-label">The post, as shops&apos; customers will read it</span><textarea className="sl-input" rows={5} value={brief.body} onChange={(e) => setBrief({ ...brief, body: e.target.value })} /></label>
+            <div className="sl-row" style={{ alignItems: 'end' }}>
+              <label className="sl-field" style={{ margin: 0 }}><span className="sl-label">Regions (empty for all)</span><input className="sl-input" value={brief.regions} onChange={(e) => setBrief({ ...brief, regions: e.target.value })} /></label>
+              <label className="sl-field" style={{ margin: 0 }}><span className="sl-label">Goes up on (optional)</span><input className="sl-input" type="date" value={brief.postOn} onChange={(e) => setBrief({ ...brief, postOn: e.target.value })} /></label>
+              <label className="sl-field" style={{ margin: 0 }}><span className="sl-label">Image (optional)</span><input className="sl-input" type="file" accept="image/jpeg,image/png" onChange={(e) => pickImage(e.target.files?.[0])} /></label>
+            </div>
+            <div><Btn onClick={sendBrief} disabled={briefBusy || !brief.body.trim()}>{briefBusy ? 'Sending…' : 'Send to shops for approval'}</Btn></div>
+            {briefMsg && <p role="status" className="sl-p">{briefMsg}</p>}
           </div>
         </section>
       )}

@@ -20,5 +20,7 @@ export default defineConfig({
     // been seen to pass 5 seconds and fail with nothing wrong. A failure should
     // mean the code is wrong, not that the laptop was busy.
     testTimeout: 30_000,
+    // A made-up key for the keyed address codes (lib/review-requests.ts). Never a real one.
+    env: { REVIEW_REQUEST_HASH_KEY: 'test-only-key-not-a-secret-0123456789abcdef' },
   },
 });

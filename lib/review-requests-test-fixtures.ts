@@ -25,7 +25,7 @@ export function memoryStore(init: { suppressed?: string[]; history?: Array<[stri
   return {
     suppressed, suppressions, history, rows, log,
     async suppressedAmong(hs) { log.push('suppressedAmong'); return new Set(hs.filter((h) => suppressed.has(h))); },
-    async isSuppressed(h) { log.push(`isSuppressed:${h}`); return suppressed.has(h); },
+    async isSuppressed(h, legacy) { log.push(`isSuppressed:${h}`); return suppressed.has(h) || (!!legacy && suppressed.has(legacy)); },
     async suppress(h, source) { log.push(`suppress:${h}`); if (!suppressed.has(h)) { suppressed.add(h); suppressions.push({ email_hash: h, source }); } return true; },
     async askedBefore(r, hs, since) { const m = new Map<string, string>(); for (const h of hs) { const at = history.get(`${r}|${h}`); if (at && at >= since) m.set(h, at); } return m; },
     async sentSince(r, since) { return rows.filter((x) => x.status === 'sent' && x.created_at >= since && (!r || x.retailer_id === r)).length; },

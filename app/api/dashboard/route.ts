@@ -1,3 +1,5 @@
+import { campaignPostsEnabled } from '@/lib/campaign-posts';
+import { shopRequestsEnabled } from '@/lib/review-requests-shop';
 import { retentionEnabled } from '@/lib/retention';
 import { markSeen } from '@/lib/retention-data';
 import { NextRequest, NextResponse } from 'next/server';
@@ -199,14 +201,17 @@ export async function GET(request: NextRequest) {
 
     // Posts the shop can act on from here: ones waiting for its approval, and
     // ones booked that it can still cancel (app/api/posts/manage).
-    let postsToManage: Array<{ id: string; content: string; scheduled_for: string; waiting: boolean }> = [];
+    let postsToManage: Array<{ id: string; content: string; scheduled_for: string; waiting: boolean; campaign?: boolean }> = [];
+    // The campaign column is read only while campaign posts are on, so this page
+    // never depends on migration 20261124140000 before it is applied.
+    const campaignsOn = campaignPostsEnabled();
     if (profile?.id) {
       const { data: rows, error: postsErr } = await supabaseAdmin.from('scheduled_posts')
-        .select('id, content, scheduled_for, status')
+        .select(campaignsOn ? 'id, content, scheduled_for, status, campaign_brief_id' : 'id, content, scheduled_for, status')
         .eq('profile_id', profile.id).in('status', ['awaiting_approval', 'pending_approval'])
         .order('scheduled_for', { ascending: true }).limit(6);
       if (postsErr) console.error('[dashboard] posts to manage failed:', postsErr.message);
-      else postsToManage = (rows || []).map((p: any) => ({ id: p.id, content: p.content, scheduled_for: p.scheduled_for, waiting: p.status === 'awaiting_approval' }));
+      else postsToManage = (rows || []).map((p: any) => ({ id: p.id, content: p.content, scheduled_for: p.scheduled_for, waiting: p.status === 'awaiting_approval', ...(p.campaign_brief_id ? { campaign: true } : {}) }));
     }
 
     // Lost Google access, said to the shop. Until now the dashboard carried on
@@ -234,6 +239,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       nextStep,
       lostAccess,
+      // Stellar shops only, and only while REVIEW_REQUESTS_SHOPS=on.
+      reviewRequests: !!retailer && shopRequestsEnabled(),
+      // Stellar shops, while CAMPAIGN_POSTS=on: whether the shop lets Tarkett's campaign posts go up without asking.
+      campaignPosts: !!retailer && campaignsOn ? { optIn: !!(await supabaseAdmin.from('users').select('campaign_posts_opt_in').eq('id', user.id).maybeSingle()).data?.campaign_posts_opt_in } : null,
       holiday,
       postsToManage,
       pendingReplies,

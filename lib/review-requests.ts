@@ -113,11 +113,34 @@ export function normaliseEmail(s: string): string {
 }
 
 /**
- * The hash stored in place of an address. SHA-256 of the normalised address,
- * with a fixed prefix so it matches no other use of SHA-256 on email addresses.
- * Unkeyed on purpose: see the header.
+ * The one-way code stored in place of an address (Nov 2026: keyed). HMAC-SHA256
+ * of the normalised address with REVIEW_REQUEST_HASH_KEY, so someone holding the
+ * tables cannot test a guessed address against them without the key too.
+ *
+ * THE KEY MUST NEVER CHANGE. If it did, every code on the do-not-email list would
+ * stop matching and people who said stop could be emailed again. Set it once, keep
+ * it with the other secrets, and never rotate it. Without it, nothing is coded at
+ * all: hashEmail throws, so nothing can be sent or added to the list.
  */
-export function hashEmail(email: string): string {
+export const HASH_KEY_SETTING = 'REVIEW_REQUEST_HASH_KEY';
+export function hashKeyProblem(env: Record<string, string | undefined> = process.env): string | null {
+  const k = (env[HASH_KEY_SETTING] || '').trim();
+  return k.length >= 32 ? null : `${HASH_KEY_SETTING} is not set (it needs at least 32 characters), so customer addresses cannot be coded. Nothing was sent or recorded.`;
+}
+export function hashEmail(email: string, env: Record<string, string | undefined> = process.env): string {
+  const problem = hashKeyProblem(env);
+  if (problem) throw new Error(problem);
+  return createHmac('sha256', (env[HASH_KEY_SETTING] as string).trim()).update(`review-request-email:v2:${normaliseEmail(email)}`).digest('hex');
+}
+
+/**
+ * The code version one stored: plain SHA-256, no key. Never written any more. It is
+ * still MATCHED (read only) wherever the lists are checked, so an address put on
+ * the do-not-email list, or asked by a shop, before the change is still left out.
+ * Rows with these codes in the 30-day and 12-month records age out on their own;
+ * the do-not-email list keeps them, because it is permanent.
+ */
+export function legacyHashEmail(email: string): string {
   return createHash('sha256').update(`review-request-email:v1:${normaliseEmail(email)}`).digest('hex');
 }
 
@@ -245,6 +268,8 @@ export interface PlanLine {
   firstName: string | null;
   firstNameDropped: boolean;
   hash: string | null;
+  /** The version-one code for the same address, matched (never written) so older records still count. */
+  legacyHash?: string | null;
   send: boolean;
   /** Why it will not be sent, in words for the operator. Null when it will be. */
   reason: string | null;
@@ -276,19 +301,20 @@ export function planRequests(rows: ParsedRow[], ctx: PlanContext): Plan {
     if (r.problem) return { ...base, hash: null, send: false, reason: r.problem };
     const norm = normaliseEmail(r.email);
     const hash = hashEmail(r.email);
-    const out = (reason: string) => ({ ...base, hash, send: false, reason });
+    const legacyHash = legacyHashEmail(r.email);
+    const out = (reason: string) => ({ ...base, hash, legacyHash, send: false, reason });
     if (ctx.shopEmail && norm === normaliseEmail(ctx.shopEmail)) return out("the shop's own address");
     const earlier = seen.get(norm);
     if (earlier !== undefined) return out(`already in this file (row ${earlier})`);
     seen.set(norm, r.row);
-    if (ctx.suppressed.has(hash)) return out('unsubscribed from review requests');
-    const asked = ctx.askedBefore.get(hash);
+    if (ctx.suppressed.has(hash) || ctx.suppressed.has(legacyHash)) return out('unsubscribed from review requests');
+    const asked = ctx.askedBefore.get(hash) ?? ctx.askedBefore.get(legacyHash);
     if (asked) return out(`already asked by this shop on ${day(asked)}`);
     if (taken >= MAX_PER_BATCH) return out(`over the limit of ${MAX_PER_BATCH} for one send: send the rest next`);
     if (taken >= shopLeft) return out(`over this shop's limit of ${MAX_PER_SHOP_PER_DAY} in 24 hours`);
     if (taken >= platformLeft) return out(`over the limit of ${MAX_PLATFORM_PER_DAY} in 24 hours for all shops`);
     taken++;
-    return { ...base, hash, send: true, reason: null };
+    return { ...base, hash, legacyHash, send: true, reason: null };
   });
   return {
     lines,
@@ -316,8 +342,13 @@ export function requestFromName(shopName: string, tenant: Tenant): string {
   return `${oneLine(shopName).slice(0, 80)} via ${tenant.brandName}`;
 }
 
+/** The question, used as the subject and the heading. Neutral: it asks, it does not steer. */
+export function requestQuestion(shopName: string): string {
+  return `How was your experience with ${oneLine(shopName)}?`;
+}
+
 export function requestSubject(shopName: string): string {
-  return `Would you review ${oneLine(shopName)} on Google?`;
+  return requestQuestion(shopName);
 }
 
 /**
@@ -333,12 +364,40 @@ export function requestText(p: RequestEmailInput): string {
   const name = cleanFirstName(p.firstName);
   return [
     name ? `Hello ${name},` : 'Hello,',
+    requestQuestion(shop),
     `${shop} asked us to send you this. If you have bought from them or had work done by them, they would be grateful for an honest review on Google, whatever your experience was.`,
     `To leave a review:\n${p.reviewLink}`,
     `If you have a question for ${shop}, reply to this email and it will go to them.`,
     'This is a single request. You will not be sent reminders.',
     `--\nSent on behalf of ${shop}${town ? `, ${town}` : ''}, by ${p.tenant.brandName} (${p.tenant.legalEntity}${registeredAddress() ? `, ${registeredAddress()}` : ''}), ${host}.\nTo stop review requests from every shop that uses ${p.tenant.brandName}:\n${p.unsubscribeUrl}`,
   ].join('\n\n') + '\n';
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
+
+/**
+ * The same email with a button, for mail clients that show HTML. Every word is
+ * the text part's; the only addition is the button, which goes to the shop's own
+ * Google review link. Black on white, no images, no tracking.
+ */
+export function requestHtml(p: RequestEmailInput): string {
+  const paras = requestText(p).trim().split('\n\n');
+  const font = "Arial, Helvetica, sans-serif";
+  const para = (t: string) => `<p style="margin:0 0 16px;font-family:${font};font-size:16px;line-height:1.5;color:#000000;">${esc(t).replace(/\n/g, '<br>')}</p>`;
+  const body = paras.map((t, i) => {
+    if (i === 1) return `<h1 style="margin:0 0 16px;font-family:${font};font-size:24px;font-weight:normal;color:#000000;">${esc(t)}</h1>`;
+    if (t.startsWith('To leave a review:')) return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;"><tr><td bgcolor="#000000"><a href="${esc(p.reviewLink)}" style="display:inline-block;padding:14px 24px;font-family:${font};font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;">Leave a review on Google</a></td></tr></table>`;
+    if (t.startsWith('--\n')) {
+      // The unsubscribe address is long and unbroken, so it is a short link here, never
+      // printed in full: printed, it made the email wider than a phone. The plain-text part keeps it whole.
+      const stop = `To stop review requests from every shop that uses ${p.tenant.brandName}:\n${p.unsubscribeUrl}`;
+      const footer = esc(t.slice(3).replace(stop, '\u0000')).replace(/\n/g, '<br>')
+        .replace('\u0000', `<a href="${esc(p.unsubscribeUrl)}" style="color:#333333;">Stop review requests</a> from every shop that uses ${esc(p.tenant.brandName)}.`);
+      return `<p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #cccccc;font-family:${font};font-size:14px;line-height:1.5;color:#333333;overflow-wrap:anywhere;word-break:break-word;">${footer}</p>`;
+    }
+    return para(t);
+  }).join('\n');
+  return `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="color-scheme" content="light only"><title>${esc(requestQuestion(p.shopName))}</title></head><body style="margin:0;background:#ffffff;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 16px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;"><tr><td>${body}</td></tr></table></td></tr></table></body></html>`;
 }
 
 /** Headers that let a mail client offer its own one-click unsubscribe (RFC 2369 and RFC 8058). */

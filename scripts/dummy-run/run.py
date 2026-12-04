@@ -128,7 +128,7 @@ def main():
         'SUPABASE_SERVICE_ROLE_KEY': staging_service_key(),
         # Everything below is made up for this run and thrown away after it.
         'SECRET_ENCRYPTION_KEY': base64.b64encode(secrets.token_bytes(32)).decode(),
-        'CANCEL_HASH_SECRET': rnd(), 'SESSION_SECRET': rnd(), 'CRON_SECRET': rnd(), 'ADMIN_PASSWORD': rnd(16),
+        'CANCEL_HASH_SECRET': rnd(), 'REVIEW_REQUEST_HASH_KEY': rnd(), 'SESSION_SECRET': rnd(), 'CRON_SECRET': rnd(), 'ADMIN_PASSWORD': rnd(16),
         'STELLAR_APP_URL': 'http://stellar.localhost:3000',
         'NEXT_PUBLIC_APP_URL': 'http://localhost:3000',
         # Placeholders: every call these would authorise is intercepted and faked.

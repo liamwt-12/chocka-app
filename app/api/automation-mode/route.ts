@@ -112,17 +112,19 @@ export async function POST(request: NextRequest) {
     let booked = 0;
     const ids = await profileIdsOf(userId);
     if (plan.update.automation_mode === 'hands_off' && ids.length) {
+      // Never a Tarkett campaign post (campaign_brief_id): those always wait for the
+      // shop itself (lib/campaign-posts.ts).
       // Booked WITHOUT an approval date: these were never approved one by
       // one, and that is how they are told apart if the shop later changes
       // its mind (below) or hands-off is switched off (the publisher).
       const { data: bookedRows, error: bookError } = await supabaseAdmin.from('scheduled_posts')
         .update({ status: PUBLISHABLE })
-        .in('profile_id', ids).eq('status', AWAITING_APPROVAL).gt('scheduled_for', now.toISOString()).select('id');
+        .in('profile_id', ids).eq('status', AWAITING_APPROVAL).gt('scheduled_for', now.toISOString()).is('campaign_brief_id', null).select('id');
       if (bookError) throw new Error(`could not book waiting posts: ${bookError.message}`);
       booked = bookedRows?.length || 0;
       const { error: staleError } = await supabaseAdmin.from('scheduled_posts')
         .update({ status: 'cancelled' })
-        .in('profile_id', ids).eq('status', AWAITING_APPROVAL).lte('scheduled_for', now.toISOString());
+        .in('profile_id', ids).eq('status', AWAITING_APPROVAL).lte('scheduled_for', now.toISOString()).is('campaign_brief_id', null);
       if (staleError) throw new Error(`could not drop out-of-date waiting posts: ${staleError.message}`);
     }
     // Leaving hands-off: a post that was booked without the shop approving it

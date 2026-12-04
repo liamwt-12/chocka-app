@@ -42,7 +42,7 @@ const LOW_ONBOARD = 'LOWSTAR-MARKER-ONBOARD arrived late and left a mess on the 
  * else in the run. Fixed, so the clean-up (even after a killed run, with
  * --clean) can find their do-not-email rows by hash.
  */
-const RR_ADDRESSES = ['rr-1', 'rr-2', 'rr-3', 'rr-4', 'rr-5'].map((k) => EMAIL(k));
+const RR_ADDRESSES = ['rr-1', 'rr-2', 'rr-3', 'rr-4', 'rr-5', 'rr-6', 'rr-7', 'rr-8'].map((k) => EMAIL(k));
 const LOW_OLD = 'LOWSTAR-MARKER-OLD this was months ago and I am still cross';
 
 const world = newWorld();
@@ -228,6 +228,7 @@ describe('dummy run on staging', () => {
     await tryDo('funder_users', () => db.from('funder_users').delete().eq('email', FUNDER_EMAIL));
     await tryDo('live_months', () => db.from('live_months').delete().like('name', `${TEST_PREFIX}%`));
     await tryDo('campaigns', async () => unlessMissing(await db.from('campaigns').delete().like('name', `${TEST_PREFIX}%`)));
+    await tryDo('campaign_briefs', async () => unlessMissing(await db.from('campaign_briefs').delete().like('created_by_name', `Tarkett: ${TEST_PREFIX}%`)));
     notes.push(problems.length ? `CLEAN-UP PROBLEMS: ${problems.join('; ')}` : 'Clean-up ran with no errors.');
 
     const summary = {
@@ -1142,7 +1143,9 @@ describe('dummy run on staging', () => {
       const expectShare = Math.round((allReviews.filter((r) => r.reviewReply).length / allReviews.length) * 100);
       need(withReviews.length >= 3, `only ${withReviews.length} live test shops have reviews`);
       need(Math.abs(sum.reviews.rating - expectRating) <= 0.1 && sum.reviews.totalReviews === allReviews.length && sum.reviews.shareAnswered === expectShare, `network reviews: ${JSON.stringify(sum.reviews)}; expected rating ${expectRating} from ${allReviews.length}, ${expectShare}% answered`);
-      need(data.data.shops.every((x: any) => !Object.keys(x).some((key) => /review|rating/i.test(key))), 'a shop row in the console carries a review figure');
+      // Each live shop's own Google rating and count (public, disclosed in the terms); nothing else about reviews.
+      need(liveKeys.every((k) => by(k).rating === null || typeof by(k).rating === 'number') && data.data.shops.every((x: any) => Object.keys(x).filter((key) => /review|rating/i.test(key)).every((key) => key === 'rating' || key === 'reviewCount')), 'a shop row carries a review field other than its rating and count');
+      need(withReviews.length === 0 || liveKeys.some((k) => typeof by(k).rating === 'number'), 'no live shop shows its rating');
       const sessionShop = await call('console/data', 'GET', '/api/console/data', { cookie: A().cookie });
       need(sessionShop.status === 401 || sessionShop.status === 403, 'a shop\'s own login opened the Tarkett console');
       return `7 shops; A: ${by('a').postsLast30} posts, ${by('a').repliesLast30} replies in 30 days, actions ${by('a').actionsChange}%; G (not joined): no figures; league: ${data.data.league.ranked.length} ranked (top: ${JSON.stringify(data.data.league.ranked[0] ?? null).replace(/"retailerId":"[^"]+",?/, '').slice(0, 170)}), ${data.data.league.excluded.length} left out (${Array.from(new Set(data.data.league.excluded.map((x: any) => x.reason))).join('; ').slice(0, 140)}); link is one-use; a shop login cannot open it; everything compared with the same weeks last year; network rating ${sum.reviews.rating} from ${sum.reviews.totalReviews} reviews, ${sum.reviews.shareAnswered}% answered, from ${sum.reviews.ratedShops} live shops`;
@@ -1171,7 +1174,8 @@ describe('dummy run on staging', () => {
         const by = (k: string) => d.shops.find((x: any) => x.retailerId === shops[k].retailerId);
         need(by('a').rep === `${TEST_PREFIX}Rep One` && by('a').region === 'North' && by('b').region === 'South', `reps and regions: ${JSON.stringify([by('a').rep, by('a').region, by('b').region])}`);
         need(by('a').latestScore !== null && typeof by('a').scoreMovement === 'number', `shop A score now ${by('a').latestScore}, movement ${by('a').scoreMovement}`);
-        need(by('g').latestScore === null && by('g').scoreMovement === null, 'a shop that has not joined shows a score');
+        need(by('g').latestScore === null && by('g').scoreMovement === null && by('g').rating === null, 'a shop that has not joined shows a score or rating');
+        need(['a', 'b', 'c', 'd', 'e'].some((k) => typeof by(k).rating === 'number' && typeof by(k).reviewCount === 'number'), `no joined shop shows its Google rating: ${JSON.stringify(['a', 'b'].map((k) => [by(k).rating, by(k).reviewCount]))}`);
         need(d.trend.length === 12 && d.trend[11].shops >= 1 && d.trend[11].average !== null, `score by month: ${JSON.stringify(d.trend.slice(-2))}`);
         const f = Object.fromEntries(d.funnel.map((x: any) => [x.key, x.count]));
         need(f.network === 7 && f.invited <= 7 && f.connected <= f.opened && f.live <= f.connected && f.active <= f.live, `funnel: ${JSON.stringify(f)}`);
@@ -1186,14 +1190,90 @@ describe('dummy run on staging', () => {
         const { FORBIDDEN_CONSOLE_FIELDS } = await mod('lib/console-data.ts');
         for (const k of FORBIDDEN_CONSOLE_FIELDS) need(!data.text.includes(`"${k}"`), `the console response has a "${k}" field`);
         need(!/@|email_hash|refresh_token|ya29\./.test(data.text.replace(/"viewer":"[^"]*"/, '')), 'the console response contains an address, a review-request code or a Google login');
-        need(d.shops.every((x: any) => !Object.keys(x).some((key) => /review|rating/i.test(key))), 'a shop row carries a review figure');
+        need(d.shops.every((x: any) => Object.keys(x).filter((key) => /review|rating/i.test(key)).every((key) => key === 'rating' || key === 'reviewCount')), 'a shop row carries a review field other than its rating and count');
         // The audit log: who looked at what.
         const views1 = (await db.from('console_views').select('id', { count: 'exact', head: true }).eq('funder_user_id', funder.id)).count ?? 0;
         need(views1 >= views0 + 2, `console views logged: ${views0} then ${views1}`);
+        const signedIn = await db.from('console_views').select('id', { count: 'exact', head: true }).eq('funder_user_id', funder.id).eq('view', 'signed_in');
+        need((signedIn.count ?? 0) >= 1, 'the sign-in was not logged');
+        const revoke = await admin('admin/pilot', { action: 'console_user_set', id: funder.id, active: false });
+        const afterRevoke = await call('console/data', 'GET', '/api/console/data', { cookie });
+        await admin('admin/pilot', { action: 'console_user_set', id: funder.id, active: true });
+        need(revoke.status === 200 && afterRevoke.status === 401, `revoking: ${revoke.status}, then the same session gave ${afterRevoke.status}`);
+        const people = await admin('admin/pilot', { action: 'console_users' });
+        need(people.data.users.some((u: any) => u.id === funder.id && u.active === true), 'the console user list is wrong');
         const log = await admin('admin/pilot', { action: 'console_log' });
         need(log.status === 200 && log.data.views.some((v: any) => v.who === `${TEST_PREFIX}Funder` && v.view === 'campaign_added') && !/@/.test(log.text), `console log: ${log.text.slice(0, 200)}`);
         return `reps imported for 2 shops (dry run first; a file with a problem writes nothing); trend ${d.trend[11].label} ${d.trend[11].average} across ${d.trend[11].shops}; funnel ${JSON.stringify(f)}; ${d.needsCall.length} worth a call; Tarkett added a campaign; ${views1 - views0} views logged`;
       } finally { delete process.env.CAMPAIGNS; }
+    });
+    await step('campaign posts', 'a Tarkett brief reaches every connected shop as a post waiting for approval, hands-off or not, unless the shop opted in; shops accept or decline; Tarkett sees the counts only', async () => {
+      process.env.TARKETT_CONSOLE_ENABLED = 'on';
+      const { createFunderSession } = await mod('lib/funder-auth.ts');
+      const { data: funder } = await db.from('funder_users').select('id').eq('email', FUNDER_EMAIL).single();
+      const cookie = `stellar_funder_session=${createFunderSession(funder.id)}`;
+      const BODY = 'New in our showroom this month: the latest Tarkett luxury vinyl range, in warm oak and stone finishes. Pop in to see the samples and talk to us about your room.';
+      const off = await call('console/briefs', 'POST', '/api/console/briefs', { cookie, body: { body: BODY } });
+      need(off.status === 404, `with CAMPAIGN_POSTS off a brief answered ${off.status}`);
+      process.env.CAMPAIGN_POSTS = 'on';
+      const { data: cUser } = await db.from('users').select('automation_mode').eq('id', shops.c.userId).single();
+      const briefIds: string[] = [];
+      try {
+        // E opts in from its own Settings; C is (made) hands-off, which must not matter.
+        const opt = await call('account/delete', 'PATCH', '/api/account/delete', { cookie: shops.e.cookie, body: { campaign_posts_opt_in: true } });
+        need(opt.status === 200, `opt-in gave ${opt.status}`);
+        await db.from('users').update({ automation_mode: 'hands_off' }).eq('id', shops.c.userId);
+        need((await call('console/briefs', 'POST', '/api/console/briefs', { body: { body: BODY } })).status === 401, 'a brief was taken without a console session');
+        need((await call('console/briefs', 'POST', '/api/console/briefs', { cookie, body: { body: 'Hi' } })).status === 400, 'a two-letter brief was accepted');
+        const { makeJpeg } = await mod('lib/image-test-fixtures.ts');
+        const img = Buffer.from(makeJpeg({ orientation: 1, minBytes: 30_000 })).toString('base64');
+        process.env.CAMPAIGN_POST_EMAILS = 'on';
+        const emBefore = world.emails.length;
+        const sent = await call('console/briefs', 'POST', '/api/console/briefs', { cookie, body: { body: BODY, image: { data: img, name: 'range.jpg' } } });
+        delete process.env.CAMPAIGN_POST_EMAILS;
+        const notes = world.emails.slice(emBefore);
+        need(sent.status === 200 && sent.data.saved?.id, `brief: ${sent.text.slice(0, 200)}`);
+        briefIds.push(sent.data.saved.id);
+        const { data: posts } = await db.from('scheduled_posts').select('id, profile_id, status, content').eq('campaign_brief_id', sent.data.saved.id);
+        const byKey = (k: string) => posts.find((p: any) => p.profile_id === shops[k].profileId);
+        const connected = ['a', 'b', 'c', 'd', 'e', 'f'].filter((k) => shops[k].profileId);
+        need(posts.length === connected.length && sent.data.saved.shops === connected.length, `posts made: ${posts.length} for ${connected.length} connected shops`);
+        need(byKey('e').status === 'pending_approval' && byKey('c').status === 'awaiting_approval' && posts.filter((p: any) => p.status === 'awaiting_approval').length === connected.length - 1, `statuses: ${JSON.stringify(posts.map((p: any) => p.status))}`);
+        const { data: b1 } = await db.from('campaign_briefs').select('image_path').eq('id', sent.data.saved.id).single();
+        need(b1.image_path && /^campaign-briefs\//.test(b1.image_path), `image path ${b1.image_path}`);
+        const toA = notes.find((e) => e.to === EMAIL('a'));
+        const toE = notes.find((e) => e.to === EMAIL('e'));
+        need(notes.length >= 2 && notes.length <= connected.length && toA && /waiting for you/.test(toA.subject) && /\/dashboard/.test(toA.text) && !toA.html && toE && /booked/.test(toE.subject), `campaign notes: ${notes.length}: ${JSON.stringify(notes.map((e) => [e.to, e.subject]))}`);
+        need(notes.every((e) => !/@invalid\.example/.test(e.to) || e.to.startsWith('dummy-run+')), 'a campaign note went somewhere other than a shop');
+        // The shop sees it on its Home page, marked; A approves it, B declines it.
+        const dash = await call('dashboard', 'GET', '/api/dashboard', { cookie: A().cookie });
+        need(dash.data.postsToManage.some((p: any) => p.id === byKey('a').id && p.campaign === true && p.waiting), 'shop A does not see the campaign post waiting, marked as Tarkett\'s');
+        need((await call('posts/manage', 'POST', '/api/posts/manage', { cookie: A().cookie, body: { id: byKey('a').id, action: 'approve' } })).status === 200, 'A could not approve');
+        need((await call('posts/manage', 'POST', '/api/posts/manage', { cookie: shops.b.cookie, body: { id: byKey('b').id, action: 'skip' } })).status === 200, 'B could not decline');
+        // A region-only brief reaches the North shop only.
+        const north = await call('console/briefs', 'POST', '/api/console/briefs', { cookie, body: { body: BODY, regions: 'North' } });
+        briefIds.push(north.data.saved.id);
+        need(north.data.saved.shops === 1, `North brief reached ${north.data.saved.shops} shops`);
+        need(!world.emails.slice(emBefore + notes.length).some((e) => /campaign post/.test(e.subject)), 'a campaign note was sent with CAMPAIGN_POST_EMAILS off');
+        // Tarkett sees counts only.
+        const con = await call('console/data', 'GET', '/api/console/data', { cookie });
+        const r = con.data.briefs.find((x: any) => x.id === sent.data.saved.id).result;
+        need(r.shops === connected.length && r.accepted === 2 && r.declined === 1 && r.waiting === connected.length - 3 && r.ignored === 0, `brief result: ${JSON.stringify(r)}`);
+        need(!/ZZ-TEST Shop|profile_id|retailerId/.test(JSON.stringify(con.data.briefs)), 'the brief results name a shop');
+        return `${connected.length} shops got the post; E (opted in) booked, the rest waiting, including C in hands-off; A accepted, B declined; Tarkett sees ${JSON.stringify(r)}; a North-only brief reached 1 shop; the image was cleaned and stored privately`;
+      } finally {
+        // Out of the way of later steps: these posts were only for this check.
+        if (briefIds.length) {
+          await db.from('scheduled_posts').delete().in('campaign_brief_id', briefIds);
+          const { data: imgs } = await db.from('campaign_briefs').select('image_path').in('id', briefIds);
+          const paths = (imgs || []).map((x: any) => x.image_path).filter(Boolean);
+          if (paths.length) await db.storage.from('shop-photos').remove(paths);
+          await db.from('campaign_briefs').delete().in('id', briefIds);
+        }
+        await db.from('users').update({ automation_mode: cUser?.automation_mode ?? null }).eq('id', shops.c.userId);
+        await db.from('users').update({ campaign_posts_opt_in: false }).eq('id', shops.e.userId);
+        delete process.env.CAMPAIGN_POSTS; delete process.env.CAMPAIGN_POST_EMAILS;
+      }
     });
     await step('console', 'the monthly summary email: off by default; on, one email per named recipient, plain text with a link, once a month', async () => {
       process.env.TARKETT_CONSOLE_ENABLED = 'on';
@@ -1600,7 +1680,7 @@ describe('dummy run on staging', () => {
       const [D, F] = [shops.d, shops.f];
       const toRR = (from: number) => world.emails.slice(from).filter((e) => RR_ADDRESSES.includes(e.to));
       const csv1 = RR_ADDRESSES.slice(0, 4).join('\n');
-      const suppressions = async () => (await db.from('review_request_suppressions').select('email_hash, source, added_at').in('email_hash', RR_ADDRESSES.map(hashEmail))).data || [];
+      const suppressions = async () => (await db.from('review_request_suppressions').select('email_hash, source, added_at').in('email_hash', RR_ADDRESSES.map((a: string) => hashEmail(a)))).data || [];
 
       // Switched off (the launcher never sets it): a dry run works, a send is refused, nothing is captured.
       need(!reviewRequestsEnabled(), 'REVIEW_REQUESTS is on at the start of the run');
@@ -1637,7 +1717,7 @@ describe('dummy run on staging', () => {
           const link = /^(https?:\/\/\S+\/api\/review-requests\/unsubscribe\?t=[0-9a-f]{64}\.[0-9a-f]{32})$/m.exec(e.text)?.[1];
           need(link, `no unsubscribe link in the email to ${e.to}`);
           need(e.headers['List-Unsubscribe'] === `<${link}>` && e.headers['List-Unsubscribe-Post'] === 'List-Unsubscribe=One-Click', `headers on the email to ${e.to}: ${JSON.stringify(e.headers)}`);
-          need(e.html === '' && e.replyTo === EMAIL('d') && / via Stellar Local" </.test(e.from), `from/reply-to on the email to ${e.to}: ${e.from} / ${e.replyTo}`);
+          need(/Leave a review on Google/.test(e.html) && /How was your experience with/.test(e.text) && e.replyTo === EMAIL('d') && / via Stellar Local" </.test(e.from), `from/reply-to on the email to ${e.to}: ${e.from} / ${e.replyTo}`);
         }
         const { data: rows } = await db.from('review_requests').select('email_hash, status').eq('retailer_id', D.retailerId);
         need(rows.length === 3 && rows.every((r: any) => r.status === 'sent' && /^[0-9a-f]{64}$/.test(r.email_hash)), `review_requests rows for D: ${JSON.stringify(rows)}`);
@@ -1668,6 +1748,51 @@ describe('dummy run on staging', () => {
       } finally {
         delete process.env.REVIEW_REQUESTS; delete process.env.LEGAL_REGISTERED_ADDRESS;
       }
+    });
+
+    await step('review requests', 'version two: a shop sends its own, after a check and a tick it must make itself; one at a time or a file; Tarkett\'s console shows none of it', async () => {
+      const B = shops.b;
+      const shopRR = (body: any, cookie = B.cookie) => call('review-requests/shop', 'POST', '/api/review-requests/shop', { cookie, body });
+      const toRR = (from: number) => world.emails.slice(from).filter((e) => RR_ADDRESSES.includes(e.to));
+      const off = await shopRR({ action: 'preview', email: RR_ADDRESSES[5] });
+      need(off.status === 404, `with REVIEW_REQUESTS_SHOPS off the shop route answered ${off.status}`);
+      process.env.REVIEW_REQUESTS_SHOPS = 'on';
+      try {
+        need((await shopRR({ action: 'preview', email: RR_ADDRESSES[5] }, '')).status === 401, 'the shop route answered without a session');
+        // The sending switch is still off: a check works, nothing can go.
+        const pv0 = await shopRR({ action: 'preview', email: RR_ADDRESSES[5], firstName: 'Sam' });
+        need(pv0.status === 200 && pv0.data.willSend === 1 && pv0.data.canSend === false && pv0.data.sample.subject.startsWith('How was your experience with'), `preview with sending off: ${pv0.text.slice(0, 200)}`);
+        process.env.REVIEW_REQUESTS = 'on';
+        process.env.LEGAL_REGISTERED_ADDRESS = '1 Example Street, Testtown, ZZ1 1ZZ'; // made up
+        let em0 = world.emails.length;
+        const noTick = await shopRR({ action: 'send', email: RR_ADDRESSES[5], firstName: 'Sam', confirmCount: 1 });
+        need(noTick.status === 400 && world.emails.length === em0, `a send without the tick: ${noTick.status}`);
+        const one = await shopRR({ action: 'send', email: RR_ADDRESSES[5], firstName: 'Sam', confirmCount: 1, ownCustomers: true });
+        const m1 = toRR(em0);
+        need(one.status === 200 && one.data.sent === 1 && m1.length === 1 && m1[0].replyTo === EMAIL('b') && /Hello Sam,\n\nHow was your experience with/.test(m1[0].text) && /writereview\?placeid=/.test(m1[0].html) && m1[0].headers['List-Unsubscribe-Post'] === 'List-Unsubscribe=One-Click', `one customer: ${one.text.slice(0, 160)}; ${JSON.stringify(m1.map((e) => [e.to, e.replyTo]))}`);
+        // A file: the one already asked, one an operator put on the do-not-email list, one new.
+        const csv = ['email,first_name', `${RR_ADDRESSES[5]},Sam`, `${RR_ADDRESSES[1]},`, `${RR_ADDRESSES[6]},Jo`].join('\n');
+        const pv = await shopRR({ action: 'preview', csv });
+        const reasons = pv.data.rows.map((r: any) => r.reason);
+        need(pv.data.willSend === 1 && /^already asked by this shop/.test(reasons[0]) && reasons[1] === 'cannot be emailed' && reasons[2] === null && !/unsubscribed/.test(pv.text), `file preview: ${pv.text.slice(0, 300)}`);
+        em0 = world.emails.length;
+        const two = await shopRR({ action: 'send', csv, confirmCount: 1, ownCustomers: true });
+        need(two.data.sent === 1 && toRR(em0).map((e) => e.to).join() === RR_ADDRESSES[6], `file send: ${two.text}`);
+        // Stored as one-way codes only; and the console has nothing of it.
+        const stored = JSON.stringify([(await db.from('review_request_history').select('*').eq('retailer_id', B.retailerId)).data, (await db.from('review_requests').select('*').eq('retailer_id', B.retailerId)).data]);
+        need(!stored.includes('@') && /[0-9a-f]{64}/.test(stored), 'an address was stored, or nothing was recorded');
+        process.env.TARKETT_CONSOLE_ENABLED = 'on';
+        const { createFunderSession } = await mod('lib/funder-auth.ts');
+        const { data: tenant } = await db.from('tenants').select('id').eq('slug', 'stellar').single();
+        const { data: fu } = await db.from('funder_users').insert({ tenant_id: tenant.id, email: EMAIL('rr-console'), name: `${TEST_PREFIX}RR check` }).select('id').single();
+        try {
+          const con = await call('console/data', 'GET', '/api/console/data', { cookie: `stellar_funder_session=${createFunderSession(fu.id)}` });
+          need(con.status === 200, `console gave ${con.status}`);
+          const hashes = JSON.parse(stored).flat().filter(Boolean).map((r: any) => r.email_hash);
+          need(!hashes.some((h: string) => con.text.includes(h)) && !RR_ADDRESSES.some((a) => con.text.includes(a)) && !/Sam|Jo\b/.test(con.text.replace(/"viewer":"[^"]*"/, '')), 'the console shows something from review requests');
+        } finally { await db.from('funder_users').delete().eq('id', fu.id); delete process.env.TARKETT_CONSOLE_ENABLED; }
+        return `off: 404; sending off: a check only; no tick: refused; one customer: sent, reply-to the shop, button to its Google review link; a file: the one already asked and the one on the do-not-email list ("cannot be emailed") left out, 1 sent; codes only stored; the console shows none of it`;
+      } finally { delete process.env.REVIEW_REQUESTS_SHOPS; delete process.env.REVIEW_REQUESTS; delete process.env.LEGAL_REGISTERED_ADDRESS; }
     });
 
     // ════════ 9b. Google access lost; hours, holiday hours and website from Settings; undo ════════

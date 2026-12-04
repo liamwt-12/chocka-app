@@ -66,7 +66,7 @@ export interface NetworkSummary {
   /** Shops with ads: spend (as text) and what changed alongside. */
   ads: { shops: Array<{ name: string; town: string | null; from: string; spend: string | null; label: string; detail: string; flag: boolean }>; withSpend: number; clearRise: number; noClearChange: number; tooEarlyOrFew: number; flagged: number };
   topMovers: Array<{ name: string; town: string | null; band: string; actionsChange: number | null }>;
-  /** The network's rating and the share of its reviews answered, from live shops, never fewer than three (lib/review-snapshot.ts). */
+  /** The network's rating and the share of its reviews answered, from live shops (lib/review-snapshot.ts). Tarkett only, so no three-shop floor. */
   reviews: NetworkReviews;
   /** Shops that are invited or connected and not live, by reason. No contact details. */
   notLive: { total: number; byReason: Array<{ label: string; count: number }> };
@@ -159,7 +159,8 @@ export function buildNetworkSummary(
       tooEarlyOrFew: adShops.filter((a) => ['Too early to say', 'Not enough history', 'Too few to say', 'Not worked out'].includes(a.label)).length,
       flagged: adShops.filter((a) => a.flag).length,
     },
-    reviews: networkReviews(reviews, now),
+    // Tarkett only: no floor, since it sees each shop's rating too (lib/review-snapshot.ts).
+    reviews: networkReviews(reviews, now, 1),
     topMovers: league.ranked.slice(0, 5).map((e) => ({ name: e.name, town: e.town, band: e.band, actionsChange: e.actionsChange })),
     notLive: { total: Array.from(reasons.values()).reduce((a, b) => a + b, 0), byReason: Array.from(reasons.entries()).map(([label, n]) => ({ label, count: n })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)) },
   };

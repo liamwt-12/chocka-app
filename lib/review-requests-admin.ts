@@ -2,6 +2,7 @@
  * The operator's two actions for review requests, behind /api/admin/review-requests.
  * The database and the mailer are passed in, so this can be tested with stubs.
  */
+import { hashKeyProblem } from './review-requests';
 import { registeredAddress } from './legal-address';
 import type { Tenant } from './tenant';
 import { fromWithName } from './email';
@@ -30,6 +31,9 @@ export interface HandleCtx {
  */
 export async function handleReviewRequestAction(body: any, ctx: HandleCtx): Promise<{ status: number; body: any }> {
   const enabled = reviewRequestsEnabled(ctx.env);
+  // No key, no codes: nothing can be checked against the lists, so nothing is done.
+  const keyProblem = hashKeyProblem();
+  if (keyProblem) return { status: 403, body: { error: keyProblem, enabled } };
   if (body?.action === 'suppress') return manualSuppress(body.email, ctx.store);
   if (body?.action !== 'dry_run' && body?.action !== 'send') return { status: 400, body: { error: 'Unknown action' } };
   const loaded = await ctx.loadShop(body.retailerId);
@@ -81,7 +85,7 @@ export function dryRunView(shop: RequestShop, prepared: Prepared, enabled: boole
     excludedCount: plan.excluded.length,
     limits: plan.limits,
     rows: plan.lines.map((l) => ({ row: l.row, email: l.email, firstName: l.firstName, firstNameDropped: l.firstNameDropped, send: l.send, reason: l.reason })),
-    sample: sample ? { to: sample.to, from: fromWithName(tenant.emailFrom, sample.fromName), replyTo: sample.replyTo, subject: sample.subject, text: sample.text, headers: sample.headers } : null,
+    sample: sample ? { to: sample.to, from: fromWithName(tenant.emailFrom, sample.fromName), replyTo: sample.replyTo, subject: sample.subject, text: sample.text, html: sample.html, headers: sample.headers } : null,
     confirmWith: plan.toSend.length,
   };
 }
