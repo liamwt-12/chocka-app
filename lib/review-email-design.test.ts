@@ -91,3 +91,11 @@ describe('the shop\'s page on a phone, and "Sent"', () => {
     expect(page).toMatch(/<iframe title="The email your customer gets" sandbox="" srcDoc=\{preview\.sample\.html\}/);
   });
 });
+
+describe('what the page says Tarkett sees matches the terms', () => {
+  it('never "Tarkett never sees any of this": it sees totals across at least three shops, never customers or lists', () => {
+    const page = src('components/stellar/ReviewRequests.tsx');
+    expect(page).not.toContain('Tarkett never sees any of this');
+    expect(page).toContain('Tarkett never sees your customers or your list: only totals added up across at least three shops.');
+  });
+});

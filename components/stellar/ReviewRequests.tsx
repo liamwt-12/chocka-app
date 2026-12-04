@@ -165,7 +165,7 @@ export default function StellarReviewRequests() {
       )}
 
       <section className="sl-section">
-        <p className="sl-p sl-muted">We keep no list of your customers. Each address is used to send its one email and then forgotten; we keep only a one-way code, so nobody is asked twice and anyone who unsubscribes is never emailed again. Tarkett never sees any of this.</p>
+        <p className="sl-p sl-muted">We keep no list of your customers. Each address is used to send its one email and then forgotten; we keep only a one-way code, so nobody is asked twice and anyone who unsubscribes is never emailed again. Tarkett never sees your customers or your list: only totals added up across at least three shops.</p>
         <EndMark />
       </section>
     </StellarAppPage>
