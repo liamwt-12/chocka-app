@@ -1,5 +1,7 @@
 import { campaignPostsEnabled } from '@/lib/campaign-posts';
 import { shopRequestsEnabled } from '@/lib/review-requests-shop';
+import { logoUrl } from '@/lib/shop-logo';
+import { getTenantBySlug } from '@/lib/tenant';
 import { retentionEnabled } from '@/lib/retention';
 import { markSeen } from '@/lib/retention-data';
 import { NextRequest, NextResponse } from 'next/server';
@@ -244,12 +246,20 @@ export async function GET(request: NextRequest) {
       catch (e: any) { console.error('[dashboard] this week card left out:', e?.message || e); }
     }
 
+    // The shop's logo for its review request emails, while those are on (lib/shop-logo.ts).
+    let reviewRequestsLogo: string | null = null;
+    if (retailer && shopRequestsEnabled()) {
+      const { data: own } = await supabaseAdmin.from('retailers').select('id, logo_path, logo_updated_at').eq('user_id', userId).maybeSingle();
+      if ((own as any)?.logo_path) reviewRequestsLogo = logoUrl(getTenantBySlug('stellar').appUrl, (own as any).id, (own as any).logo_updated_at);
+    }
+
     return NextResponse.json({
       nextStep,
       lostAccess,
       thisWeek,
       // Stellar shops only, and only while REVIEW_REQUESTS_SHOPS=on.
       reviewRequests: !!retailer && shopRequestsEnabled(),
+      reviewRequestsLogo,
       // Stellar shops, while CAMPAIGN_POSTS=on: whether the shop lets Tarkett's campaign posts go up without asking.
       campaignPosts: !!retailer && campaignsOn ? { optIn: !!(await supabaseAdmin.from('users').select('campaign_posts_opt_in').eq('id', user.id).maybeSingle()).data?.campaign_posts_opt_in } : null,
       holiday,

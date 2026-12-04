@@ -388,7 +388,11 @@ describe('which shops can send at all', () => {
   const U = { id: 'u1', email: 'owner@shop.example.com', managed_by_user_id: null, profiles: [{ google_place_id: PLACE }] };
   it('a connected shop with its own address and listing', async () => {
     const r = await loadRequestShop(db(R, U), 'tenant-1', SHOP.id);
-    expect(r).toEqual({ ok: true, shop: { ...SHOP } });
+    expect(r).toEqual({ ok: true, shop: { ...SHOP, logoUpdatedAt: null } });
+  });
+  it('a shop with a logo carries when it was set, so the email can show it', async () => {
+    const r = await loadRequestShop(db({ ...R, logo_path: `logos/${SHOP.id}.png`, logo_updated_at: '2026-12-04T09:00:00Z' }, U), 'tenant-1', SHOP.id);
+    expect(r).toMatchObject({ ok: true, shop: { logoUpdatedAt: '2026-12-04T09:00:00Z' } });
   });
   it('refused: set up through an operator account, so no address of its own for replies', async () => {
     const r = await loadRequestShop(db(R, { ...U, managed_by_user_id: 'op-1' }), 'tenant-1', SHOP.id);

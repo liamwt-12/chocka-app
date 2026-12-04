@@ -111,6 +111,7 @@ export const SCHEMA_PROBES: Array<{ migration: string; label: string; table: str
   { migration: '20261121090000_connection_lost_notice_marker', label: 'Connection-lost email marker', table: 'users', columns: 'connection_lost_notice_at' },
   { migration: '20261124140000_campaign_posts', label: 'Campaign briefs', table: 'campaign_briefs', columns: 'id, tenant_id, body, regions, image_path, post_on' },
   { migration: '20261124140000_campaign_posts', label: 'Campaign posts on shops', table: 'scheduled_posts', columns: 'campaign_brief_id' },
+  { migration: '20261204100000_shop_logo', label: 'Shop logos on review request emails', table: 'retailers', columns: 'logo_path, logo_updated_at' },
   { migration: '20261124140000_campaign_posts', label: 'Campaign post opt-in', table: 'users', columns: 'campaign_posts_opt_in' },
   { migration: '20261124130000_console_v2', label: 'Console audit log', table: 'console_views', columns: 'funder_user_id, tenant_id, view, viewed_at' },
   { migration: '20261124130000_console_v2', label: 'Reps for shops', table: 'shop_reps', columns: 'retailer_id, tenant_id, rep_name, rep_email' },

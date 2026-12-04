@@ -6,6 +6,7 @@
  * loop can be tested with an in-memory store and a stub mailer: nothing in the
  * tests reaches Supabase or Resend.
  */
+import { logoUrl } from './shop-logo';
 import { randomUUID } from 'crypto';
 import type { Tenant } from './tenant';
 import { shopContactEmail } from './shop-notices';
@@ -109,6 +110,8 @@ export interface RequestShop {
   /** The shop's own address: replies go here. */
   contactEmail: string;
   reviewLink: string;
+  /** When the shop last set its logo (lib/shop-logo.ts); null when it has none. */
+  logoUpdatedAt?: string | null;
 }
 
 /**
@@ -119,7 +122,7 @@ export interface RequestShop {
  */
 export async function loadRequestShop(db: any, tenantId: string, retailerId: unknown): Promise<{ ok: true; shop: RequestShop } | { ok: false; error: string }> {
   if (typeof retailerId !== 'string' || !retailerId) return { ok: false, error: 'No shop chosen.' };
-  const { data: r, error } = await db.from('retailers').select('id, name, town, user_id, delisted_at').eq('id', retailerId).eq('tenant_id', tenantId).maybeSingle();
+  const { data: r, error } = await db.from('retailers').select('id, name, town, user_id, delisted_at, logo_path, logo_updated_at').eq('id', retailerId).eq('tenant_id', tenantId).maybeSingle();
   if (error) return { ok: false, error: `Could not read the shop (${error.message}).` };
   if (!r) return { ok: false, error: 'Shop not found.' };
   if (r.delisted_at) return { ok: false, error: 'This shop is no longer listed.' };
@@ -131,7 +134,7 @@ export async function loadRequestShop(db: any, tenantId: string, retailerId: unk
   const placeId = u.profiles?.[0]?.google_place_id;
   const reviewLink = isPlaceId(placeId) ? googleReviewLink(placeId) : null;
   if (!reviewLink) return { ok: false, error: 'This shop\'s connected listing has no Google place ID, so there is no review link to send.' };
-  return { ok: true, shop: { id: r.id, tenantId, name: r.name, town: r.town ?? null, contactEmail, reviewLink } };
+  return { ok: true, shop: { id: r.id, tenantId, name: r.name, town: r.town ?? null, contactEmail, reviewLink, logoUpdatedAt: r.logo_path ? (r.logo_updated_at ?? '') : null } };
 }
 
 // ── Dry run ─────────────────────────────────────────────────────────────────
@@ -158,13 +161,14 @@ export async function prepareRequests(store: RequestStore, shop: RequestShop, cs
 /** Exactly what one recipient would receive. */
 export function composeRequest(shop: RequestShop, line: Pick<PlanLine, 'email' | 'firstName' | 'hash'>, tenant: Tenant) {
   const unsub = unsubscribeUrl(tenant.appUrl, line.hash!);
+  const logo = shop.logoUpdatedAt !== null && shop.logoUpdatedAt !== undefined ? logoUrl(tenant.appUrl, shop.id, shop.logoUpdatedAt || null) : null;
   return {
     to: line.email,
     fromName: requestFromName(shop.name, tenant),
     replyTo: shop.contactEmail,
     subject: requestSubject(shop.name),
     text: requestText({ shopName: shop.name, town: shop.town, firstName: line.firstName, reviewLink: shop.reviewLink, unsubscribeUrl: unsub, tenant }),
-    html: requestHtml({ shopName: shop.name, town: shop.town, firstName: line.firstName, reviewLink: shop.reviewLink, unsubscribeUrl: unsub, tenant }),
+    html: requestHtml({ shopName: shop.name, town: shop.town, firstName: line.firstName, reviewLink: shop.reviewLink, unsubscribeUrl: unsub, tenant, logoUrl: logo }),
     headers: unsubscribeHeaders(unsub),
     tenant,
   };

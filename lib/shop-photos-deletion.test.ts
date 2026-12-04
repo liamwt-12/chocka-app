@@ -8,9 +8,10 @@ const B = '22222222-2222-4222-8222-222222222222';
 function world(seed: { rows?: Array<{ retailer_id: string; storage_path: string | null }>; files?: string[] } = {}, opts: {
   rowsError?: any; listError?: any; removeError?: (paths: string[]) => string | null; deleteRowsError?: string; listPage?: number;
 } = {}) {
-  const state = { rows: [...(seed.rows || [])], files: new Set(seed.files || []), removeCalls: [] as string[][], listCalls: [] as string[], buckets: [] as string[] };
+  const state = { rows: [...(seed.rows || [])], files: new Set(seed.files || []), removeCalls: [] as string[][], listCalls: [] as string[], buckets: [] as string[], logoCleared: [] as string[], logoRemoves: [] as string[][] };
   const db = {
     from(table: string) {
+      if (table === 'retailers') return { update: (v: any) => ({ eq: async (_c: string, id: string) => { if (v.logo_path === null) state.logoCleared.push(id); return { error: null }; } }) } as any;
       if (table !== 'shop_photos') throw new Error(`unexpected table ${table}`);
       return {
         select: () => ({ eq: async (_c: string, id: string) => opts.rowsError ? { data: null, error: opts.rowsError } : { data: state.rows.filter((r) => r.retailer_id === id), error: null } }),
@@ -29,6 +30,7 @@ function world(seed: { rows?: Array<{ retailer_id: string; storage_path: string 
           return { data: opts.listPage ? names.slice(0, opts.listPage) : names, error: null };
         },
         remove: async (paths: string[]) => {
+          if (paths.every((p) => p.startsWith('logos/'))) { state.logoRemoves.push(paths); return { data: [], error: null }; }
           state.removeCalls.push(paths);
           const err = opts.removeError?.(paths);
           if (err) return { data: null, error: { message: err } };
@@ -150,5 +152,12 @@ describe('deletePhotoFilesForShops', () => {
     delete process.env.SHOP_PHOTOS;
     const w = world({ files: [`${A}/one.jpg`] });
     expect((await deletePhotoFilesForShops(w.db, w.storage, [A])).filesRemoved).toBe(1);
+  });
+  it('also removes the shop\'s logo for its review request emails, and clears its record', async () => {
+    const w = world({ files: [`${A}/a.jpg`] });
+    const r = await deletePhotoFilesForShops(w.db, w.storage, [A]);
+    expect(r.cleared).toEqual([A]);
+    expect(w.state.logoRemoves).toEqual([[`logos/${A}.png`, `logos/${A}.jpg`]]);
+    expect(w.state.logoCleared).toEqual([A]);
   });
 });
