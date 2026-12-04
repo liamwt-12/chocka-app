@@ -7,6 +7,7 @@
  * tests reaches Supabase or Resend.
  */
 import { logoUrl } from './shop-logo';
+import { clickLink } from './review-request-clicks';
 import { randomUUID } from 'crypto';
 import type { Tenant } from './tenant';
 import { shopContactEmail } from './shop-notices';
@@ -37,6 +38,10 @@ export interface RequestStore {
   /** Undo a claim after a send that failed, so the address can be tried again. */
   release(retailerId: string, hash: string, at: string): Promise<void>;
   record(row: { retailer_id: string; tenant_id: string; email_hash: string; batch_id: string; status: 'sent' | 'failed'; created_at: string }): Promise<void>;
+  /** Start the record of one send (counts only; lib/review-request-clicks.ts). False if it could not be made: the emails then link to Google directly. */
+  openSend?(row: { batch_id: string; retailer_id: string; tenant_id: string; review_link: string; sent_at: string }): Promise<boolean>;
+  /** How many were asked in that send. */
+  closeSend?(batchId: string, asked: number): Promise<void>;
 }
 
 /** Hashes are 64 characters; 100 of them keep each query's address short. */
@@ -96,6 +101,15 @@ export function supabaseStore(db: any): RequestStore {
     async record(row) {
       const { error } = await db.from(T_REQUESTS).insert(row);
       if (error) console.error(`[review-requests] could not record a ${row.status} send: ${error.message}`);
+    },
+    async openSend(row) {
+      const { error } = await db.from('review_request_sends').insert({ ...row, asked: 0 });
+      if (error) { console.error(`[review-requests] could not start the send record, linking to Google directly: ${error.message}`); return false; }
+      return true;
+    },
+    async closeSend(batchId, asked) {
+      const { error } = await db.from('review_request_sends').update({ asked }).eq('batch_id', batchId);
+      if (error) console.error(`[review-requests] could not record how many were asked: ${error.message}`);
     },
   };
 }
@@ -159,7 +173,9 @@ export async function prepareRequests(store: RequestStore, shop: RequestShop, cs
 }
 
 /** Exactly what one recipient would receive. */
-export function composeRequest(shop: RequestShop, line: Pick<PlanLine, 'email' | 'firstName' | 'hash'>, tenant: Tenant) {
+export function composeRequest(shop: RequestShop, line: Pick<PlanLine, 'email' | 'firstName' | 'hash'>, tenant: Tenant, link: string | null = null) {
+  // The send's short link when there is one (it goes on to the same Google page), otherwise Google's own.
+  const reviewLink = link ?? shop.reviewLink;
   const unsub = unsubscribeUrl(tenant.appUrl, line.hash!);
   const logo = shop.logoUpdatedAt !== null && shop.logoUpdatedAt !== undefined ? logoUrl(tenant.appUrl, shop.id, shop.logoUpdatedAt || null) : null;
   return {
@@ -167,8 +183,8 @@ export function composeRequest(shop: RequestShop, line: Pick<PlanLine, 'email' |
     fromName: requestFromName(shop.name, tenant),
     replyTo: shop.contactEmail,
     subject: requestSubject(shop.name),
-    text: requestText({ shopName: shop.name, town: shop.town, firstName: line.firstName, reviewLink: shop.reviewLink, unsubscribeUrl: unsub, tenant }),
-    html: requestHtml({ shopName: shop.name, town: shop.town, firstName: line.firstName, reviewLink: shop.reviewLink, unsubscribeUrl: unsub, tenant, logoUrl: logo }),
+    text: requestText({ shopName: shop.name, town: shop.town, firstName: line.firstName, reviewLink, unsubscribeUrl: unsub, tenant }),
+    html: requestHtml({ shopName: shop.name, town: shop.town, firstName: line.firstName, reviewLink, unsubscribeUrl: unsub, tenant, logoUrl: logo }),
     headers: unsubscribeHeaders(unsub),
     tenant,
   };
@@ -218,6 +234,12 @@ export async function sendRequests(store: RequestStore, shop: RequestShop, plan:
   const started = now().getTime();
   const batchId = randomUUID();
   result.batchId = batchId;
+  // One short link for the whole send (lib/review-request-clicks.ts): counted per send,
+  // never per customer. If the record cannot be made, the emails link to Google directly.
+  const opened = store.openSend && plan.toSend.length
+    ? await store.openSend({ batch_id: batchId, retailer_id: shop.id, tenant_id: shop.tenantId, review_link: shop.reviewLink, sent_at: now().toISOString() }).catch(() => false)
+    : false;
+  const link = opened ? clickLink(tenant.appUrl, batchId) : null;
 
   for (let i = 0; i < plan.toSend.length; i++) {
     const line = plan.toSend[i];
@@ -233,12 +255,13 @@ export async function sendRequests(store: RequestStore, shop: RequestShop, plan:
     let suppressed: boolean;
     try { suppressed = await store.isSuppressed(line.hash, line.legacyHash); } catch (e) { await store.release(shop.id, line.hash, at); throw e; }
     if (suppressed) { await store.release(shop.id, line.hash, at); result.skipped.push({ row: line.row, email: line.email, reason: 'unsubscribed' }); continue; }
-    const ok = await deps.send(composeRequest(shop, line, tenant));
+    const ok = await deps.send(composeRequest(shop, line, tenant, link));
     await store.record({ retailer_id: shop.id, tenant_id: shop.tenantId, email_hash: line.hash, batch_id: batchId, status: ok ? 'sent' : 'failed', created_at: at });
     if (ok) result.sent++;
     else { result.failed.push({ row: line.row, email: line.email }); await store.release(shop.id, line.hash, at); }
     if (i < plan.toSend.length - 1 && gap > 0) await sleep(gap);
   }
+  if (opened && store.closeSend) await store.closeSend(batchId, result.sent).catch(() => {});
   return result;
 }
 

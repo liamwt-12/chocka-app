@@ -4,8 +4,8 @@
  * (stellar-site/terms, stellar-site/privacy, written by
  * scripts/build-stellar-legal.ts) and the wording review document.
  *
- * Wording version 2026-12-03, dated (it replaced 2026-11-24-draft, which no shop
- * accepted). TERMS_ACCEPTANCE stays off until the wording is signed off
+ * Wording version 2026-12-04, dated (it replaced 2026-12-03 and, before that,
+ * 2026-11-24-draft; no shop accepted either: TERMS_ACCEPTANCE has never been on). TERMS_ACCEPTANCE stays off until the wording is signed off
  * (docs/wording-review.md lists the points to check).
  *
  * Rules for the words: plain English, UK spelling, no dashes, never the word
@@ -13,8 +13,8 @@
  * permanent or temporary.
  */
 
-export const LEGAL_VERSION = '2026-12-03';
-export const LEGAL_UPDATED = '3 December 2026';
+export const LEGAL_VERSION = '2026-12-04';
+export const LEGAL_UPDATED = '4 December 2026';
 export const PROVIDER = 'Useful for Humans Ltd';
 
 /**
@@ -51,6 +51,7 @@ export const TARKETT_RECEIVES = [
   'what we do on your listing: posts, review replies and changes',
   'your review ratings',
   'your Google performance figures: calls, direction requests, website clicks and searches',
+  'how your shop is doing compared with the other shops in Tarkett\'s programme, including a league of shops by score, which Tarkett sees in its own online console (other shops never see it)',
 ];
 export const TARKETT_NEVER = [
   'your customers\' details',
@@ -158,6 +159,7 @@ export const STELLAR_PRIVACY: LegalDoc = {
       'If your shop uses review requests, the shop is the controller of its customers\' details and we process them for the shop. We keep the do-not-email list ourselves, as the controller of that list.',
       'We keep: a record of each email sent for 30 days; a record that a shop has already asked a customer, for 12 months, so nobody is asked twice; and the do-not-email list, with no end date. All three are kept as one-way codes made from the email address, not the address itself. Customer addresses are deleted once the emails have been sent.',
       'If someone on the do-not-email list asks us to erase their information, we keep only the one-way code, because it is the minimum we need to make sure they are never emailed again.',
+      'We count how many times the review link in each send is opened, as one number for the whole send, never for any one customer, so your shop can see how its asks did.',
     ] },
     { id: 'processors', heading: 'Who helps us', paragraphs: [
       'We use: Supabase (our database), Netlify (hosting the app), Google (your listing), Anthropic (the AI model that helps write posts and replies) and Resend (sending email). Each handles information only to provide its part of the service.',

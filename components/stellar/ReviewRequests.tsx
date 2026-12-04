@@ -25,6 +25,8 @@ export default function StellarReviewRequests() {
   const [error, setError] = useState('');
   const [done, setDone] = useState<{ sent: number; notSent: number; to: Row[] } | null>(null);
   const sentRef = useRef<HTMLDivElement>(null);
+  const [history, setHistory] = useState<{ sends: Array<{ sentAt: string; lines: string[] }>; note: string | null } | null>(null);
+  useEffect(() => { fetch('/api/review-requests/history').then((r) => (r.ok ? r.json() : null)).then(setHistory).catch(() => {}); }, [done]);
   useEffect(() => { if (done) { sentRef.current?.focus(); sentRef.current?.scrollIntoView({ block: 'start' }); } }, [done]);
 
   const input = () => (mode === 'file' ? { csv } : { email, firstName });
@@ -151,6 +153,14 @@ export default function StellarReviewRequests() {
               </div>
             </>
           ) : <Notice title="Not available yet"><p className="sl-p">Review requests cannot be sent just now. Nothing has been sent.</p></Notice>)}
+        </section>
+      )}
+
+      {history && history.sends.length > 0 && (
+        <section className="sl-section sl-stack" aria-labelledby="hist-h">
+          <h2 id="hist-h" className="sl-h2">Your recent asks</h2>
+          <ul className="sl-list">{history.sends.map((h) => <li key={h.sentAt}>{h.lines.map((l, i) => <p key={i} className={i ? 'sl-p sl-muted' : 'sl-p'} style={{ margin: i ? '4px 0 0' : 0 }}>{l}</p>)}</li>)}</ul>
+          {history.note && <p className="sl-p sl-muted">{history.note}</p>}
         </section>
       )}
 

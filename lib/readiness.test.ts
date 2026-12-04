@@ -67,10 +67,10 @@ describe('review requests', () => {
   });
   it('its tables missing are a note while it is off, and something to fix once it is on', async () => {
     const db = { from: (t: string) => ({ select: () => ({ limit: async () => ({ error: t.startsWith('review_request') ? { message: 'relation does not exist' } : null }) }) }) };
-    const off = (await schemaChecks(db, {})).filter((c) => c.key.startsWith('review_request'));
+    const off = (await schemaChecks(db, {})).filter((c) => c.key.startsWith('review_request') && !c.key.startsWith('review_request_sends'));
     expect(off).toHaveLength(3);
     expect(off.every((c) => c.ok === null && /Needed only before REVIEW_REQUESTS=on: apply migration 20261121100000_review_requests/.test(c.detail))).toBe(true);
-    const on = (await schemaChecks(db, { REVIEW_REQUESTS: 'on' })).filter((c) => c.key.startsWith('review_request'));
+    const on = (await schemaChecks(db, { REVIEW_REQUESTS: 'on' })).filter((c) => c.key.startsWith('review_request') && !c.key.startsWith('review_request_sends'));
     expect(on.every((c) => c.ok === false)).toBe(true);
   });
 });

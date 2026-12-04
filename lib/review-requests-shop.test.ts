@@ -90,11 +90,18 @@ describe('Tarkett can never see review requests', () => {
     ...readdirSync(join(ROOT, 'lib')).filter((f) => /^console-.*\.ts$/.test(f) && !f.endsWith('.test.ts')).map((f) => join(ROOT, 'lib', f)),
     join(ROOT, 'lib/network-summary.ts'), join(ROOT, 'lib/league.ts'),
   ].filter((f) => /\.(ts|tsx)$/.test(f));
-  it('no console file reads or names any review-request table or module', () => {
+  it('no console file reads or names a review-request table or module that holds addresses, codes or lists', () => {
     expect(consoleFiles.length).toBeGreaterThan(8);
     for (const f of consoleFiles) {
       const code = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-      expect(code, f).not.toMatch(/review_request|review-requests|reviewRequest/);
+      // Allowed since 4 Dec (Liam): network totals from the counts-only send record, through lib/review-request-credit.ts.
+      expect(code, f).not.toMatch(/review_requests\b|review_request_history|review_request_suppressions|review-requests(-[a-z]+)?['"]|\/review-requests\//);
+      for (const m of Array.from(code.matchAll(/from\('review_request_sends'\)\.select\('([^']*)'\)/g))) expect(m[1], f).toBe('retailer_id');
     }
+  });
+  it('the counts-only module never touches an address, a code or a customer', () => {
+    const credit = readFileSync(join(ROOT, 'lib/review-request-credit.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    expect(credit).not.toMatch(/email_|\.email\b|emailHash|hash|first_?name|review_requests\b|review_request_history|suppress/i);
+    expect(credit).toMatch(/from\('review_request_sends'\)\.select\('batch_id, retailer_id, sent_at, asked, clicks'\)/);
   });
 });

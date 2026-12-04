@@ -139,6 +139,13 @@ export default function ConsoleClient({ view }: { view: View }) {
         {s.reviews.shareAnswered !== null && <p className="sl-p" style={{ marginTop: 8 }}>{s.reviews.shareAnswered}% of reviews have a reply from the shop.</p>}
         <p className="sl-p sl-muted" style={{ marginTop: 12 }}>Live shops only. Each shop&apos;s own rating is in the Shops table. No review text is shown.</p>
       </section>
+      {data.reviewRequests && (
+        <section className="sl-section">
+          <h2 className="sl-h2">Review requests, across the network</h2>
+          <p className="sl-lead" style={{ marginTop: 12 }}>{num(data.reviewRequests.asked)} customers asked by {data.reviewRequests.shops} shops, in {data.reviewRequests.sends} sends. The review page was opened {num(data.reviewRequests.opened)} times. In the 14 days after each send, {num(data.reviewRequests.newReviews)} new reviews arrived on Google, against about {Math.round(data.reviewRequests.usual)} usually.</p>
+          <p className="sl-p sl-muted" style={{ marginTop: 12 }}>The last 180 days, finished sends only, shown from 3 shops up. Counts only: no customer is named or counted. Google does not say who wrote a review, so no review is credited to an ask, and some email systems open links to check them.</p>
+        </section>
+      )}
       <section className="sl-section sl-split sl-split--even" style={{ display: 'grid' }}>
         <div>
           <h2 className="sl-h2">Against the same weeks last year</h2>
