@@ -22,6 +22,7 @@ import { pathToFileURL } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import { newWorld, installFetchGuard, makeListing, addReview, metricValue, PER_DAY, type FakeListing, type Persona } from './fakes';
 
+const RUN_STARTED_AT = new Date(Date.now() - 60_000).toISOString();
 const ROOT = resolve(__dirname, '..', '..');
 const STAGING_HOST = process.env.DUMMY_RUN_STAGING_HOST || '';
 const ORIGIN = 'http://stellar.localhost:3000';
@@ -222,6 +223,13 @@ describe('dummy run on staging', () => {
     await tryDo('review_request_suppressions', async () => {
       const { hashEmail } = await mod('lib/review-requests.ts');
       return unlessMissing(await db.from('review_request_suppressions').delete().in('email_hash', RR_ADDRESSES.map((a) => hashEmail(a))));
+    });
+    // The lockout's record of this run's deliberate wrong admin passwords (release 8).
+    // The dummy run's requests carry no client address, so they are all one hash; only
+    // rows from this run are removed.
+    await tryDo('admin_auth_failures', async () => {
+      const { addressHash } = await mod('lib/admin-lockout.ts');
+      return unlessMissing(await db.from('admin_auth_failures').delete().eq('ip_hash', addressHash('unknown')).gte('created_at', RUN_STARTED_AT));
     });
     await tryDo('users', () => db.from('users').delete().like('email', 'dummy-run+%@invalid.example'));
     await tryDo('retailers', () => db.from('retailers').delete().like('name', `${TEST_PREFIX}%`));
