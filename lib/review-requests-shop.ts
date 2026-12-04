@@ -63,7 +63,7 @@ export async function handleShopRequest(body: any, ctx: ShopCtx): Promise<{ stat
       willSend: plan.toSend.length,
       rows: plan.lines.map((l) => ({ row: l.row, email: l.email, firstName: l.firstName, send: l.send, reason: shopReason(l.reason) })),
       limits: { perSend: MAX_PER_BATCH, perDay: MAX_PER_SHOP_PER_DAY, leftToday: plan.limits.shopLeftToday + plan.toSend.length },
-      sample: sample ? { subject: sample.subject, text: sample.text, replyTo: sample.replyTo } : null,
+      sample: sample ? { subject: sample.subject, text: sample.text, html: sample.html, replyTo: sample.replyTo } : null,
       confirmation: OWN_CUSTOMERS_CONFIRMATION,
       canSend: reviewRequestsEnabled(ctx.env) && !!registeredAddress(ctx.env),
     } };

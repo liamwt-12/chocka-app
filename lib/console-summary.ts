@@ -12,6 +12,7 @@ export function consoleSummaryEnabled(env: Record<string, string | undefined> = 
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
 const n = (x: number) => x.toLocaleString('en-GB');
+const shops = (x: number) => `${n(x)} shop${x === 1 ? '' : 's'}`;
 
 export function consoleSummaryEmail(d: ConsoleData, opts: { consoleUrl: string; logoUrl: string; recipientName?: string | null }): { subject: string; text: string; html: string } {
   const s = d.summary;
@@ -20,9 +21,9 @@ export function consoleSummaryEmail(d: ConsoleData, opts: { consoleUrl: string; 
   const now = trend[trend.length - 1];
   const prev = trend.length > 1 ? trend[trend.length - 2] : null;
   const headline = [
-    `${n(s.shops.live)} shops live, ${n(s.shops.connectedNotLive)} connected and not live yet, ${n(s.shops.invited)} invited.`,
+    `${shops(s.shops.live)} live, ${n(s.shops.connectedNotLive)} connected and not live yet, ${n(s.shops.invited)} invited.`,
     now ? `Average score of joined shops: ${now.average} out of 100 across ${now.shops} shop${now.shops === 1 ? '' : 's'}${prev && prev.average !== null ? `, ${prev.average} the month before` : ''}.` : 'No joined shop has been scored yet.',
-    s.reviews.rating !== null ? `Network rating: ${s.reviews.rating} from ${n(s.reviews.totalReviews || 0)} reviews across ${s.reviews.ratedShops} shops.` : '',
+    s.reviews.rating !== null ? `Network rating: ${s.reviews.rating} from ${n(s.reviews.totalReviews || 0)} reviews across ${shops(s.reviews.ratedShops)}.` : '',
   ].filter(Boolean);
   const totals = s.totals.lines.map((l) => `${l.label}: ${n(l.thisMonth)}${l.before !== null && l.sameShopsThisMonth !== null ? ` (the same shops: ${n(l.sameShopsThisMonth)}, against ${n(l.before)} in ${s.totals.beforeLabel})` : ''}.`);
   const movement = `Against their own start: ${s.improvement.rising} rising, ${s.improvement.steady} steady, ${s.improvement.falling} falling, ${s.improvement.tooEarly} too early to say.`;

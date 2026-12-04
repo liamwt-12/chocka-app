@@ -55,3 +55,12 @@ describe('postcodes stay on one line', () => {
     expect(COMPANY.registeredOffice).toBe('Unit 82a James Carter Road, Bury St Edmunds, IP28 7DE');
   });
 });
+
+describe('what Tarkett can see, and the click count, said plainly', () => {
+  it('the terms and privacy both say Tarkett sees how a shop compares, in its own console, and other shops never do', () => {
+    for (const doc of [STELLAR_TERMS, STELLAR_PRIVACY]) expect(allText(doc)).toContain("how your shop is doing compared with the other shops in Tarkett's programme, including a league of shops by score, which Tarkett sees in its own online console (other shops never see it)");
+  });
+  it('the privacy notice says the review link is counted per send, never per customer', () => {
+    expect(allText(STELLAR_PRIVACY)).toMatch(/count how many times the review link in each send is opened, as one number for the whole send, never for any one customer/);
+  });
+});

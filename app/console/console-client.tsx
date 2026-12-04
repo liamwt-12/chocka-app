@@ -139,6 +139,13 @@ export default function ConsoleClient({ view }: { view: View }) {
         {s.reviews.shareAnswered !== null && <p className="sl-p" style={{ marginTop: 8 }}>{s.reviews.shareAnswered}% of reviews have a reply from the shop.</p>}
         <p className="sl-p sl-muted" style={{ marginTop: 12 }}>Live shops only. Each shop&apos;s own rating is in the Shops table. No review text is shown.</p>
       </section>
+      {data.reviewRequests && (
+        <section className="sl-section">
+          <h2 className="sl-h2">Review requests, across the network</h2>
+          <p className="sl-lead" style={{ marginTop: 12 }}>{num(data.reviewRequests.asked)} customers asked by {data.reviewRequests.shops} shops, in {data.reviewRequests.sends} sends. The review page was opened {num(data.reviewRequests.opened)} times. In the 14 days after each send, {num(data.reviewRequests.newReviews)} new reviews arrived on Google, against about {Math.round(data.reviewRequests.usual)} usually.</p>
+          <p className="sl-p sl-muted" style={{ marginTop: 12 }}>The last 180 days, finished sends only, shown from 3 shops up. Counts only: no customer is named or counted. Google does not say who wrote a review, so no review is credited to an ask, and some email systems open links to check them.</p>
+        </section>
+      )}
       <section className="sl-section sl-split sl-split--even" style={{ display: 'grid' }}>
         <div>
           <h2 className="sl-h2">Against the same weeks last year</h2>
@@ -184,6 +191,18 @@ export default function ConsoleClient({ view }: { view: View }) {
           </table></div>
         )}
         {data.league.excluded.length > 0 && <><h2 className="sl-h3" style={{ marginTop: 24 }}>Not ranked yet</h2><ul className="sl-list">{data.league.excluded.map((e: any) => <li key={e.retailerId}>{e.name}: {e.reason}</li>)}</ul></>}
+        {data.scoreLeague && (
+          <div style={{ marginTop: 56 }}>
+            <h2 className="sl-h2">Score league, {data.scoreLeague.monthLabel}</h2>
+            <p className="sl-p sl-muted" style={{ marginTop: 12 }}>Live shops only, by their latest connected score out of 100. A shop on a listing waiting for a check is left out, and the June public-data score is never counted. Shops never see the league.</p>
+            {data.scoreLeague.rows.length === 0 ? <p className="sl-p" style={{ marginTop: 16 }}>No live shop has a score yet.</p> : (
+              <div className="sl-table-wrap"><table className="sl-table">
+                <thead><tr><th scope="col">#</th><th scope="col">Shop</th><th scope="col">Town</th><th scope="col">Score</th><th scope="col">{data.scoreLeague.lastMonthLabel}</th><th scope="col">Movement</th></tr></thead>
+                <tbody>{data.scoreLeague.rows.map((r: any) => <tr key={r.retailerId}><td>{r.tied ? `=${r.position}` : r.position}</td><th scope="row">{r.name}</th><td>{r.town || ''}</td><td className="sl-strong">{r.score}</td><td>{r.lastScore ?? 'n/a'}</td><td>{r.movement === null ? 'new' : r.movement > 0 ? `up ${r.movement}` : r.movement < 0 ? `down ${-r.movement}` : 'same'}</td></tr>)}</tbody>
+              </table></div>
+            )}
+          </div>
+        )}
         <EndMark />
       </section>
     </Shell>

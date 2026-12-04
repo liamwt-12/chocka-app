@@ -273,3 +273,17 @@ html[data-brand="stellar"].sl-admin body * { border-radius: 0 !important; box-sh
 .sl-th-btn { background: none; border: 0; padding: 0; min-height: 44px; min-width: 44px; font: inherit; font-weight: 700; color: inherit; cursor: pointer; text-align: left; }
 .sl-stat { border-top: 1px solid var(--sl-grey); padding-top: var(--sl-s3); }
 .sl-stat-n { font-size: clamp(40px, 5vw, 64px); font-weight: 300; line-height: 1.05; margin: 0; }
+
+/* Review requests: a full-width two-way choice, a real button for the file, a reason under a
+   button that cannot be pressed yet, and the "Sent" confirmation. */
+html[data-brand="stellar"] .sl-seg { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--sl-black); max-width: 480px; }
+html[data-brand="stellar"] .sl-seg button { min-height: 48px; padding: 8px 12px; border: 0; background: var(--sl-white); color: var(--sl-black); font: 700 16px/1.2 'Lato', sans-serif; cursor: pointer; }
+html[data-brand="stellar"] .sl-seg button + button { border-left: 2px solid var(--sl-black); }
+html[data-brand="stellar"] .sl-seg button[aria-pressed="true"] { background: var(--sl-black); color: var(--sl-white); }
+html[data-brand="stellar"] .sl-seg button:focus-visible { outline: 3px solid var(--sl-black); outline-offset: 2px; }
+html[data-brand="stellar"] .sl-file { position: relative; cursor: pointer; }
+html[data-brand="stellar"] .sl-file input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+html[data-brand="stellar"] .sl-file:focus-within { outline: 3px solid var(--sl-black); outline-offset: 2px; }
+html[data-brand="stellar"] .sl-why { margin: 8px 0 0; }
+html[data-brand="stellar"] .sl-sent { border-top: 4px solid var(--sl-black); padding-top: 24px; outline: none; }
+html[data-brand="stellar"] .sl-sent-mark { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border: 2px solid var(--sl-black); border-radius: 50%; font-size: 28px; line-height: 1; margin: 0 0 16px; }

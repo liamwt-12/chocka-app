@@ -335,6 +335,8 @@ export interface RequestEmailInput {
   reviewLink: string;
   unsubscribeUrl: string;
   tenant: Tenant;
+  /** The shop's own logo (lib/shop-logo.ts), or nothing: the shop's name is shown instead. */
+  logoUrl?: string | null;
 }
 
 /** The display name: "<Shop> via Stellar Local". The address in front of it is always the tenant's own. */
@@ -380,24 +382,45 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
  * the text part's; the only addition is the button, which goes to the shop's own
  * Google review link. Black on white, no images, no tracking.
  */
+/**
+ * The email, as HTML: the shop's logo or name at the top, the question, five stars and a
+ * button. Every star and the button go to the same Google review page. There is no
+ * rating to choose here and nothing is recorded: the stars are only a picture of what
+ * the customer will find on Google. Nothing is routed by rating and no rating is asked
+ * for first (Google does not allow review gating). Tables and inline styles, so it
+ * holds together in Outlook and Gmail; nothing wider than a phone.
+ */
 export function requestHtml(p: RequestEmailInput): string {
-  const paras = requestText(p).trim().split('\n\n');
-  const font = "Arial, Helvetica, sans-serif";
-  const para = (t: string) => `<p style="margin:0 0 16px;font-family:${font};font-size:16px;line-height:1.5;color:#000000;">${esc(t).replace(/\n/g, '<br>')}</p>`;
-  const body = paras.map((t, i) => {
-    if (i === 1) return `<h1 style="margin:0 0 16px;font-family:${font};font-size:24px;font-weight:normal;color:#000000;">${esc(t)}</h1>`;
-    if (t.startsWith('To leave a review:')) return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;"><tr><td bgcolor="#000000"><a href="${esc(p.reviewLink)}" style="display:inline-block;padding:14px 24px;font-family:${font};font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;">Leave a review on Google</a></td></tr></table>`;
-    if (t.startsWith('--\n')) {
-      // The unsubscribe address is long and unbroken, so it is a short link here, never
-      // printed in full: printed, it made the email wider than a phone. The plain-text part keeps it whole.
-      const stop = `To stop review requests from every shop that uses ${p.tenant.brandName}:\n${p.unsubscribeUrl}`;
-      const footer = esc(t.slice(3).replace(stop, '\u0000')).replace(/\n/g, '<br>')
-        .replace('\u0000', `<a href="${esc(p.unsubscribeUrl)}" style="color:#333333;">Stop review requests</a> from every shop that uses ${esc(p.tenant.brandName)}.`);
-      return `<p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #cccccc;font-family:${font};font-size:14px;line-height:1.5;color:#333333;overflow-wrap:anywhere;word-break:break-word;">${footer}</p>`;
-    }
-    return para(t);
-  }).join('\n');
-  return `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="color-scheme" content="light only"><title>${esc(requestQuestion(p.shopName))}</title></head><body style="margin:0;background:#ffffff;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 16px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;"><tr><td>${body}</td></tr></table></td></tr></table></body></html>`;
+  const shop = oneLine(p.shopName);
+  const town = oneLine(p.town);
+  const name = cleanFirstName(p.firstName);
+  const host = p.tenant.marketingUrl.replace(/^https?:\/\//, '');
+  const font = "'Lato', Arial, Helvetica, sans-serif";
+  const review = esc(p.reviewLink);
+  const header = p.logoUrl
+    ? `<img src="${esc(p.logoUrl)}" alt="${esc(shop)}" style="display:block;margin:0 auto;max-width:240px;max-height:96px;width:auto;height:auto;border:0;font-family:${font};font-size:24px;color:#000000;">`
+    : `<p style="margin:0;font-family:${font};font-size:28px;line-height:1.2;font-weight:bold;color:#000000;">${esc(shop)}</p>${town ? `<p style="margin:6px 0 0;font-family:${font};font-size:16px;color:#333333;">${esc(town)}</p>` : ''}`;
+  const star = `<a href="${review}" style="text-decoration:none;color:#000000;font-size:40px;line-height:48px;padding:0 4px;" title="Leave a review on Google">&#9733;</a>`;
+  const p16 = `margin:0 0 16px;font-family:${font};font-size:17px;line-height:1.55;color:#000000;`;
+  const footer = `Sent on behalf of ${esc(shop)}${town ? `, ${esc(town)}` : ''}, by ${esc(p.tenant.brandName)} (${esc(p.tenant.legalEntity)}${registeredAddress() ? `, ${esc(registeredAddress()!)}` : ''}), ${esc(host)}.<br><a href="${esc(p.unsubscribeUrl)}" style="color:#333333;">Stop review requests</a> from every shop that uses ${esc(p.tenant.brandName)}.`;
+  return `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>${esc(requestQuestion(shop))}</title></head>
+<body style="margin:0;padding:0;background:#ffffff;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;"><tr><td align="center" style="padding:28px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+<tr><td align="center" style="padding:0 0 24px;border-bottom:1px solid #000000;">${header}</td></tr>
+<tr><td style="padding:28px 0 0;">
+<p style="${p16}">${name ? `Hello ${esc(name)},` : 'Hello,'}</p>
+<h1 style="margin:0 0 16px;font-family:${font};font-size:26px;line-height:1.25;font-weight:normal;color:#000000;">${esc(requestQuestion(shop))}</h1>
+<p style="${p16}">${esc(shop)} asked us to send you this. If you have bought from them or had work done by them, they would be grateful for an honest review on Google, whatever your experience was.</p>
+</td></tr>
+<tr><td align="center" style="padding:8px 0 4px;">${star}${star}${star}${star}${star}</td></tr>
+<tr><td align="center" style="padding:0 0 20px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#000000" style="background:#000000;"><a href="${review}" style="display:inline-block;padding:15px 28px;font-family:${font};font-size:17px;font-weight:bold;color:#ffffff;text-decoration:none;">Leave a review on Google</a></td></tr></table></td></tr>
+<tr><td style="padding:4px 0 0;">
+<p style="${p16}">If you have a question for ${esc(shop)}, reply to this email and it will go to them.</p>
+<p style="${p16}">This is a single request. You will not be sent reminders.</p>
+</td></tr>
+<tr><td style="padding:12px 0 0;"><p style="margin:0;padding-top:16px;border-top:1px solid #D1D3D4;font-family:${font};font-size:14px;line-height:1.55;color:#333333;overflow-wrap:anywhere;word-break:break-word;">${footer}</p></td></tr>
+</table></td></tr></table></body></html>`;
 }
 
 /** Headers that let a mail client offer its own one-click unsubscribe (RFC 2369 and RFC 8058). */

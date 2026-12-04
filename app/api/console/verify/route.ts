@@ -3,6 +3,9 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { consoleGate } from '@/lib/console-api';
 import { hashLoginToken, setFunderCookie } from '@/lib/funder-auth';
 import { confirmPage, resultPage } from '@/lib/result-page';
+
+// The reader is at Tarkett: the way back is the console, never a shop's home page.
+const TO_CONSOLE = { back: { href: '/console', label: 'Go to the console' } };
 import { getTenantBySlug } from '@/lib/tenant';
 
 /** GET shows a confirm page (so email scanners cannot use up the link); POST signs in. */
@@ -11,7 +14,7 @@ export async function GET(request: NextRequest) {
   if (!gate.ok) return gate.response;
   const url = new URL(request.url);
   const t = getTenantBySlug('stellar');
-  return new NextResponse(confirmPage(t, 'Sign in to the console', 'Tap the button to finish signing in.', 'Sign in', `${url.pathname}${url.search}`), {
+  return new NextResponse(confirmPage(t, 'Sign in to the console', 'Tap the button to finish signing in.', 'Sign in', `${url.pathname}${url.search}`, TO_CONSOLE), {
     headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' },
   });
 }
@@ -21,7 +24,7 @@ export async function POST(request: NextRequest) {
   if (!gate.ok) return gate.response;
   const t = getTenantBySlug('stellar');
   const token = new URL(request.url).searchParams.get('token') || '';
-  const bad = () => new NextResponse(resultPage(t, 'Link not valid', 'This sign-in link has expired or has already been used. Ask for a new one from the console page.'), { headers: { 'Content-Type': 'text/html' } });
+  const bad = () => new NextResponse(resultPage(t, 'Link not valid', 'This sign-in link has expired or has already been used. Ask for a new one from the console page.', TO_CONSOLE), { headers: { 'Content-Type': 'text/html' } });
   if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return bad();
 
   // Spend the token in one conditional update: unused and unexpired, or nothing.

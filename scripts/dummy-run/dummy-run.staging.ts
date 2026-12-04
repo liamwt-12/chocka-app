@@ -1769,8 +1769,20 @@ describe('dummy run on staging', () => {
         need(noTick.status === 400 && world.emails.length === em0, `a send without the tick: ${noTick.status}`);
         const one = await shopRR({ action: 'send', email: RR_ADDRESSES[5], firstName: 'Sam', confirmCount: 1, ownCustomers: true });
         const m1 = toRR(em0);
-        need(one.status === 200 && one.data.sent === 1 && m1.length === 1 && m1[0].replyTo === EMAIL('b') && /Hello Sam,\n\nHow was your experience with/.test(m1[0].text) && /writereview\?placeid=/.test(m1[0].html) && m1[0].headers['List-Unsubscribe-Post'] === 'List-Unsubscribe=One-Click', `one customer: ${one.text.slice(0, 160)}; ${JSON.stringify(m1.map((e) => [e.to, e.replyTo]))}`);
-        // A file: the one already asked, one an operator put on the do-not-email list, one new.
+        need(one.status === 200 && one.data.sent === 1 && m1.length === 1 && m1[0].replyTo === EMAIL('b') && /Hello Sam,\n\nHow was your experience with/.test(m1[0].text) && /\/r\/[0-9a-f-]{36}\.[0-9a-f]{20}/.test(m1[0].html) && m1[0].headers['List-Unsubscribe-Post'] === 'List-Unsubscribe=One-Click', `one customer: ${one.text.slice(0, 160)}; ${JSON.stringify(m1.map((e) => [e.to, e.replyTo]))}`);
+        // The send's short link (release 7): the same link for all five stars and the button,
+        // and in the plain text; opening it counts once for the send and goes on to Google.
+        const short = Array.from(String(m1[0].html).matchAll(/href="([^"]*\/r\/[^"]+)"/g)).map((x) => x[1]);
+        need(short.length === 6 && new Set(short).size === 1 && String(m1[0].text).includes(short[0]), `the short link: ${JSON.stringify(short)}`);
+        const token = short[0].split('/r/')[1];
+        const clickRoute = await mod('app/r/[token]/route.ts');
+        const opened = await clickRoute.GET(request(`/r/${token}`), { params: { token } }) as Response;
+        need(opened.status === 302 && /^https:\/\/search\.google\.com\/local\/writereview\?placeid=/.test(opened.headers.get('location') || ''), `opening the link: ${opened.status} ${opened.headers.get('location')}`);
+        const { data: sendRow } = await db.from('review_request_sends').select('asked, clicks, review_link').eq('batch_id', token.split('.')[0]).single();
+        need(sendRow?.asked === 1 && sendRow?.clicks === 1 && sendRow?.review_link === opened.headers.get('location'), `the send's record: ${JSON.stringify(sendRow)}`);
+        const forged = await clickRoute.GET(request(`/r/${token.replace(/.$/, (c: string) => (c === '0' ? '1' : '0'))}`), { params: { token: token.replace(/.$/, (c: string) => (c === '0' ? '1' : '0')) } }) as Response;
+        need(forged.status === 404, `an altered link answered ${forged.status}`);
+
         const csv = ['email,first_name', `${RR_ADDRESSES[5]},Sam`, `${RR_ADDRESSES[1]},`, `${RR_ADDRESSES[6]},Jo`].join('\n');
         const pv = await shopRR({ action: 'preview', csv });
         const reasons = pv.data.rows.map((r: any) => r.reason);
@@ -1791,7 +1803,7 @@ describe('dummy run on staging', () => {
           const hashes = JSON.parse(stored).flat().filter(Boolean).map((r: any) => r.email_hash);
           need(!hashes.some((h: string) => con.text.includes(h)) && !RR_ADDRESSES.some((a) => con.text.includes(a)) && !/Sam|Jo\b/.test(con.text.replace(/"viewer":"[^"]*"/, '')), 'the console shows something from review requests');
         } finally { await db.from('funder_users').delete().eq('id', fu.id); delete process.env.TARKETT_CONSOLE_ENABLED; }
-        return `off: 404; sending off: a check only; no tick: refused; one customer: sent, reply-to the shop, button to its Google review link; a file: the one already asked and the one on the do-not-email list ("cannot be emailed") left out, 1 sent; codes only stored; the console shows none of it`;
+        return `off: 404; sending off: a check only; no tick: refused; one customer: sent, reply-to the shop, five stars and a button through the send's short link (opened once: counted, 302 to its Google review page; an altered link refused); a file: the one already asked and the one on the do-not-email list ("cannot be emailed") left out, 1 sent; codes only stored; the console shows none of it`;
       } finally { delete process.env.REVIEW_REQUESTS_SHOPS; delete process.env.REVIEW_REQUESTS; delete process.env.LEGAL_REGISTERED_ADDRESS; }
     });
 

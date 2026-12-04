@@ -334,6 +334,11 @@ export async function deletePhotoFilesForShops(
         if (error) removeFailed = error.message; else out.filesRemoved += batch.length;
       }
       if (removeFailed) { out.failed.push({ id, reason: `could not delete files: ${removeFailed}` }); continue; }
+      // The shop's logo for its review request emails (lib/shop-logo.ts), if it added one.
+      const logos = [`logos/${id}.png`, `logos/${id}.jpg`];
+      const { error: logoError } = await storage.from(PHOTO_BUCKET).remove(logos);
+      if (logoError && !isMissingBucket(logoError)) { out.failed.push({ id, reason: `could not delete the logo: ${logoError.message}` }); continue; }
+      await db.from('retailers').update({ logo_path: null, logo_updated_at: null }).eq('id', id);
       if (mayBeMore) { out.failed.push({ id, reason: 'more files than one pass can list; run again' }); continue; }
 
       if (opts.alsoDeleteRecords && tableExists) {

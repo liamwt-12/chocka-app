@@ -7,6 +7,7 @@ import VoiceSettings from '@/components/VoiceSettings';
 import { useState, useEffect, useCallback } from 'react';
 import { useTenant } from '@/lib/tenant-context';
 import { StellarAppPage } from '@/components/stellar/Home';
+import { StellarLogoSetting } from '@/components/stellar/LogoSetting';
 import { RoundIcon, EndMark } from '@/components/stellar/ui';
 
 const V = { bg:'#F0EDE8',card:'#FAFAF8',card2:'#F5F3EF',orange:'var(--brand-strong)',orangeLight:'var(--brand-strong-light)',green:'#2D7A4F',greenLight:'#E8F5EE',red:'#D93025',text:'#1A1A1A',textMid:'#555',textSoft:'#999',border:'rgba(0,0,0,0.07)',shadow:'0 2px 12px rgba(0,0,0,0.06)' };
@@ -113,6 +114,7 @@ export default function SettingsPage() {
             <h2 id="rr-h" className="sl-h2">Ask your customers for a review</h2>
             <p className="sl-p sl-muted">Send your own customers one email asking how their experience was, with a button to your Google listing.</p>
             <div><a className="sl-btn sl-btn--small sl-btn--quiet" href="/review-requests">Ask for reviews</a></div>
+            <StellarLogoSetting initialUrl={d.reviewRequestsLogo ?? null} />
           </section>
         )}
         <section className="sl-section"><ListingSettings cardStyle={{}} labelStyle={{}} /></section>

@@ -8,7 +8,7 @@ import { encryptSecret, isEncrypted, userTokenAad } from '@/lib/secrets';
 import { parseInviteRef } from '@/lib/invite-token';
 import { detectOwnership, type ConnectionStatus, type OwnershipResult } from '@/lib/ownership';
 import { releaseStaleClaim } from '@/lib/connection-reset';
-import { helpPath, type HelpReason } from '@/lib/connect-help';
+import { helpPath, helpAccountValue, HELP_ACCOUNT_COOKIE, HELP_ACCOUNT_MAX_AGE, type HelpReason } from '@/lib/connect-help';
 import { sendWelcomeOnce } from '@/lib/welcome';
 import { setSessionCookie } from '@/lib/session';
 
@@ -233,7 +233,7 @@ export async function GET(request: NextRequest) {
       if (!dest.startsWith('/connect-help')) await linkInviteToUser(parsedState.invite, existingUser.id, tenant.slug);
       if (dest === '/connected') await afterConnected(existingUser, tenant);
 
-      const response = NextResponse.redirect(new URL(dest, baseUrl));
+      const response = withHelpAccount(NextResponse.redirect(new URL(dest, baseUrl)), dest, userInfo.email, tenant.slug);
       setSessionCookie(response, existingUser.id);
       return response;
     }
@@ -263,7 +263,7 @@ export async function GET(request: NextRequest) {
       if (outcome.status === 'no_access') {
         if (expected) { await recordConnectionStatus(expected.retailerId, 'no_access', outcome.detail); await recordConnectIssue(expected.retailerId, 'no_listing'); }
         await revokeQuietly(tokens.refresh_token);
-        return NextResponse.redirect(new URL(helpPath('no_listing', parsedState.invite), baseUrl));
+        return withHelpAccount(NextResponse.redirect(new URL(helpPath('no_listing', parsedState.invite), baseUrl)), helpPath('no_listing', parsedState.invite), userInfo.email, tenant.slug);
       }
       // Clear a half-made account from an earlier attempt, so this one is not
       // turned away as "already claimed" (lib/connection-reset.ts). Only now,
@@ -437,7 +437,7 @@ export async function GET(request: NextRequest) {
     await linkInviteToUser(parsedState.invite, newUser.id, tenant.slug);
     if (dest === '/connected') await afterConnected(newUser, tenant);
 
-    const response = NextResponse.redirect(new URL(dest, baseUrl));
+    const response = withHelpAccount(NextResponse.redirect(new URL(dest, baseUrl)), dest, userInfo.email, tenant.slug);
     setSessionCookie(response, newUser.id);
     return response;
 
@@ -924,4 +924,16 @@ async function userBelongsToTenant(tenantId: string | null | undefined, slug: st
   if (!tenantId) return slug === PRIMARY_TENANT_SLUG;
   const { data } = await supabaseAdmin.from('tenants').select('id').eq('slug', slug).maybeSingle();
   return data?.id === tenantId;
+}
+
+/**
+ * On Stellar, when a shop is sent to a "no listing" page, remember (masked, signed,
+ * ten minutes) which Google account it used, so the page can say "You signed in as
+ * j…@gmail.com". Never in the address. Chocka is unchanged.
+ */
+function withHelpAccount(response: NextResponse, dest: string, email: string | null | undefined, tenantSlug: string): NextResponse {
+  if (tenantSlug !== 'stellar' || !(dest.startsWith('/connect-help?why=no_listing') || dest === '/no-profile')) return response;
+  const value = helpAccountValue(email);
+  if (value) response.cookies.set(HELP_ACCOUNT_COOKIE, value, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: HELP_ACCOUNT_MAX_AGE });
+  return response;
 }

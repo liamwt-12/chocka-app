@@ -11,7 +11,8 @@
 import { getRequestTenant } from '@/lib/tenant-request';
 import { supabaseAdmin } from '@/lib/supabase';
 import { parseInviteRef } from '@/lib/invite-token';
-import { HELP, isHelpReason } from '@/lib/connect-help';
+import { HELP, STELLAR_HELP, isHelpReason, readHelpAccount, HELP_ACCOUNT_COOKIE, splitForLink } from '@/lib/connect-help';
+import { cookies } from 'next/headers';
 import { StellarMessage } from '@/components/stellar/Message';
 
 async function shopFor(inviteRef: string | undefined): Promise<{ name: string; town: string | null } | null> {
@@ -22,6 +23,10 @@ async function shopFor(inviteRef: string | undefined): Promise<{ name: string; t
     const r: any = Array.isArray((data as any)?.retailers) ? (data as any).retailers[0] : (data as any)?.retailers;
     return r?.name ? { name: r.name, town: r.town ?? null } : null;
   } catch { return null; }
+}
+
+function withLinks(line: string) {
+  return <>{splitForLink(line).map((x, i) => (x.link ? <a key={i} className="sl-inline-link" href={x.link}>{x.text}</a> : <span key={i}>{x.text}</span>))}</>;
 }
 
 export default async function ConnectHelpPage({ searchParams }: { searchParams: { why?: string; invite?: string } }) {
@@ -35,12 +40,15 @@ export default async function ConnectHelpPage({ searchParams }: { searchParams: 
   const retry = inviteRef ? `/api/auth/callback/google?invite=${encodeURIComponent(inviteRef)}` : null;
 
   if (tenant.slug === 'stellar') {
+    const words = STELLAR_HELP[why];
+    // Which Google account was used, when the problem is the account (no listing, or a different one).
+    const account = why === 'no_listing' || why === 'wrong_account' ? readHelpAccount(cookies().get(HELP_ACCOUNT_COOKIE)?.value) : null;
     return (
       <StellarMessage
         eyebrow={shop ? `${shop.name}${shop.town ? `, ${shop.town}` : ''}` : undefined}
-        title={text.title}
-        lines={[text.what, ...text.next, ...(retry ? [] : ['Open the link in your invitation again to have another go.'])]}
-        action={retry ? { label: text.button, href: retry } : undefined}
+        title={words.title}
+        lines={[...(account ? [`You signed in as ${account}.`] : []), words.what, ...words.next, ...(retry || why === 'unknown' ? [] : ['Open the link in your invitation again to have another go.'])].map(withLinks)}
+        action={retry ? { label: words.button, href: retry } : undefined}
         help={<>Stuck? Write to <a className="sl-inline-link" href={`mailto:${tenant.supportEmail}`}>{tenant.supportEmail}</a>{tenant.fundedBy ? ` or ask your ${tenant.fundedBy} rep` : ''}. Tell us the name of your shop and we will help.</>}
       />
     );
