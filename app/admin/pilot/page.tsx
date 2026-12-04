@@ -29,7 +29,7 @@ const STATE_LABEL: Record<string, [string, string, string]> = {
 
 type Help = { key: string; label: string; live: boolean; needsHelp: boolean; severity: number; why: string; action: string; since: string | null; buttons: string[] };
 type Change = { id: string; when: string; what: string; before: string; after: string; source: string; status: string; undone: boolean; canUndo: boolean; whyNot: string | null };
-type Row = { working: { mode: string; label: string; paused: boolean; permissionOn: string | null; wordingVersion: string | null; postsOn: boolean; repliesOn: boolean } | null; help: Help; note: string | null; adSpendPence: number | null; adEndDate: string | null; firstLiveOn: string | null; excludedFromCount: boolean; id: string; name: string; town: string | null; contactEmail: string | null; source: string; state: string; detail: string; joinedAt: string | null; delisted: boolean; adStartDate: string | null; connection: { status: string; label: string; detail: string | null; checkedAt: string | null; nextStep: string | null } | null; voice: Voice | null; voiceUpdatedAt: string | null; voiceUpdatedBy: string | null; photos: { pending: number; approved: number } | null; inviteScore: InviteScore | null; review: { link: string; cardPath: string; pdfPath: string; source: 'connected' | 'baseline' } | null };
+type Row = { trialList?: boolean; working: { mode: string; label: string; paused: boolean; permissionOn: string | null; wordingVersion: string | null; postsOn: boolean; repliesOn: boolean } | null; help: Help; note: string | null; adSpendPence: number | null; adEndDate: string | null; firstLiveOn: string | null; excludedFromCount: boolean; id: string; name: string; town: string | null; contactEmail: string | null; source: string; state: string; detail: string; joinedAt: string | null; delisted: boolean; adStartDate: string | null; connection: { status: string; label: string; detail: string | null; checkedAt: string | null; nextStep: string | null } | null; voice: Voice | null; voiceUpdatedAt: string | null; voiceUpdatedBy: string | null; photos: { pending: number; approved: number } | null; inviteScore: InviteScore | null; review: { link: string; cardPath: string; pdfPath: string; source: 'connected' | 'baseline' } | null };
 type Voice = { tone: string | null; about: string | null; specialities: string[]; signOff: string | null; wordsToUse: string[]; wordsToAvoid: string[] };
 // The June score, for operators only: "62 · June public data", or "No June
 // score". Never for the invitation email or the shop. Decided on the server by
@@ -51,6 +51,7 @@ export default function PilotAdminPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState('');
   const [stateFilter, setStateFilter] = useState('');
+  const [trialOnly, setTrialOnly] = useState(false);
   const [minted, setMinted] = useState<Minted[]>([]);
   const [form, setForm] = useState({ name: '', town: '', contactEmail: '' });
   const [msg, setMsg] = useState('');
@@ -283,7 +284,8 @@ export default function PilotAdminPage() {
 
   const visible = useMemo(() => rows.filter((r) =>
     (!stateFilter || r.state === stateFilter) &&
-    (!filter || `${r.name} ${r.town ?? ''}`.toLowerCase().includes(filter.toLowerCase()))), [rows, filter, stateFilter]);
+    (!trialOnly || r.trialList) &&
+    (!filter || `${r.name} ${r.town ?? ''}`.toLowerCase().includes(filter.toLowerCase()))), [rows, filter, stateFilter, trialOnly]);
 
   if (!authed) {
     return (
@@ -560,6 +562,7 @@ export default function PilotAdminPage() {
         <div style={card}>
           <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
             <input placeholder="Search shop or town" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ ...input, flex: '1 1 200px' }} />
+            <button onClick={() => setTrialOnly(!trialOnly)} aria-pressed={trialOnly} title="Show only the shops on Tarkett's trial list" style={{ ...btn, background: trialOnly ? C.text : '#EEE', color: trialOnly ? '#fff' : C.text }}>Trial list only ({rows.filter((r) => r.trialList).length})</button>
             <button onClick={invite} disabled={busy || !selected.size} style={btn}>Generate links for {selected.size} selected</button>
             <button onClick={() => { if (window.confirm(`Make a link for each of the ${withoutLink.length} shops that do not have one?\n\nNothing is sent. You get one list to download.`)) inviteIds(withoutLink.map((r) => r.id)); }} disabled={busy || !withoutLink.length} style={{ ...btn, background: C.green }}>Generate links for all {withoutLink.length} without one</button>
             <button onClick={load} disabled={busy} style={{ ...btn, background: '#888' }}>Refresh</button>
@@ -582,7 +585,9 @@ export default function PilotAdminPage() {
                           const next = new Set(selected); e.target.checked ? next.add(r.id) : next.delete(r.id); setSelected(next);
                         }} />
                       </td>
-                      <td style={{ padding: 6 }}>{r.name}{r.source === 'admin' && <span style={{ color: C.soft }}> (added)</span>}{r.delisted && <span style={{ color: C.red }}> (delisted)</span>}</td>
+                      <td style={{ padding: 6 }}>{r.name}{r.source === 'admin' && <span style={{ color: C.soft }}> (added)</span>}{r.delisted && <span style={{ color: C.red }}> (delisted)</span>}
+                        {r.trialList && <span style={{ marginLeft: 6, background: '#E8E8E8', borderRadius: 999, padding: '1px 7px', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>Trial list</span>}
+                        <div><button onClick={() => act({ action: 'set_trial_list', retailerId: r.id, trialList: !r.trialList }, r.trialList ? `${r.name} is no longer marked as on the trial list.` : `${r.name} is marked as on the trial list.`)} disabled={busy} style={{ ...btn, background: 'transparent', color: C.mid, padding: '2px 0', fontSize: 12, textDecoration: 'underline' }}>{r.trialList ? 'Remove from trial list' : 'Add to trial list'}</button></div></td>
                       <td style={{ padding: 6, color: C.mid }}>{r.town || ''}</td>
                       <td style={{ padding: 6 }}><span style={{ background: bg, color: fg, borderRadius: 999, padding: '2px 8px', fontWeight: 600, whiteSpace: 'nowrap' }}>{label}</span>
                         {/* Only while the shop has not connected: the invitation is the only place this score is for. */}

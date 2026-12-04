@@ -1,3 +1,4 @@
+import { adminAuthorized } from '@/lib/admin-lockout';
 import { parseRepCsv } from '@/lib/console-extra';
 import { campaignsEnabled, parseCampaign, parseRegion, listCampaignsWithEffect } from '@/lib/campaign-data';
 import { NextRequest, NextResponse } from 'next/server';
@@ -21,7 +22,7 @@ import { emailPreview, EMAIL_PREVIEWS } from '@/lib/email-previews';
 import { loadBulkCards, cardsPdfFor } from '@/lib/review-card-data';
 import { inviteScoreForRetailer } from '@/lib/retailer-score';
 import {
-  verifyAdminAuth, validateNewRetailer, pilotStatus, mintInvites, parseAdStartDate,
+  validateNewRetailer, pilotStatus, mintInvites, parseAdStartDate,
   PILOT_TENANT_SLUG, MANUAL_SOURCE, type PilotInvite, type PilotUser,
 } from '@/lib/pilot';
 
@@ -37,6 +38,7 @@ import {
  * POST { action: 'readiness' }                           is everything in place to invite shops? (settings present, migrations applied)
  * POST { action: 'set_ad_spend', retailerId, spend, endDate? } optional ad spend in pounds, beside the ad start date
  * POST { action: 'set_excluded', retailerId, excluded }  leave a test or internal shop out of the monthly count
+ * POST { action: 'set_trial_list', retailerId, trialList } mark a shop as on Tarkett's trial list (or not)
  * POST { action: 'statement', month }                    live shops for a month, by name, with cap and credit
  * POST { action: 'changes', retailerId }                 what we have changed on a shop's listing
  * POST { action: 'undo_change', retailerId, changeId }   put one change back
@@ -51,7 +53,7 @@ import {
  */
 export async function POST(request: NextRequest) {
   if (!process.env.ADMIN_PASSWORD) return NextResponse.json({ error: 'Not configured' }, { status: 500 });
-  if (!verifyAdminAuth(request.headers.get('authorization'), process.env.ADMIN_PASSWORD)) {
+  if (!(await adminAuthorized(request, supabaseAdmin))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -255,6 +257,14 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ updated: { id: cur.id, adSpendPence: spend, adEndDate: end === undefined ? cur.ad_end_date : end } });
       }
 
+      case 'set_trial_list': {
+        // On Tarkett's trial list (Zurida's file), so the admin and the console can show it apart.
+        const { data, error } = await supabaseAdmin.from('retailers').update({ trial_list: body.trialList === true })
+          .eq('id', body.retailerId).eq('tenant_id', tenantRow.id).select('id');
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+        if (!data?.length) return NextResponse.json({ error: 'Retailer not found' }, { status: 404 });
+        return NextResponse.json({ trialList: body.trialList === true });
+      }
       case 'set_excluded': {
         // A test or internal shop that must never be in the monthly count.
         const { data, error } = await supabaseAdmin.from('retailers').update({ exclude_from_count: body.excluded === true })
@@ -364,7 +374,7 @@ function safeCardPdfPath(retailerId: string): string {
 async function list(tenantId: string) {
   const { data: retailers, error } = await supabaseAdmin
     .from('retailers')
-    .select('id, source, source_ref, name, town, contact_email, user_id, place_id, score, band, delisted_at, created_at, ad_start_date, ad_end_date, ad_spend_pence, first_live_on, exclude_from_count, scored_at, match_confidence, connection_status, connection_detail, connection_checked_at, connect_issue, connect_issue_at, invite_bounced_at, support_note, listing_confirmed_at, voice_profile, voice_updated_at, voice_updated_by')
+    .select('id, source, source_ref, name, town, contact_email, user_id, place_id, score, band, delisted_at, created_at, ad_start_date, ad_end_date, ad_spend_pence, first_live_on, exclude_from_count, trial_list, scored_at, match_confidence, connection_status, connection_detail, connection_checked_at, connect_issue, connect_issue_at, invite_bounced_at, support_note, listing_confirmed_at, voice_profile, voice_updated_at, voice_updated_by')
     .eq('tenant_id', tenantId)
     .order('name');
   if (error) throw error;
@@ -431,6 +441,7 @@ async function list(tenantId: string) {
       adSpendPence: r.ad_spend_pence ?? null,
       firstLiveOn: r.first_live_on ?? null,
       excludedFromCount: !!r.exclude_from_count,
+      trialList: !!r.trial_list,
       voice: readStoredVoice(r.voice_profile),
       voiceUpdatedAt: r.voice_updated_at ?? null,
       voiceUpdatedBy: r.voice_updated_by ?? null,

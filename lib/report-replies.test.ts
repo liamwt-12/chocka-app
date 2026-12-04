@@ -32,8 +32,10 @@ describe('replies counted for the monthly report', () => {
     const { db } = fakeDb({ change_log: { error: { message: 'down' } }, review_replies: { count: 1 } });
     expect(await repliesPosted(db, 'p1', 'a', 'b')).toBe(1);
   });
-  it('the report page uses it, and the monthly email uses it for Stellar only', () => {
+  it('the report page uses it, and the monthly email uses it for both brands (Chocka since release 8)', () => {
     expect(readFileSync(resolve(__dirname, 'report-data.ts'), 'utf8')).toMatch(/const replies = await repliesPosted\(db, profileId, fromIso, toIso\);/);
-    expect(readFileSync(resolve(__dirname, '../app/api/cron/monthly-report/route.ts'), 'utf8')).toMatch(/const reviewsReplied = t\.slug === 'stellar'\s*\? await repliesPosted\(supabaseAdmin, profile\.id,[^:]*: tableReplies;/);
+    const route = readFileSync(resolve(__dirname, '../app/api/cron/monthly-report/route.ts'), 'utf8');
+    expect(route).toMatch(/const reviewsReplied = await repliesPosted\(supabaseAdmin, profile\.id, lastMonth\.toISOString\(\), thisMonthStart\.toISOString\(\)\);/);
+    expect(route).not.toMatch(/tableReplies|t\.slug === 'stellar'\s*\? await repliesPosted/);
   });
 });

@@ -1,7 +1,8 @@
+import { adminAuthorized } from '@/lib/admin-lockout';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getTenantBySlug } from '@/lib/tenant';
-import { verifyAdminAuth, PILOT_TENANT_SLUG } from '@/lib/pilot';
+import { PILOT_TENANT_SLUG } from '@/lib/pilot';
 import { sendEmail } from '@/lib/email';
 import { supabaseStore, loadRequestShop } from '@/lib/review-requests-data';
 import { handleReviewRequestAction } from '@/lib/review-requests-admin';
@@ -20,7 +21,7 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   if (!process.env.ADMIN_PASSWORD) return NextResponse.json({ error: 'Not configured' }, { status: 500 });
-  if (!verifyAdminAuth(request.headers.get('authorization'), process.env.ADMIN_PASSWORD)) {
+  if (!(await adminAuthorized(request, supabaseAdmin))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   let body: any;

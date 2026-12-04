@@ -36,6 +36,8 @@ export interface ConsoleShop {
   name: string;
   town: string | null;
   pilotState: string;
+  /** On Tarkett's trial list (retailers.trial_list, release 8). */
+  trialList: boolean;
   /** Why a shop is not live yet, and what would help, in plain words. Null when it is live. */
   statusNote: { label: string; why: string; action: string } | null;
   /** Live, with nothing being done for it (posts and replies off, or paused). */
@@ -96,7 +98,7 @@ export const LEAGUE_RETAILER_COLUMNS = 'id, name, town, user_id, connection_stat
 export async function loadConsoleData(db: Db, tenantId: string, now: Date = new Date()): Promise<ConsoleData> {
   const { data: retailers, error } = await db
     .from('retailers')
-    .select(`${LEAGUE_RETAILER_COLUMNS}, region, ad_start_date, ad_spend_pence`)
+    .select(`${LEAGUE_RETAILER_COLUMNS}, region, trial_list, ad_start_date, ad_spend_pence`)
     .eq('tenant_id', tenantId)
     .order('name');
   if (error) throw error;
@@ -147,7 +149,7 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
       participating, joinedOn: null, scoreAtActivation: null, postsLast30: null, repliesLast30: null,
       actionsChange: null, viewsChange: null, improvement: null, adStartDate: participating ? r.ad_start_date ?? null : null,
       adSpend: participating && r.ad_spend_pence != null ? formatPounds(r.ad_spend_pence) : null, adChange: null,
-      region: r.region ?? null, rep: repById.get(r.id) ?? null,
+      region: r.region ?? null, rep: repById.get(r.id) ?? null, trialList: r.trial_list === true,
       latestScore: null, scoreMovement: null, rating: null, reviewCount: null, unanswered: null,
       accessLost: !!(user as any) && (user as any).token_status === 'invalid',
       held: r.connection_status && ['check_listing', 'waiting_google'].includes(r.connection_status) && !(r.connection_status === 'check_listing' && r.listing_confirmed_at) ? (ADMIN_LABELS[r.connection_status as ConnectionStatus] ?? r.connection_status) : null,

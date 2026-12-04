@@ -94,19 +94,11 @@ export async function GET(request: NextRequest) {
           .gte('published_at', lastMonth.toISOString())
           .lt('published_at', thisMonthStart.toISOString());
 
-        // Count reviews replied last month (join through reviews to scope by profile)
-        const { count: tableReplies } = await supabaseAdmin
-          .from('review_replies')
-          .select('id, reviews!inner(profile_id)', { count: 'exact', head: true })
-          .eq('reviews.profile_id', profile.id)
-          .eq('status', 'published')
-          .gte('published_at', lastMonth.toISOString())
-          .lt('published_at', thisMonthStart.toISOString());
-        // Stellar counts every reply we posted, from the change log (the same as its
-        // report page). Chocka's count is unchanged.
-        const reviewsReplied = t.slug === 'stellar'
-          ? await repliesPosted(supabaseAdmin, profile.id, lastMonth.toISOString(), thisMonthStart.toISOString())
-          : tableReplies;
+        // Every reply we posted last month, from the change log, for both brands (release 8;
+        // Stellar since release 5). Replies approved while a shop is being set up go to
+        // Google directly and are only in the change log, so the review_replies table
+        // missed them. Falls back to that table if the change log cannot be read.
+        const reviewsReplied = await repliesPosted(supabaseAdmin, profile.id, lastMonth.toISOString(), thisMonthStart.toISOString());
 
         // Last calendar month, summed day by day from daily_metrics. This used to
         // add up weekly_stats rows that each held a rolling 28-day total, which

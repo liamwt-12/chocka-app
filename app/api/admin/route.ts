@@ -1,6 +1,6 @@
+import { adminAuthorized } from '@/lib/admin-lockout';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { verifyAdminAuth } from '@/lib/pilot';
 
 export async function POST(request: NextRequest) {
   // Read per request, not once when the module loads, and compared in constant
@@ -8,7 +8,7 @@ export async function POST(request: NextRequest) {
   // `!==` answered a fraction faster the earlier a guess went wrong, which is
   // the kind of hint a password check should not give.
   if (!process.env.ADMIN_PASSWORD) return NextResponse.json({ error: 'Not configured' }, { status: 500 });
-  if (!verifyAdminAuth(request.headers.get('authorization'), process.env.ADMIN_PASSWORD)) {
+  if (!(await adminAuthorized(request, supabaseAdmin))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

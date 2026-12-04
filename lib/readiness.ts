@@ -39,7 +39,8 @@ const REQUIRED: Array<[string, string, string]> = [
 export function settingChecks(env: Env = process.env): Check[] {
   const out: Check[] = REQUIRED.map(([k, label, why]) => ({ key: k, label, ok: set(env, k), detail: set(env, k) ? 'Set.' : `${k} is not set. ${why}` }));
   const admin = env.ADMIN_PASSWORD || '';
-  out.push({ key: 'ADMIN_PASSWORD', label: 'Admin password', ok: admin.length >= 16, detail: admin.length >= 16 ? 'Set.' : admin ? 'Set, but shorter than 16 characters. Use a long random one.' : 'Not set.' });
+  // 8 or more since release 8: the lockout on failed sign-ins (lib/admin-lockout.ts) is what protects it.
+  out.push({ key: 'ADMIN_PASSWORD', label: 'Admin password', ok: admin.length >= 8, detail: admin.length >= 8 ? 'Set. Failed sign-ins are locked out (10 tries in 15 minutes from one address, 100 in an hour from anywhere), which is what protects it.' : admin ? 'Set, but shorter than 8 characters. Use a longer one.' : 'Not set.' });
   out.push({ key: 'RESEND_API_KEY', label: 'Email can be sent', ok: set(env, 'RESEND_API_KEY') ? true : null, detail: set(env, 'RESEND_API_KEY') ? 'Set.' : 'Not set. Nothing can be emailed (the welcome email, the Friday preview, the monthly report).' });
 
   // Safety switches. Not right or wrong: shown so nothing is on by surprise.
@@ -113,6 +114,8 @@ export const SCHEMA_PROBES: Array<{ migration: string; label: string; table: str
   { migration: '20261124140000_campaign_posts', label: 'Campaign posts on shops', table: 'scheduled_posts', columns: 'campaign_brief_id' },
   { migration: '20261204100000_shop_logo', label: 'Shop logos on review request emails', table: 'retailers', columns: 'logo_path, logo_updated_at' },
   { migration: '20261204110000_review_request_sends', label: 'Review request sends (counts only)', table: 'review_request_sends', columns: 'batch_id, retailer_id, asked, clicks' },
+  { migration: '20261205100000_admin_auth_failures', label: 'Lockout on failed admin sign-ins', table: 'admin_auth_failures', columns: 'id, ip_hash, created_at' },
+  { migration: '20261205110000_retailer_trial_list', label: 'Trial list shops', table: 'retailers', columns: 'trial_list' },
   { migration: '20261124140000_campaign_posts', label: 'Campaign post opt-in', table: 'users', columns: 'campaign_posts_opt_in' },
   { migration: '20261124130000_console_v2', label: 'Console audit log', table: 'console_views', columns: 'funder_user_id, tenant_id, view, viewed_at' },
   { migration: '20261124130000_console_v2', label: 'Reps for shops', table: 'shop_reps', columns: 'retailer_id, tenant_id, rep_name, rep_email' },

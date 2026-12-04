@@ -425,7 +425,7 @@ describe('where it lives', () => {
   it('the pilot route still sends nothing; review requests have their own route', () => {
     expect(src('../app/api/admin/pilot/route.ts')).not.toMatch(/sendEmail|review-requests/);
     const route = src('../app/api/admin/review-requests/route.ts');
-    expect(route).toMatch(/verifyAdminAuth\(/);
+    expect(route).toMatch(/adminAuthorized\(request, supabaseAdmin\)/);
     expect(route).toMatch(/handleReviewRequestAction\(/);
   });
 });

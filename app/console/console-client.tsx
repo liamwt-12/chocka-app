@@ -35,6 +35,7 @@ export default function ConsoleClient({ view }: { view: View }) {
   const [email, setEmail] = useState('');
   const [msg, setMsg] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 });
+  const [group, setGroup] = useState<'all' | 'trial' | 'other'>('all');
   const [camp, setCamp] = useState({ name: '', regions: '', startDate: '', endDate: '', spend: '' });
   const [campMsg, setCampMsg] = useState('');
   const [brief, setBrief] = useState({ body: '', regions: '', postOn: '' });
@@ -83,8 +84,8 @@ export default function ConsoleClient({ view }: { view: View }) {
   const shops = useMemo(() => {
     if (!data) return [];
     const val = (s: any): any => ({ name: s.name, region: s.region || '', rep: s.rep || '', state: STATE[s.pilotState] || s.pilotState, start: s.scoreAtActivation ?? -1, now: s.latestScore ?? -1, move: s.scoreMovement ?? -999, rating: s.rating ?? -1, actions: s.actionsChange ?? -999 } as any)[sort.key];
-    return [...data.shops].sort((a: any, b: any) => { const x = val(a), y = val(b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sort.dir; });
-  }, [data, sort]);
+    return [...data.shops].filter((s: any) => group === 'all' || (group === 'trial') === !!s.trialList).sort((a: any, b: any) => { const x = val(a), y = val(b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sort.dir; });
+  }, [data, sort, group]);
 
   if (needLogin) return (
     <Shell>
@@ -250,11 +251,16 @@ export default function ConsoleClient({ view }: { view: View }) {
       <section className="sl-section">
         <h2 className="sl-h2">Every shop</h2>
         <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Press a column to sort. Scores and figures only for shops that have joined. &ldquo;Actions on last year&rdquo; is calls, website clicks and direction requests in the latest four weeks against the same four weeks last year. &ldquo;Change alongside the ads&rdquo; compares the four weeks after the ads started with the same four weeks last year, against shops with no ads. It shows what changed, not what caused it.</p>
+        <div className="sl-seg" role="group" aria-label="Which shops" style={{ marginTop: 12 }}>
+          {([['all', `All shops (${data.shops.length})`], ['trial', `Trial list (${data.shops.filter((x: any) => x.trialList).length})`], ['other', `Other shops (${data.shops.filter((x: any) => !x.trialList).length})`]] as const).map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={group === k} onClick={() => setGroup(k)}>{l}</button>
+          ))}
+        </div>
         <div className="sl-table-wrap"><table className="sl-table">
           <thead><tr>{th('Shop', 'name')}{th('Region', 'region')}{th('Rep', 'rep')}{th('Status', 'state')}{th('Score at joining', 'start')}{th('Score now', 'now')}{th('Movement', 'move')}{th('Google rating', 'rating')}{th('Actions on last year', 'actions')}<th scope="col">Posts, 30 days</th><th scope="col">Replies, 30 days</th><th scope="col">Ads from</th><th scope="col">Ad spend</th><th scope="col">Change alongside the ads</th></tr></thead>
           <tbody>{shops.map((x: any) => (
             <tr key={x.retailerId}>
-              <th scope="row">{x.name}{x.town ? <span className="sl-muted">, {x.town}</span> : null}</th>
+              <th scope="row">{x.name}{x.town ? <span className="sl-muted">, {x.town}</span> : null}{x.trialList ? <><br /><span className="sl-muted">Trial list</span></> : null}</th>
               <td>{x.region || ''}</td><td>{x.rep || ''}</td>
               <td>{STATE[x.pilotState] || x.pilotState}{x.statusNote ? <><br /><span className="sl-muted">{x.statusNote.label}</span></> : null}</td>
               <td>{x.scoreAtActivation ?? ''}</td><td>{x.latestScore ?? ''}</td>
