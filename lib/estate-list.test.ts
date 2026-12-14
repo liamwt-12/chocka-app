@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
-import { listStatusOf, parseListStatus, inviteLinksOpen, listRefusal, onConsole, onAdminList, csvCell, perRepCsvs, repFileName, validateContact, REP_CSV_HEADER, NO_REP } from './estate-list';
+import { listStatusOf, parseListStatus, inviteLinksOpen, listRefusal, onConsole, onAdminList, csvCell, perRepCsvs, allLinksCsv, repFileName, validateContact, REP_CSV_HEADER, NO_REP } from './estate-list';
+
+/** Every console.log/error/warn call in a file, whole statement (up to 400 characters), for the "never logs" checks. */
+const logCalls = (text: string) => Array.from(text.matchAll(/console\.(log|error|warn|info)\(/g)).map((m) => text.slice(m.index!, m.index! + 400).split(/;\s*\n/)[0]);
 
 const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -82,8 +85,53 @@ describe('the per-rep link files', () => {
     expect(page).toMatch(/perRepCsvs\(minted/);
     expect(page).not.toMatch(/call\(\{[^}]*csv/);
     expect(page).toMatch(/cannot be made again/);
+    // Whole log statements, server and page: none mentions a link, the results, a token or a contact detail.
+    for (const f of ['app/api/admin/pilot/route.ts', 'app/admin/pilot/page.tsx', 'lib/pilot.ts', 'lib/estate-list.ts', 'lib/connection-reset.ts']) {
+      for (const call of logCalls(src(f))) expect(call, f).not.toMatch(/\bresults\b|\.link\b|\blink:|token\b(?!_)|contact_?[eE]mail|contactName|contact_name|minted|repFiles|csv/);
+    }
+  });
+});
+
+describe('the one combined file (Zurida sends all the links herself)', () => {
+  const shops = new Map([
+    ['a', { name: 'Zed Floors', rep: 'Rep Two', contactName: 'Z', contactEmail: 'z@shop.example' }],
+    ['b', { name: 'Alpha Floors', rep: 'Rep Two', contactName: 'A', contactEmail: 'a@shop.example' }],
+    ['c', { name: 'Mid Floors', rep: 'Rep One', contactName: 'M', contactEmail: 'm@shop.example' }],
+    ['d', { name: 'No Rep Floors', rep: null, contactName: null, contactEmail: null }],
+  ]);
+  const minted = ['a', 'b', 'c', 'd'].map((id) => ({ retailerId: id, ok: true, link: `https://app.example/invite/${id.toUpperCase()}`, expiresAt: '2027-01-13T10:00:00.000Z' }))
+    .concat([{ retailerId: 'x', ok: false } as any]);
+  it('every link in one file, sorted by rep then shop, shops without a rep last, the same six columns', () => {
+    const lines = allLinksCsv(minted, shops).split('\n');
+    expect(lines[0]).toBe(REP_CSV_HEADER);
+    expect(lines.slice(1).map((l) => l.split('","')[0].slice(1) + '|' + l.split('","')[1])).toEqual(['Mid Floors|Rep One', 'Alpha Floors|Rep Two', 'Zed Floors|Rep Two', `No Rep Floors|${NO_REP}`]);
+    expect(lines).toHaveLength(5);
+    for (const l of lines.slice(1)) expect(l.split('","')).toHaveLength(6);
+  });
+  it('is the main download, the per-rep files stay as an option, all built in the browser when the links are made', () => {
+    const page = src('app/admin/pilot/page.tsx');
+    expect(page).toMatch(/const downloadAllLinks = \(\) => saveFile\(allLinksCsv\(minted,/);
+    expect(page).toMatch(/Download all \{repFiles\.reduce/);
+    expect(page).toMatch(/or one file per rep:/);
+    expect(page).not.toMatch(/call\(\{[^}]*(csv|allLinks)/);
+  });
+  it('links on screen are added to, never replaced, and leaving the page asks first', () => {
+    const page = src('app/admin/pilot/page.tsx');
+    expect(page).toMatch(/const all: Minted\[\] = minted\.slice\(\);/);
+    expect(page).not.toMatch(/setMinted\(d\.results\)|setMinted\(\(d as any\)\.results\)/);
+    expect(page).toMatch(/addEventListener\('beforeunload', warn\)/);
+  });
+});
+
+describe('list status changes in /admin/pilot', () => {
+  it('a shop with a live link cannot be put on hold or taken off', () => {
     const route = src('app/api/admin/pilot/route.ts');
-    expect(route).not.toMatch(/console\.(log|error|warn)\([^)]*(\bresults\b|\.link\b|token|contact_email|contactEmail)/);
+    const block = route.slice(route.indexOf("case 'set_list_status'"), route.indexOf("case 'set_rep'"));
+    expect(block).toMatch(/if \(status !== 'on'\)/);
+    expect(block).toMatch(/This shop has a live link\. Revoke it first/);
+  });
+  it('changing a rep clears the old rep\'s email', () => {
+    expect(src('app/api/admin/pilot/route.ts')).toMatch(/rep_name: rep, rep_email: null/);
   });
 });
 

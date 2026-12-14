@@ -121,6 +121,8 @@ export async function mintInvites(
   appUrl: string,
   now: Date = new Date(),
   ttlDays: number = DEFAULT_TTL_DAYS,
+  /** "New link" for one shop: a live link is withdrawn, but only once the guards have passed, so a refusal never leaves the shop with none. */
+  opts: { replaceLive?: boolean } = {},
 ): Promise<MintResult[]> {
   const ids = Array.from(new Set(retailerIds.filter((x) => typeof x === 'string' && x)));
   if (ids.length === 0) return [];
@@ -139,7 +141,7 @@ export async function mintInvites(
 
     const { data: pending } = await db.from('retailer_invites').select('id, expires_at').eq('retailer_id', id).eq('status', 'pending');
     const live = (pending || []).filter((p: any) => !isInviteExpired(p.expires_at, now));
-    if (live.length) {
+    if (live.length && !opts.replaceLive) {
       results.push({ retailerId: id, name: r.name, ok: false, error: `already has a valid link (until ${String(live[0].expires_at).slice(0, 10)}); revoke it first` });
       continue;
     }

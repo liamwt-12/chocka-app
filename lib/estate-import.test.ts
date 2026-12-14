@@ -84,6 +84,16 @@ describe('tidying', () => {
     expect(at('EH1 1AA')).toBe('Scotland');
     expect(at('TD15 1AA')).toBe('England/Wales');
     expect(at('NE1 1AA')).toBe('England/Wales');
+    // Review fix: Irish shops whose postcode cell holds a place name or a short district are still Irish.
+    expect(at('Dublin 4')).toBe('Ireland');
+    expect(at('D4')).toBe('Ireland');
+    expect(at('D4', 'Co. Dublin')).toBe('Ireland');
+    expect(at('', '')).toBe('England/Wales');
+    expect(at('XYZ')).toBe('Unknown');
+  });
+  it('a postcode that is neither UK nor Eircode, with nothing Irish beside it, stops the plan by row number', () => {
+    const p = buildImportPlan([shop(7, { name: 'Odd Postcode Floors', town: 'Nowhere', postcode: 'ABC 123' })], [], {});
+    expect(p.errors.join(' ')).toMatch(/File row 7 has a postcode that is neither a UK postcode nor an Eircode/);
   });
   it('counts the file problems without naming anyone', () => {
     const p = fileProblems([shop(3, { name: '(LVT) A', email: '' }), shop(4, { name: 'B', email: 'bad@', forename: '' }), shop(5, { name: 'C', email: 'c@c.co.uk' }), shop(6, { name: 'D', email: 'd@d.co.uk', postcode: 'BT1 1AA' })]);
@@ -109,6 +119,11 @@ describe('matching', () => {
     const m = matchShops([shop(3, { name: 'OAK FLOORING', town: 'Leeds', email: 'jo@oakfloors.example' }), shop(4, { name: 'Zebra Tiles', town: 'Truro' })], records);
     expect(m[0]).toMatchObject({ kind: 'confident', recordId: 'r1', domainMatch: true });
     expect(m[1].kind).toBe('none');
+  });
+  it('towns match as whole words: Hull is not Solihull', () => {
+    const m = matchShops([shop(3, { name: 'Oak Flooring', town: 'Hull' })], [{ id: 's', name: 'Oak Flooring Ltd', town: 'Solihull', contact_email: null }]);
+    expect(m[0].townMatch).toBe(false);
+    expect(matchShops([shop(3, { name: 'Oak Flooring', town: 'Hull' })], [{ id: 'h', name: 'Oak Flooring Ltd', town: 'Kingston upon Hull', contact_email: null }])[0].townMatch).toBe(true);
   });
   it('free-mail addresses are never evidence', () => {
     const m = matchShops([shop(3, { name: 'Nothing Alike', town: 'Truro', email: 'x@gmail.com' })], [{ id: 'g', name: 'Other', town: 'Bath', contact_email: 'y@gmail.com' }]);

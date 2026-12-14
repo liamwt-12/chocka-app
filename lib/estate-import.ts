@@ -183,7 +183,8 @@ export function cleanEmail(raw: string): { email: string | null; problem: 'missi
   return { email: s, problem: null, repaired: s !== original.toLowerCase() };
 }
 
-export type Nation = 'Ireland' | 'Northern Ireland' | 'Isle of Man' | 'Scotland' | 'England/Wales';
+export type Nation = 'Ireland' | 'Northern Ireland' | 'Isle of Man' | 'Scotland' | 'England/Wales' | 'Unknown';
+const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/;
 const SCOT = /^(AB|DD|DG|EH|FK|G|HS|IV|KA|KW|KY|ML|PA|PH|TD|ZE)\d/;
 const IRISH_COUNTIES = /\b(dublin|cork|galway|kerry|limerick|wexford|wicklow|kildare|meath|ireland|eire|donegal|mayo|sligo|clare|tipperary|waterford|kilkenny|louth|westmeath|offaly|laois|cavan|monaghan|roscommon|leitrim|longford|carlow)\b/;
 export function nationOf(x: Pick<FileShop, 'postcode' | 'county' | 'town' | 'address2'>): Nation {
@@ -191,9 +192,12 @@ export function nationOf(x: Pick<FileShop, 'postcode' | 'county' | 'town' | 'add
   const place = `${x.county} ${x.town} ${x.address2}`.toLowerCase();
   if (p.startsWith('BT')) return 'Northern Ireland';
   if (p.startsWith('IM')) return 'Isle of Man';
-  if (/^[ACDEFHKNPRTVWXY]\d{2}[0-9A-Z]{4}$/.test(p) || (!p && IRISH_COUNTIES.test(place))) return 'Ireland';
-  if (SCOT.test(p) && !p.startsWith('TD15') && !p.startsWith('TD12')) return 'Scotland';
-  return 'England/Wales';
+  // An Eircode, or a Dublin postal district (D1 to D24, D6W): no UK postcode area is a bare "D".
+  if (/^[ACDEFHKNPRTVWXY]\d{2}[0-9A-Z]{4}$/.test(p) || /^D\d{1,2}W?$/.test(p)) return 'Ireland';
+  if (UK_POSTCODE.test(p)) return SCOT.test(p) && !p.startsWith('TD15') && !p.startsWith('TD12') ? 'Scotland' : 'England/Wales';
+  // Not a UK postcode or an Eircode ("Dublin 4", "D4", a typo, or nothing): go by the county and town words.
+  if (IRISH_COUNTIES.test(`${place} ${x.postcode.toLowerCase()}`)) return 'Ireland';
+  return p ? 'Unknown' : 'England/Wales';
 }
 
 // ── Matching (the same rules as the 14 Dec matching run) ─────────────────────
@@ -267,7 +271,8 @@ export function matchShops(shops: FileShop[], records: ShopRecord[]): Match[] {
     const scored = recs.map((c) => {
       let nm = xc && c.core ? similarity(xc, c.core) : 0;
       if (xn === c.norm) nm = 1;
-      const tw = !!xt && !!c.town && (c.town.includes(xt) || xt.includes(c.town));
+      // Whole words only: "Hull" must not match "Solihull".
+      const tw = !!xt && !!c.town && (` ${c.town} `.includes(` ${xt} `) || ` ${xt} `.includes(` ${c.town} `));
       const dm = Array.from(xd).some((d) => c.doms.has(d));
       return { sc: nm + (tw ? 0.5 : 0) + (dm ? 0.8 : 0), nm, tw, dm, id: c.r.id };
     }).sort((p, q) => q.sc - p.sc);
@@ -337,6 +342,8 @@ export function buildImportPlan(shops: FileShop[], records: ShopRecord[], decisi
     else inserts.push({ fileRow: s.fileRow, name: cleanBusinessName(s.name), town: s.town || null, nation, ...base });
   }
 
+  // A postcode that is neither a UK postcode nor an Eircode, with nothing Irish beside it: check it by hand.
+  for (const s of shops) if (nationOf(s) === 'Unknown') errors.push(`File row ${s.fileRow} has a postcode that is neither a UK postcode nor an Eircode: correct it in the file.`);
   // No record may be matched twice.
   const byRecord = new Map<string, number[]>();
   for (const u of updates) byRecord.set(u.recordId, [...(byRecord.get(u.recordId) || []), u.fileRow]);

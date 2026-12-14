@@ -195,7 +195,7 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
       // (review replies and post text sit there). A failed read leaves the summary blank, nothing else.
       try {
         const { data: changeRows, error: changeError } = await db.from('change_log').select(CHANGE_SUMMARY_COLUMNS)
-          .eq('profile_id', profileId).eq('status', 'applied').is('reverted_at', null).gte('created_at', since30).order('created_at', { ascending: false }).limit(200);
+          .eq('profile_id', profileId).eq('status', 'applied').neq('source', 'revert').is('reverted_at', null).gte('created_at', since30).order('created_at', { ascending: false }).limit(200);
         shop.changes = changeError ? null : summariseChanges(changeRows || [], shop.postsLast30, shop.repliesLast30);
       } catch { shop.changes = null; }
       // The latest four weeks, the same four weeks last year, and the weeks before joining (lib/league.ts).

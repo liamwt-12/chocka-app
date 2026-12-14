@@ -20,7 +20,8 @@
  * naming a row or record that does not exist stops the run before anything is written.
  */
 import { readFileSync, writeFileSync, existsSync } from 'fs';
-import { resolve, sep } from 'path';
+import { resolve, sep, dirname } from 'path';
+import { spawnSync } from 'child_process';
 import { createClient } from '@supabase/supabase-js';
 import { readTable, fileShops, buildImportPlan, buildHidePlan, fileProblems, planFingerprint, type ShopRecord } from '../lib/estate-import';
 import { isInviteExpired } from '../lib/invite-token';
@@ -35,9 +36,17 @@ function fail(msg: string): never { console.error(`STOPPED: ${msg}`); process.ex
 function outsideRepo(p: string | undefined, what: string): string {
   if (!p) fail(`${what} is required with --commit.`);
   const abs = resolve(p);
-  if (abs === REPO || abs.startsWith(REPO + sep)) fail(`${what} must be outside the repo (it holds contact details).`);
+  if (insideARepo(abs)) fail(`${what} must be outside every repo (it holds contact details).`);
   if (existsSync(abs)) fail(`${what} already exists; give a new file name so nothing is overwritten.`);
   return abs;
+}
+/** Inside this repo (any capitals: the disk ignores case) or inside any git work tree at all. */
+function insideARepo(abs: string): boolean {
+  const a = abs.toLowerCase(), r = REPO.toLowerCase();
+  if (a === r || a.startsWith(r + sep)) return true;
+  let dir = dirname(abs);
+  while (!existsSync(dir) && dir !== dirname(dir)) dir = dirname(dir);
+  return spawnSync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf8' }).stdout.trim() === 'true';
 }
 const print = (title: string, o: Record<string, number>) => { console.log(title); for (const [k, v] of Object.entries(o)) console.log(`  ${k.padEnd(26)} ${v}`); };
 
@@ -54,8 +63,11 @@ async function main() {
     const { data: recs, error } = await db.from('retailers').select('id, name, town, contact_email, contact_name, user_id, list_status, listed_at').eq('tenant_id', tenant.id);
     if (error) fail(`could not read the shop records: ${error.message}`);
     const ids = (recs || []).map((r: any) => r.id);
-    const { data: invites } = await db.from('retailer_invites').select('retailer_id, email, status, expires_at').in('retailer_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
-    const { data: reps } = await db.from('shop_reps').select('retailer_id, rep_name, rep_email').eq('tenant_id', tenant.id);
+    // Every read must succeed: a silent failure would make shops with live links look safe to hide, or lose reps on undo.
+    const { data: invites, error: invError } = await db.from('retailer_invites').select('retailer_id, email, status, expires_at').in('retailer_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
+    if (invError) fail(`could not read the invites: ${invError.message}`);
+    const { data: reps, error: repError } = await db.from('shop_reps').select('retailer_id, rep_name, rep_email').eq('tenant_id', tenant.id);
+    if (repError) fail(`could not read the reps: ${repError.message}`);
     const now = new Date();
     const records = (recs || []).map((r: any) => {
       const inv = (invites || []).filter((i: any) => i.retailer_id === r.id);
@@ -67,7 +79,7 @@ async function main() {
   if (mode === 'import') {
     const file = args[1];
     if (!file || !existsSync(file)) fail('Give the spreadsheet path as the second argument.');
-    if (resolve(file).startsWith(REPO + sep)) fail('The spreadsheet must not be inside the repo.');
+    if (insideARepo(resolve(file))) fail('The spreadsheet must not be inside any repo.');
     const decisionsPath = flag('--decisions');
     if (!decisionsPath || !existsSync(decisionsPath)) fail('Give --decisions <file.json> (your decisions on the uncertain rows).');
     const shops = fileShops(readTable(readFileSync(file), file));
@@ -101,7 +113,7 @@ async function main() {
         const { error } = await db.from('retailers').update(patch).eq('id', u.recordId).eq('tenant_id', tenant.id);
         if (error) throw new Error(`update failed at file row ${u.fileRow}: ${error.message}`);
         if (u.rep) {
-          const { error: e2 } = await db.from('shop_reps').upsert({ retailer_id: u.recordId, tenant_id: tenant.id, rep_name: u.rep.slice(0, 120), updated_at: now });
+          const { error: e2 } = await db.from('shop_reps').upsert({ retailer_id: u.recordId, tenant_id: tenant.id, rep_name: u.rep.slice(0, 120), rep_email: reps.get(u.recordId)?.rep_name === u.rep.slice(0, 120) ? reps.get(u.recordId)?.rep_email ?? null : null, updated_at: now });
           if (e2) throw new Error(`rep not saved at file row ${u.fileRow}: ${e2.message}`);
         }
         done++;
@@ -114,7 +126,7 @@ async function main() {
         if (error || !data) throw new Error(`add failed at file row ${i.fileRow}: ${error?.message}`);
         undo.inserted.push(data.id); save();
         if (i.rep) {
-          const { error: e2 } = await db.from('shop_reps').upsert({ retailer_id: data.id, tenant_id: tenant.id, rep_name: i.rep.slice(0, 120), updated_at: now });
+          const { error: e2 } = await db.from('shop_reps').upsert({ retailer_id: data.id, tenant_id: tenant.id, rep_name: i.rep.slice(0, 120), rep_email: null, updated_at: now });
           if (e2) throw new Error(`rep not saved at file row ${i.fileRow}: ${e2.message}`);
         }
         done++;
@@ -153,7 +165,9 @@ async function main() {
   if (u.kind === 'hide') {
     console.log(`Undo of hide: ${u.hidden.length} records go back to how they were.`);
     if (!commit) { console.log('DRY RUN: add --commit to restore.'); return; }
-    for (const h of u.hidden) await db.from('retailers').update({ list_status: h.before ?? 'on' }).eq('id', h.id).eq('tenant_id', u.tenantId);
+    let failed = 0;
+    for (const h of u.hidden) { const { error } = await db.from('retailers').update({ list_status: h.before ?? 'on' }).eq('id', h.id).eq('tenant_id', u.tenantId); if (error) failed++; }
+    if (failed) fail(`${failed} of ${u.hidden.length} records could not be restored. Run the undo again.`);
     console.log('Restored.');
     return;
   }
@@ -162,12 +176,16 @@ async function main() {
   const blocked = u.inserted.filter((id: string) => { const r: any = records.find((x: any) => x.id === id); return r && (r.user_id || r.invite_count); });
   console.log(`Undo of import: ${u.updated.length} records restored, ${u.inserted.length - blocked.length} added records removed, ${blocked.length} added records kept (they have a link or an account: decide by hand).`);
   if (!commit) { console.log('DRY RUN: add --commit to restore.'); return; }
+  // Every write is checked; the undo can be run again safely if any fails.
+  let failed = 0;
+  const ok = (r: { error: any }) => { if (r.error) failed++; };
   for (const x of u.updated) {
-    await db.from('retailers').update(x.before).eq('id', x.id).eq('tenant_id', u.tenantId);
-    if (x.repBefore) await db.from('shop_reps').upsert(x.repBefore.tenant_id ? x.repBefore : { ...x.repBefore, tenant_id: u.tenantId });
-    else await db.from('shop_reps').delete().eq('retailer_id', x.id);
+    ok(await db.from('retailers').update(x.before).eq('id', x.id).eq('tenant_id', u.tenantId));
+    if (x.repBefore) ok(await db.from('shop_reps').upsert(x.repBefore.tenant_id ? x.repBefore : { ...x.repBefore, tenant_id: u.tenantId }));
+    else ok(await db.from('shop_reps').delete().eq('retailer_id', x.id));
   }
-  for (const id of u.inserted) if (!blocked.includes(id)) { await db.from('shop_reps').delete().eq('retailer_id', id); await db.from('retailers').delete().eq('id', id).eq('tenant_id', u.tenantId); }
+  for (const id of u.inserted) if (!blocked.includes(id)) { ok(await db.from('shop_reps').delete().eq('retailer_id', id)); ok(await db.from('retailers').delete().eq('id', id).eq('tenant_id', u.tenantId)); }
+  if (failed) fail(`${failed} write(s) failed. Nothing is lost: run the undo again.`);
   console.log('Restored.');
 }
 

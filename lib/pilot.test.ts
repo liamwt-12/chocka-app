@@ -177,3 +177,33 @@ describe('link guards', () => {
     expect(guard).toBeLessThan(script.indexOf("from('retailer_invites')\n    .insert"));
   });
 });
+
+describe('"New link" for one shop (review fix, 14 Dec 2026)', () => {
+  const shop = (id: string, extra: any = {}) => ({ id, tenant_id: 't', name: `Shop ${id}`, contact_email: `${id}@shop.example`, user_id: null, ...extra });
+  const live = { id: 'i1', retailer_id: 'a', status: 'pending', expires_at: '2027-01-20T00:00:00Z' };
+  it('replaces a live link only once the guards pass', async () => {
+    const db = fakeDb([shop('a', { list_status: 'on' })], [{ ...live }]);
+    const res = await mintInvites(db, ['a'], 'https://x', NOW, undefined, { replaceLive: true });
+    expect(res[0].ok).toBe(true);
+    expect(db.tables.retailer_invites.find((i: any) => i.id === 'i1').status).toBe('revoked');
+  });
+  it('with links switched off, or the shop on hold, the live link is left working', async () => {
+    delete process.env.INVITE_LINKS_OPEN;
+    const off = fakeDb([shop('a', { list_status: 'on' })], [{ ...live }]);
+    expect((await mintInvites(off, ['a'], 'https://x', NOW, undefined, { replaceLive: true }))[0].ok).toBe(false);
+    expect(off.tables.retailer_invites.find((i: any) => i.id === 'i1').status).toBe('pending');
+    process.env.INVITE_LINKS_OPEN = 'on';
+    const hold = fakeDb([shop('a', { list_status: 'hold' })], [{ ...live }]);
+    expect((await mintInvites(hold, ['a'], 'https://x', NOW, undefined, { replaceLive: true }))[0].ok).toBe(false);
+    expect(hold.tables.retailer_invites.find((i: any) => i.id === 'i1').status).toBe('pending');
+  });
+  it('the page no longer revokes first, and the button is off unless links are open and the shop is on the list', () => {
+    const page = readFileSync(new URL('../app/admin/pilot/page.tsx', import.meta.url), 'utf8');
+    const fn = page.slice(page.indexOf('const newLink = async'), page.indexOf('const editNote'));
+    expect(fn).not.toMatch(/action: 'revoke'/);
+    expect(fn).toMatch(/action: 'invite', retailerIds: \[r\.id\], replace: true/);
+    expect(page).toMatch(/disabled=\{busy \|\| !linksOpen \|\| r\.listStatus !== 'on'\}[^>]*onClick=\{\(\) => newLink\(r\)\}/);
+    const route = readFileSync(new URL('../app/api/admin/pilot/route.ts', import.meta.url), 'utf8');
+    expect(route).toMatch(/const replaceLive = body\.replace === true && ids\.length === 1;/);
+  });
+});

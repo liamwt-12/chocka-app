@@ -87,7 +87,9 @@ export async function POST(request: NextRequest) {
         // Only this tenant's retailers, whatever ids were posted.
         const { data: own } = await supabaseAdmin.from('retailers').select('id').eq('tenant_id', tenantRow.id).in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
         const allowed = new Set((own || []).map((r: any) => r.id));
-        const results = await mintInvites(supabaseAdmin, ids.filter((id: string) => allowed.has(id)), getTenantBySlug(PILOT_TENANT_SLUG).appUrl);
+        // replace: "New link" for ONE shop. Its live link is withdrawn inside mintInvites, after the guards pass.
+        const replaceLive = body.replace === true && ids.length === 1;
+        const results = await mintInvites(supabaseAdmin, ids.filter((id: string) => allowed.has(id)), getTenantBySlug(PILOT_TENANT_SLUG).appUrl, new Date(), undefined, { replaceLive });
         for (const id of ids) if (!allowed.has(id)) results.push({ retailerId: id, ok: false, error: 'not a Stellar retailer' });
         return NextResponse.json({ results });
       }
@@ -357,6 +359,11 @@ export async function POST(request: NextRequest) {
         const { data: r } = await supabaseAdmin.from('retailers').select('id, user_id, listed_at').eq('id', body.retailerId).eq('tenant_id', tenantRow.id).maybeSingle();
         if (!r) return NextResponse.json({ error: 'Retailer not found' }, { status: 404 });
         if (status === 'off' && r.user_id) return NextResponse.json({ error: 'This shop is connected: it cannot be taken off the list here.' }, { status: 400 });
+        if (status !== 'on') {
+          // A shop put on hold or taken off must not keep a working link: it would vanish from view and could still connect.
+          const { data: pending } = await supabaseAdmin.from('retailer_invites').select('expires_at').eq('retailer_id', r.id).eq('status', 'pending');
+          if ((pending || []).some((p: any) => Date.parse(p.expires_at) > Date.now())) return NextResponse.json({ error: 'This shop has a live link. Revoke it first, then change its list status.' }, { status: 400 });
+        }
         const patch: Record<string, unknown> = { list_status: status };
         if (status !== 'off' && !r.listed_at) patch.listed_at = new Date().toISOString();
         const { error } = await supabaseAdmin.from('retailers').update(patch).eq('id', r.id);
@@ -370,7 +377,8 @@ export async function POST(request: NextRequest) {
         const { data: r } = await supabaseAdmin.from('retailers').select('id').eq('id', body.retailerId).eq('tenant_id', tenantRow.id).maybeSingle();
         if (!r) return NextResponse.json({ error: 'Retailer not found' }, { status: 404 });
         const { error } = rep
-          ? await supabaseAdmin.from('shop_reps').upsert({ retailer_id: r.id, tenant_id: tenantRow.id, rep_name: rep, updated_at: new Date().toISOString() })
+          // rep_email cleared: the previous rep's address must not sit beside a new rep's name.
+          ? await supabaseAdmin.from('shop_reps').upsert({ retailer_id: r.id, tenant_id: tenantRow.id, rep_name: rep, rep_email: null, updated_at: new Date().toISOString() })
           : await supabaseAdmin.from('shop_reps').delete().eq('retailer_id', r.id);
         if (error) return NextResponse.json({ error: error.message }, { status: 500 });
         return NextResponse.json({ rep: rep || null });

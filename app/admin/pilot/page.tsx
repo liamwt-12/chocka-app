@@ -1,12 +1,12 @@
 'use client';
 
 import StellarAdminSkin from '@/components/stellar/AdminSkin';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import PhotoPanel from '@/components/admin/PhotoPanel';
 import ReviewRequestPanel from '@/components/admin/ReviewRequestPanel';
 import CampaignPanel from '@/components/admin/CampaignPanel';
 import { needsHelpCsv } from '@/lib/needs-help-csv';
-import { linkCandidates, onAdminList, perRepCsvs, repFileName, NO_REP, type ListStatus } from '@/lib/estate-list';
+import { linkCandidates, onAdminList, perRepCsvs, allLinksCsv, repFileName, NO_REP, type ListStatus } from '@/lib/estate-list';
 import VoiceFields, { draftFromVoice, EMPTY_DRAFT, type VoiceDraft } from '@/components/VoiceFields';
 
 // Pilot admin: add a retailer, generate invite links (never sends), see who is live.
@@ -110,7 +110,8 @@ export default function PilotAdminPage() {
   const inviteIds = async (ids: string[]) => {
     if (!ids.length) return;
     setBusy(true); setMsg('');
-    const all: Minted[] = [];
+    // Added to the links already on screen, never replacing them: links are shown once.
+    const all: Minted[] = minted.slice();
     try {
       for (let i = 0; i < ids.length; i += CHUNK) {
         setMsg(`Making links: ${Math.min(i + CHUNK, ids.length)} of ${ids.length}…`);
@@ -146,7 +147,7 @@ export default function PilotAdminPage() {
   // Needs-help actions. Each asks first where it removes or changes something.
   const act = async (payload: object, done: string) => {
     setBusy(true); setMsg('');
-    try { const d = await call(payload); setMsg(done); if ((d as any).results) setMinted((d as any).results); await load(); }
+    try { const d = await call(payload); setMsg(done); if ((d as any).results) setMinted([...minted, ...(d as any).results]); await load(); }
     catch (e: any) { setMsg(e.message); }
     setBusy(false);
   };
@@ -157,10 +158,9 @@ export default function PilotAdminPage() {
   const newLink = async (r: Row) => {
     setBusy(true); setMsg('');
     try {
-      // A link that is still valid has to be withdrawn before a new one is made.
-      if (r.state === 'invited') await call({ action: 'revoke', retailerId: r.id });
-      const d = await call({ action: 'invite', retailerIds: [r.id] });
-      setMinted(d.results); await load();
+      // The server withdraws a live link only after the guards pass, so a refusal never leaves the shop without one.
+      const d = await call({ action: 'invite', retailerIds: [r.id], replace: true });
+      setMinted([...minted, ...d.results]); await load();
     } catch (e: any) { setMsg(e.message); }
     setBusy(false);
   };
@@ -171,7 +171,7 @@ export default function PilotAdminPage() {
   };
   const SEV: Record<number, [string, string]> = { 1: [C.red, C.redL], 2: [C.amber, C.amberL], 3: [C.mid, '#EEE'] };
   const waiting = (since: string | null) => { if (!since) return ''; const n = Math.floor((Date.now() - Date.parse(since)) / 86_400_000); return n <= 0 ? 'today' : n === 1 ? '1 day' : `${n} days`; };
-  const helpRows = useMemo(() => rows.filter((r) => r.help?.needsHelp).sort((a, b) => a.help.severity - b.help.severity || (a.help.since || '9').localeCompare(b.help.since || '9')), [rows]);
+  const helpRows = useMemo(() => rows.filter((r) => r.help?.needsHelp && r.listStatus !== 'off').sort((a, b) => a.help.severity - b.help.severity || (a.help.since || '9').localeCompare(b.help.since || '9')), [rows]);
   const [helpFilter, setHelpFilter] = useState('');
   const helpKinds = useMemo(() => { const m = new Map<string, number>(); for (const r of helpRows) m.set(r.help.label, (m.get(r.help.label) || 0) + 1); return Array.from(m.entries()); }, [helpRows]);
 
@@ -286,7 +286,15 @@ export default function PilotAdminPage() {
     URL.revokeObjectURL(url);
   };
   const downloadRep = (f: { rep: string; csv: string }) => saveFile(f.csv, repFileName(f.rep, new Date().toISOString().slice(0, 10)));
-  const downloadAllReps = () => saveFile([repFiles[0]?.csv.split('\n')[0] ?? '', ...repFiles.flatMap((f) => f.csv.split('\n').slice(1))].join('\n'), `stellar-links-all-reps-${new Date().toISOString().slice(0, 10)}.csv`);
+  // The main download: every link made, in one file sorted by rep, the same six columns (lib/estate-list.ts).
+  const downloadAllLinks = () => saveFile(allLinksCsv(minted, new Map(rows.map((r) => [r.id, { name: r.name, rep: r.rep, contactName: r.contactName, contactEmail: r.contactEmail }]))), `stellar-links-all-${new Date().toISOString().slice(0, 10)}.csv`);
+  // Links on screen and not yet dismissed: leaving the page would lose them for good.
+  useEffect(() => {
+    if (!minted.some((m) => m.ok)) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [minted]);
   const closeMinted = () => {
     if (minted.some((m) => m.ok) && !window.confirm('Have you downloaded every rep\'s file?\n\nThese links cannot be shown again: only a scrambled copy is kept. If you close this without saving them, the shops will need new links.')) return;
     setMinted([]);
@@ -363,9 +371,10 @@ export default function PilotAdminPage() {
             <div style={{ fontSize: 13, background: C.amberL, borderRadius: 8, padding: 10, marginBottom: 8 }}>
               Only a scrambled copy of each link is kept, so nobody (us included) can produce these links or these files again. Each file has the shop, rep, contact name, contact email, link and expiry. Nothing has been sent, and the files are not stored anywhere: keep them safe, they hold contact details.
             </div>
-            {repFiles.length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-              {repFiles.map((f) => <button key={f.rep} onClick={() => downloadRep(f)} style={btn}>{f.rep}: {f.count} link{f.count === 1 ? '' : 's'}</button>)}
-              {repFiles.length > 1 && <button onClick={downloadAllReps} style={{ ...btn, background: C.green }}>All reps in one file</button>}
+            {repFiles.length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+              <button onClick={downloadAllLinks} style={{ ...btn, background: C.green }}>Download all {repFiles.reduce((a, f) => a + f.count, 0)} links (one file, sorted by rep)</button>
+              <span style={{ fontSize: 12, color: C.mid }}>or one file per rep:</span>
+              {repFiles.map((f) => <button key={f.rep} onClick={() => downloadRep(f)} style={{ ...btn, background: '#555' }}>{f.rep}: {f.count}</button>)}
             </div>}
             {minted.map((m) => (
               <div key={m.retailerId} style={{ fontSize: 13, padding: '6px 0', borderTop: '1px solid #eee', wordBreak: 'break-all' }}>
@@ -541,7 +550,7 @@ export default function PilotAdminPage() {
                     {r.note && <div style={{ fontSize: 13, color: C.mid, fontStyle: 'italic' }}>Note: {r.note}</div>}
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       {b('confirm_listing') && <button disabled={busy} onClick={() => act({ action: 'confirm_listing', retailerId: r.id }, `${r.name}: listing confirmed as the right one.`)} style={{ ...small, background: C.green }}>This is right</button>}
-                      {b('new_link') && <button disabled={busy} onClick={() => newLink(r)} style={small}>New link</button>}
+                      {b('new_link') && <button disabled={busy || !linksOpen || r.listStatus !== 'on'} title={!linksOpen ? 'New links are switched off' : r.listStatus !== 'on' ? 'Not on the Tarkett list' : ''} onClick={() => newLink(r)} style={small}>New link</button>}
                       {b('reset') && <button disabled={busy} onClick={() => resetShop(r)} style={{ ...small, background: C.red }}>Reset connection</button>}
                       {b('bounced') && <button disabled={busy} onClick={() => act({ action: 'mark_bounced', retailerId: r.id, bounced: true }, `${r.name}: marked as not delivered.`)} style={{ ...small, background: '#777' }}>Email bounced</button>}
                       {b('not_bounced') && <button disabled={busy} onClick={() => act({ action: 'mark_bounced', retailerId: r.id, bounced: false }, `${r.name}: marked as delivered.`)} style={{ ...small, background: C.green }}>Delivered now</button>}
@@ -679,7 +688,7 @@ export default function PilotAdminPage() {
                           </button>
                         </td>
                       )}
-                      <td style={{ padding: 6, whiteSpace: 'nowrap' }}>{r.state === 'invited' && <button onClick={() => revoke(r.id)} disabled={busy} style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Revoke</button>}{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => openChanges(r)} disabled={busy} title="What we have changed on this shop's listing, with an Undo for each" style={{ ...btn, background: 'transparent', color: C.text, padding: '2px 6px', textDecoration: 'underline' }}>Changes</button>}<label title="Leave this shop out of the monthly count of live shops (a test or internal shop)" style={{ fontSize: 12, color: C.mid, display: 'block', whiteSpace: 'nowrap' }}><input type="checkbox" checked={r.excludedFromCount} disabled={busy} onChange={(e) => act({ action: 'set_excluded', retailerId: r.id, excluded: e.target.checked }, e.target.checked ? `${r.name} will be left out of the monthly count.` : `${r.name} will be counted.`)} /> not counted</label>{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => resetShop(r)} disabled={busy} title="Remove the connected account and let the shop start again with its link" style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Reset</button>}</td>
+                      <td style={{ padding: 6, whiteSpace: 'nowrap' }}>{r.state === 'invited' && <button onClick={() => revoke(r.id)} disabled={busy} style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Revoke</button>}{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => openChanges(r)} disabled={busy} title="What we have changed on this shop's listing, with an Undo for each" style={{ ...btn, background: 'transparent', color: C.text, padding: '2px 6px', textDecoration: 'underline' }}>Changes</button>}<label title="A test or internal shop: left out of the monthly count of live shops, and hidden from the Tarkett console, its campaign figures and campaign posts" style={{ fontSize: 12, color: C.mid, display: 'block', whiteSpace: 'nowrap' }}><input type="checkbox" checked={r.excludedFromCount} disabled={busy} onChange={(e) => act({ action: 'set_excluded', retailerId: r.id, excluded: e.target.checked }, e.target.checked ? `${r.name} will be left out of the monthly count and hidden from the console.` : `${r.name} will be counted and shown in the console.`)} /> test shop</label>{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => resetShop(r)} disabled={busy} title="Remove the connected account and let the shop start again with its link" style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Reset</button>}</td>
                     </tr>
                   );
                 })}

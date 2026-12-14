@@ -18,7 +18,7 @@
 export type ListStatus = 'on' | 'hold' | 'off';
 export const LIST_STATUSES: ListStatus[] = ['on', 'hold', 'off'];
 
-/** A stored value read safely: a missing column (older rows, tests) means 'on', as before this existed. */
+/** A stored value read safely: a missing or unknown value means 'on'. (The column itself must exist: apply the migration before deploying.) */
 export function listStatusOf(row: { list_status?: unknown } | null | undefined): ListStatus {
   const v = row?.list_status;
   return v === 'hold' || v === 'off' ? v : 'on';
@@ -95,6 +95,16 @@ export function perRepCsvs(minted: MintedLink[], shops: Map<string, ShopContact>
   return Array.from(byRep.entries())
     .sort(([a], [b]) => (a === NO_REP ? 1 : b === NO_REP ? -1 : a.localeCompare(b)))
     .map(([rep, lines]) => ({ rep, count: lines.length, csv: [REP_CSV_HEADER, ...lines].join('\n') }));
+}
+
+/**
+ * Every link made, in ONE file sorted by rep (shops without a rep last), then shop: the same six columns.
+ * The main download, for whoever sends all the links. Same rules as perRepCsvs: built in the browser, never stored or logged.
+ */
+export function allLinksCsv(minted: MintedLink[], shops: Map<string, ShopContact>): string {
+  const files = perRepCsvs(minted, shops);
+  const body = files.flatMap((f) => f.csv.split('\n').slice(1).sort((a, b) => a.localeCompare(b)));
+  return [REP_CSV_HEADER, ...body].join('\n');
 }
 
 /** A file name for one rep's links: letters and digits only. */
