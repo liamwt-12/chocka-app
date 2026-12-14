@@ -5,6 +5,7 @@
  * opted in (lib/campaign-posts.ts). Body: { body, regions?, postOn?, image?: { data: base64, name } }.
  */
 import { NextRequest, NextResponse } from 'next/server';
+import { onConsole } from '@/lib/estate-list';
 import { supabaseAdmin } from '@/lib/supabase';
 import { consoleGate } from '@/lib/console-api';
 import { campaignPostsEnabled, parseBrief, shopsForBrief, startingStatus, campaignPostEmailsEnabled, campaignPostEmail, type BriefShop } from '@/lib/campaign-posts';
@@ -46,11 +47,13 @@ export async function POST(request: NextRequest) {
   }
 
   // Every connected shop in the tenant (and the regions), each with its own post.
-  const { data: rows } = await supabaseAdmin.from('retailers').select('id, region, user_id').eq('tenant_id', funder.tenant_id).is('delisted_at', null).not('user_id', 'is', null);
-  const userIds = (rows || []).map((r: any) => r.user_id);
+  const { data: rows } = await supabaseAdmin.from('retailers').select('id, region, user_id, list_status, exclude_from_count').eq('tenant_id', funder.tenant_id).is('delisted_at', null).not('user_id', 'is', null);
+  // Only shops the console shows: on Tarkett's list, not a test shop.
+  const listed = (rows || []).filter(onConsole);
+  const userIds = listed.map((r: any) => r.user_id);
   const { data: users } = userIds.length ? await supabaseAdmin.from('users').select('id, email, managed_by_user_id, campaign_posts_opt_in, profiles ( id, google_location_name )').in('id', userIds) : { data: [] as any[] };
   const byId = new Map<string, any>((users || []).map((u: any) => [u.id, u]));
-  const shops: BriefShop[] = (rows || []).map((r: any) => {
+  const shops: BriefShop[] = listed.map((r: any) => {
     const u = byId.get(r.user_id);
     const p = (u?.profiles || []).find((x: any) => x.google_location_name);
     return { retailerId: r.id, region: r.region ?? null, profileId: p?.id ?? null, optedIn: !!u?.campaign_posts_opt_in, email: shopContactEmail(u) } as BriefShop & { email: string | null };

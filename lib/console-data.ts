@@ -14,6 +14,7 @@
  * about a shop's customers, and any score for a shop that has not joined.
  */
 import { scoreTrend, lastMonths, adoptionFunnel, whoNeedsACall, type TrendMonth, type FunnelStep, type CallEntry } from './console-extra';
+import { onConsole } from './estate-list';
 import { campaignsEnabled, listCampaignsWithEffect } from './campaign-data';
 import { campaignPostsEnabled, loadBriefs, type BriefView } from './campaign-posts';
 import { pilotStatus, type PilotInvite, type PilotUser } from './pilot';
@@ -96,11 +97,12 @@ export const LEAGUE_RETAILER_COLUMNS = 'id, name, town, user_id, connection_stat
 export async function loadConsoleData(db: Db, tenantId: string, now: Date = new Date()): Promise<ConsoleData> {
   const { data: retailers, error } = await db
     .from('retailers')
-    .select(`${LEAGUE_RETAILER_COLUMNS}, region, ad_start_date, ad_spend_pence`)
+    .select(`${LEAGUE_RETAILER_COLUMNS}, region, ad_start_date, ad_spend_pence, list_status, exclude_from_count`)
     .eq('tenant_id', tenantId)
     .order('name');
   if (error) throw error;
-  const rows = retailers || [];
+  // Only shops on Tarkett's list (or on hold), and never a test shop (lib/estate-list.ts): the console reads "of 98".
+  const rows = (retailers || []).filter(onConsole);
   const ids = rows.map((r: any) => r.id);
   const userIds = rows.map((r: any) => r.user_id).filter(Boolean);
 

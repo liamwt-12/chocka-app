@@ -346,7 +346,12 @@ describe('exports', () => {
     // Each download builds its file in the few lines before its createObjectURL.
     const builders = page.split('\n').map((l, i, all) => (l.includes('createObjectURL') ? all.slice(Math.max(0, i - 8), i + 1).join('\n') : null)).filter(Boolean) as string[];
     expect(builders.length).toBeGreaterThanOrEqual(5);
-    for (const b of builders) expect(b).not.toMatch(/contactEmail|\.email\b|contact_email/);
+    // The one exception, asked for on 14 Dec 2026: the per-rep link files (lib/estate-list.ts perRepCsvs), made
+    // in the browser the moment links are made, so a rep knows whom to send each link to. Their columns are pinned below.
+    const isRepLinkFile = (b: string) => b.includes('perRepCsvs(minted');
+    expect(builders.filter(isRepLinkFile)).toHaveLength(1);
+    for (const b of builders.filter((x) => !isRepLinkFile(x))) expect(b).not.toMatch(/contactEmail|\.email\b|contact_email/);
+    expect(src('lib/estate-list.ts')).toMatch(/REP_CSV_HEADER = 'shop,rep,contact_name,contact_email,link,expires'/);
     expect(page).toMatch(/needsHelpCsv\(helpRows\.map\(\(r\) => \(\{ name: r\.name, town: r\.town, help: r\.help, note: r\.note \}\)\)\)/);
     // The server-built files: the statement and the retention view.
     expect(src('lib/retention.ts')).toMatch(/no email address, no phone number/);

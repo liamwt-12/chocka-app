@@ -4,6 +4,7 @@
  * and Tarkett users; it is never shown to a shop.
  */
 import { loadMetricRanges, type MetricsDb } from './metrics';
+import { onConsole } from './estate-list';
 import { campaignEffect, campaignRanges, type Campaign, type CampaignShop, type CampaignResult } from './campaign-effect';
 
 export function campaignsEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -41,9 +42,10 @@ export interface CampaignRow { id: string; name: string; regions: string[] | nul
 export async function loadCampaignShops(db: MetricsDb, tenantId: string, c: Campaign, now: Date = new Date()): Promise<CampaignShop[]> {
   const ranges = campaignRanges(c, now);
   if (!ranges.length) return [];
-  const { data: shops } = await db.from('retailers').select('id, name, region, user_id').eq('tenant_id', tenantId).not('user_id', 'is', null);
+  const { data: shops } = await db.from('retailers').select('id, name, region, user_id, list_status, exclude_from_count').eq('tenant_id', tenantId).not('user_id', 'is', null);
   const out: CampaignShop[] = [];
-  for (const s of shops || []) {
+  // The same shops as the console: on Tarkett's list, not a test shop.
+  for (const s of (shops || []).filter(onConsole)) {
     const { data: p } = await db.from('profiles').select('id').eq('user_id', s.user_id).maybeSingle();
     if (!p?.id) continue;
     out.push({ retailerId: s.id, name: s.name, region: s.region ?? null, rows: await loadMetricRanges(db, p.id, ranges) });
