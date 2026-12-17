@@ -14,6 +14,7 @@ import { timingSafeEqual } from 'crypto';
 import { generateInviteToken, hashInviteToken, inviteExpiresAt, isInviteExpired, DEFAULT_TTL_DAYS } from './invite-token';
 import { type ManagedAccessRow } from './managed-access';
 import { shopStatus, type StatusRetailer, type StatusInvite, type LiveRules } from './shop-status';
+import { inviteLinksOpen, listRefusal, LINKS_CLOSED_MESSAGE } from './estate-list';
 
 export const PILOT_TENANT_SLUG = 'stellar';
 /** A batch larger than this is refused, so a mis-click cannot mint links for the whole network. */
@@ -120,20 +121,27 @@ export async function mintInvites(
   appUrl: string,
   now: Date = new Date(),
   ttlDays: number = DEFAULT_TTL_DAYS,
+  /** "New link" for one shop: a live link is withdrawn, but only once the guards have passed, so a refusal never leaves the shop with none. */
+  opts: { replaceLive?: boolean } = {},
 ): Promise<MintResult[]> {
   const ids = Array.from(new Set(retailerIds.filter((x) => typeof x === 'string' && x)));
   if (ids.length === 0) return [];
   if (ids.length > MAX_INVITE_BATCH) throw new Error(`At most ${MAX_INVITE_BATCH} links at a time`);
+  // Guard 3 (lib/estate-list.ts): while INVITE_LINKS_OPEN is not "on", no link is made at all.
+  if (!inviteLinksOpen()) return ids.map((id) => ({ retailerId: id, ok: false, error: LINKS_CLOSED_MESSAGE }));
 
   const results: MintResult[] = [];
   for (const id of ids) {
-    const { data: r, error } = await db.from('retailers').select('id, tenant_id, name, contact_email, user_id').eq('id', id).single();
+    const { data: r, error } = await db.from('retailers').select('id, tenant_id, name, contact_email, user_id, list_status').eq('id', id).single();
     if (error || !r) { results.push({ retailerId: id, ok: false, error: 'retailer not found' }); continue; }
+    // Guard 1: only a shop on Tarkett's list, and not on hold, is ever given a link, whatever the page sent.
+    const refusal = listRefusal(r);
+    if (refusal) { results.push({ retailerId: id, name: r.name, ok: false, error: refusal }); continue; }
     if (r.user_id) { results.push({ retailerId: id, name: r.name, ok: false, error: 'already connected, no link needed' }); continue; }
 
     const { data: pending } = await db.from('retailer_invites').select('id, expires_at').eq('retailer_id', id).eq('status', 'pending');
     const live = (pending || []).filter((p: any) => !isInviteExpired(p.expires_at, now));
-    if (live.length) {
+    if (live.length && !opts.replaceLive) {
       results.push({ retailerId: id, name: r.name, ok: false, error: `already has a valid link (until ${String(live[0].expires_at).slice(0, 10)}); revoke it first` });
       continue;
     }

@@ -140,11 +140,38 @@ describe('resetConnection: support starts a shop again', () => {
     expect(db.t.retailers[0].connection_detail).toMatch(/reset by support/);
   });
 
-  it('extends a link that had run out, so the shop\'s own link works again', async () => {
+  it('extends a link that had run out, so the shop\'s own link works again (links switched on)', async () => {
+    process.env.INVITE_LINKS_OPEN = 'on';
+    try {
+      const seed = base(); seed.retailer_invites[0].expires_at = '2026-11-01T00:00:00Z';
+      const db = fakeDb(seed);
+      await resetConnection(db, 'shop', NOW, fakeFetch);
+      expect(Date.parse(db.t.retailer_invites[0].expires_at)).toBeGreaterThan(NOW.getTime());
+    } finally { delete process.env.INVITE_LINKS_OPEN; }
+  });
+
+  // The link guards (lib/estate-list.ts) hold on a reset too: it is not a way round them.
+  it('with links switched off, an expired link is NOT given new days', async () => {
+    delete process.env.INVITE_LINKS_OPEN;
     const seed = base(); seed.retailer_invites[0].expires_at = '2026-11-01T00:00:00Z';
     const db = fakeDb(seed);
-    await resetConnection(db, 'shop', NOW, fakeFetch);
-    expect(Date.parse(db.t.retailer_invites[0].expires_at)).toBeGreaterThan(NOW.getTime());
+    const r = await resetConnection(db, 'shop', NOW, fakeFetch);
+    expect(db.t.retailer_invites[0].expires_at).toBe('2026-11-01T00:00:00Z');
+    expect(r.linkReusable).toBe(false);
+  });
+
+  it('a shop off the list or on hold never has its link re-opened, even with links switched on', async () => {
+    process.env.INVITE_LINKS_OPEN = 'on';
+    try {
+      for (const list_status of ['off', 'hold']) {
+        const seed = base(); (seed.retailers[0] as any).list_status = list_status;
+        const before = JSON.stringify(seed.retailer_invites);
+        const db = fakeDb(seed);
+        const r = await resetConnection(db, 'shop', NOW, fakeFetch);
+        expect(r.linkReusable).toBe(false);
+        expect(JSON.stringify(db.t.retailer_invites)).toBe(before);
+      }
+    } finally { delete process.env.INVITE_LINKS_OPEN; }
   });
 
   it('says so when there is no link to reuse', async () => {

@@ -24,6 +24,7 @@ import {
   verifyAdminAuth, validateNewRetailer, pilotStatus, mintInvites, parseAdStartDate,
   PILOT_TENANT_SLUG, MANUAL_SOURCE, type PilotInvite, type PilotUser,
 } from '@/lib/pilot';
+import { inviteLinksOpen, listStatusOf, parseListStatus, validateContact } from '@/lib/estate-list';
 
 /**
  * Pilot admin API, behind ADMIN_PASSWORD like /api/admin.
@@ -46,6 +47,9 @@ import {
  * POST { action: 'review_cards', includeUnchecked? }      every connected shop's review card as one print-ready A6 PDF
  * POST { action: 'preview_email', key? }                  read an email that is switched off, with made-up content; sends nothing
  * POST { action: 'set_voice', retailerId, voice }           save how a shop's posts and replies should sound (lib/voice.ts)
+ * POST { action: 'set_contact', retailerId, contactName?, contactEmail? }  the person to ask for, and their email (a link already made is not changed)
+ * POST { action: 'set_list_status', retailerId, status }  on / hold / off Tarkett's list (lib/estate-list.ts); off hides, never deletes
+ * POST { action: 'set_rep', retailerId, rep }               the Tarkett rep who looks after the shop (empty clears)
  *
  * There is deliberately no 'send' action. Tarkett makes first contact.
  */
@@ -70,7 +74,8 @@ export async function POST(request: NextRequest) {
         if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
         const { data, error } = await supabaseAdmin
           .from('retailers')
-          .insert({ ...v.value, tenant_id: tenantRow.id, source: MANUAL_SOURCE })
+          // A shop Tarkett gives us is on its list from the start.
+          .insert({ ...v.value, tenant_id: tenantRow.id, source: MANUAL_SOURCE, list_status: 'on', listed_at: new Date().toISOString() })
           .select('id, name')
           .single();
         if (error) return NextResponse.json({ error: `Could not add: ${error.message}` }, { status: 500 });
@@ -82,7 +87,9 @@ export async function POST(request: NextRequest) {
         // Only this tenant's retailers, whatever ids were posted.
         const { data: own } = await supabaseAdmin.from('retailers').select('id').eq('tenant_id', tenantRow.id).in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
         const allowed = new Set((own || []).map((r: any) => r.id));
-        const results = await mintInvites(supabaseAdmin, ids.filter((id: string) => allowed.has(id)), getTenantBySlug(PILOT_TENANT_SLUG).appUrl);
+        // replace: "New link" for ONE shop. Its live link is withdrawn inside mintInvites, after the guards pass.
+        const replaceLive = body.replace === true && ids.length === 1;
+        const results = await mintInvites(supabaseAdmin, ids.filter((id: string) => allowed.has(id)), getTenantBySlug(PILOT_TENANT_SLUG).appUrl, new Date(), undefined, { replaceLive });
         for (const id of ids) if (!allowed.has(id)) results.push({ retailerId: id, ok: false, error: 'not a Stellar retailer' });
         return NextResponse.json({ results });
       }
@@ -333,6 +340,50 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ note: note || null });
       }
 
+      case 'set_contact': {
+        // Never logged with its values: names and addresses stay out of the logs.
+        const v = validateContact(body);
+        if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+        const { data, error } = await supabaseAdmin.from('retailers').update({ ...v.value, updated_at: new Date().toISOString() })
+          .eq('id', body.retailerId).eq('tenant_id', tenantRow.id).select('id');
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+        if (!data?.length) return NextResponse.json({ error: 'Retailer not found' }, { status: 404 });
+        console.log(`[admin/pilot] contact updated for shop ${body.retailerId} (${Object.keys(v.value).join(', ')})`);
+        return NextResponse.json({ contact: v.value });
+      }
+
+      case 'set_list_status': {
+        // On, on hold, or off Tarkett's list. Off hides the shop from this page and the console; it deletes nothing.
+        const status = parseListStatus(body.status);
+        if (!status) return NextResponse.json({ error: 'Status must be on, hold or off' }, { status: 400 });
+        const { data: r } = await supabaseAdmin.from('retailers').select('id, user_id, listed_at').eq('id', body.retailerId).eq('tenant_id', tenantRow.id).maybeSingle();
+        if (!r) return NextResponse.json({ error: 'Retailer not found' }, { status: 404 });
+        if (status === 'off' && r.user_id) return NextResponse.json({ error: 'This shop is connected: it cannot be taken off the list here.' }, { status: 400 });
+        if (status !== 'on') {
+          // A shop put on hold or taken off must not keep a working link: it would vanish from view and could still connect.
+          const { data: pending } = await supabaseAdmin.from('retailer_invites').select('expires_at').eq('retailer_id', r.id).eq('status', 'pending');
+          if ((pending || []).some((p: any) => Date.parse(p.expires_at) > Date.now())) return NextResponse.json({ error: 'This shop has a live link. Revoke it first, then change its list status.' }, { status: 400 });
+        }
+        const patch: Record<string, unknown> = { list_status: status };
+        if (status !== 'off' && !r.listed_at) patch.listed_at = new Date().toISOString();
+        const { error } = await supabaseAdmin.from('retailers').update(patch).eq('id', r.id);
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+        console.log(`[admin/pilot] list status for shop ${r.id} set to ${status}`);
+        return NextResponse.json({ listStatus: status });
+      }
+
+      case 'set_rep': {
+        const rep = typeof body.rep === 'string' ? body.rep.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+        const { data: r } = await supabaseAdmin.from('retailers').select('id').eq('id', body.retailerId).eq('tenant_id', tenantRow.id).maybeSingle();
+        if (!r) return NextResponse.json({ error: 'Retailer not found' }, { status: 404 });
+        const { error } = rep
+          // rep_email cleared: the previous rep's address must not sit beside a new rep's name.
+          ? await supabaseAdmin.from('shop_reps').upsert({ retailer_id: r.id, tenant_id: tenantRow.id, rep_name: rep, rep_email: null, updated_at: new Date().toISOString() })
+          : await supabaseAdmin.from('shop_reps').delete().eq('retailer_id', r.id);
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+        return NextResponse.json({ rep: rep || null });
+      }
+
       default:
         return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
     }
@@ -364,7 +415,7 @@ function safeCardPdfPath(retailerId: string): string {
 async function list(tenantId: string) {
   const { data: retailers, error } = await supabaseAdmin
     .from('retailers')
-    .select('id, source, source_ref, name, town, contact_email, user_id, place_id, score, band, delisted_at, created_at, ad_start_date, ad_end_date, ad_spend_pence, first_live_on, exclude_from_count, scored_at, match_confidence, connection_status, connection_detail, connection_checked_at, connect_issue, connect_issue_at, invite_bounced_at, support_note, listing_confirmed_at, voice_profile, voice_updated_at, voice_updated_by')
+    .select('id, source, source_ref, name, town, contact_email, user_id, place_id, score, band, delisted_at, created_at, ad_start_date, ad_end_date, ad_spend_pence, first_live_on, exclude_from_count, scored_at, match_confidence, connection_status, connection_detail, connection_checked_at, connect_issue, connect_issue_at, invite_bounced_at, support_note, listing_confirmed_at, voice_profile, voice_updated_at, voice_updated_by, list_status, contact_name')
     .eq('tenant_id', tenantId)
     .order('name');
   if (error) throw error;
@@ -387,6 +438,9 @@ async function list(tenantId: string) {
   // A failed read is an error, not "nobody is connected": without the accounts every shop would read as broken.
   if (usersError) throw new Error(`could not read the accounts: ${(usersError as any).message}`);
   const userById = new Map<string, PilotUser>((users || []).map((u: any) => [u.id, u]));
+  // Which Tarkett rep looks after each shop (imported with the list, or set here). A missing table means none yet.
+  const { data: reps } = await supabaseAdmin.from('shop_reps').select('retailer_id, rep_name').eq('tenant_id', tenantId);
+  const repById = new Map<string, string>((reps || []).map((x: any) => [x.retailer_id, x.rep_name]));
 
   // Photo counts per shop, only when SHOP_PHOTOS is on. A failure here (for
   // example the table not existing yet) just means no counts, not a broken page.
@@ -418,6 +472,11 @@ async function list(tenantId: string) {
       name: r.name,
       town: r.town,
       contactEmail: r.contact_email,
+      contactName: r.contact_name ?? null,
+      rep: repById.get(r.id) ?? null,
+      listStatus: listStatusOf(r),
+      // When the shop first opened its link (stored on the invite), for whoever is chasing.
+      firstOpenedAt: shopInvites.map((i: any) => i.opened_at).filter(Boolean).sort()[0] ?? null,
       source: r.source,
       sourceRef: r.source_ref,
       score: r.score,
@@ -450,7 +509,10 @@ async function list(tenantId: string) {
     };
   });
 
-  const counts = out.reduce((acc: Record<string, number>, r: any) => { acc[r.state] = (acc[r.state] || 0) + 1; return acc; }, {});
-  const needsHelp = out.filter((r: any) => r.help.needsHelp).length;
-  return { retailers: out, counts, needsHelp, liveRules: rules, photosEnabled, handsOffEnabled: handsOffEnabled() };
+  // The counts are for shops on Tarkett's list; the hidden ones are only counted as hidden.
+  const listed = out.filter((r: any) => r.listStatus !== 'off');
+  const counts = listed.reduce((acc: Record<string, number>, r: any) => { acc[r.state] = (acc[r.state] || 0) + 1; return acc; }, {});
+  const needsHelp = listed.filter((r: any) => r.help.needsHelp).length;
+  const listCounts = { on: out.filter((r: any) => r.listStatus === 'on').length, hold: out.filter((r: any) => r.listStatus === 'hold').length, hidden: out.length - listed.length };
+  return { retailers: out, counts, needsHelp, listCounts, linksOpen: inviteLinksOpen(), liveRules: rules, photosEnabled, handsOffEnabled: handsOffEnabled() };
 }

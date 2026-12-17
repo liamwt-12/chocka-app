@@ -289,6 +289,8 @@ describe('dummy run on staging', () => {
     });
 
     await step('setup', 'generate invite links; nothing is sent', async () => {
+      // Links are switched off by default (INVITE_LINKS_OPEN, lib/estate-list.ts); this staging run makes its own.
+      process.env.INVITE_LINKS_OPEN = 'on';
       const before = world.emails.length + world.sms.length;
       const r = await admin('admin/pilot', { action: 'invite', retailerIds: Object.values(shops).map((s) => s.retailerId) });
       need(r.status === 200 && r.data.results.every((x: any) => x.ok), `invite failed: ${r.text.slice(0, 200)}`);
@@ -1505,7 +1507,7 @@ describe('dummy run on staging', () => {
       await call('posts/manage', 'POST', '/api/posts/manage', { cookie: shops.d.cookie, body: { id: latest.id, action: 'skip' } });
       return 'both switches go off; a post booked under hands-off goes back to waiting and does not go up; the shop is flagged "Nothing switched on" until it switches something on itself; its next post waits for approval; the earlier permission stays on record';
     });
-    delete process.env.HANDS_OFF_MODE; delete process.env.SESSION_ACCEPT_LEGACY_COOKIE;
+    delete process.env.HANDS_OFF_MODE; delete process.env.INVITE_LINKS_OPEN; delete process.env.SESSION_ACCEPT_LEGACY_COOKIE;
 
     await step('hands-off', 'switched off again, a stored choice has no effect', async () => {
       const got = await mode('d', { mode: 'hands_off', wordingVersion: 'x' });

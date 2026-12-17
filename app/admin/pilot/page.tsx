@@ -1,11 +1,12 @@
 'use client';
 
 import StellarAdminSkin from '@/components/stellar/AdminSkin';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import PhotoPanel from '@/components/admin/PhotoPanel';
 import ReviewRequestPanel from '@/components/admin/ReviewRequestPanel';
 import CampaignPanel from '@/components/admin/CampaignPanel';
 import { needsHelpCsv } from '@/lib/needs-help-csv';
+import { linkCandidates, onAdminList, perRepCsvs, allLinksCsv, repFileName, NO_REP, type ListStatus } from '@/lib/estate-list';
 import VoiceFields, { draftFromVoice, EMPTY_DRAFT, type VoiceDraft } from '@/components/VoiceFields';
 
 // Pilot admin: add a retailer, generate invite links (never sends), see who is live.
@@ -29,7 +30,7 @@ const STATE_LABEL: Record<string, [string, string, string]> = {
 
 type Help = { key: string; label: string; live: boolean; needsHelp: boolean; severity: number; why: string; action: string; since: string | null; buttons: string[] };
 type Change = { id: string; when: string; what: string; before: string; after: string; source: string; status: string; undone: boolean; canUndo: boolean; whyNot: string | null };
-type Row = { working: { mode: string; label: string; paused: boolean; permissionOn: string | null; wordingVersion: string | null; postsOn: boolean; repliesOn: boolean } | null; help: Help; note: string | null; adSpendPence: number | null; adEndDate: string | null; firstLiveOn: string | null; excludedFromCount: boolean; id: string; name: string; town: string | null; contactEmail: string | null; source: string; state: string; detail: string; joinedAt: string | null; delisted: boolean; adStartDate: string | null; connection: { status: string; label: string; detail: string | null; checkedAt: string | null; nextStep: string | null } | null; voice: Voice | null; voiceUpdatedAt: string | null; voiceUpdatedBy: string | null; photos: { pending: number; approved: number } | null; inviteScore: InviteScore | null; review: { link: string; cardPath: string; pdfPath: string; source: 'connected' | 'baseline' } | null };
+type Row = { contactName: string | null; rep: string | null; listStatus: ListStatus; firstOpenedAt: string | null; working: { mode: string; label: string; paused: boolean; permissionOn: string | null; wordingVersion: string | null; postsOn: boolean; repliesOn: boolean } | null; help: Help; note: string | null; adSpendPence: number | null; adEndDate: string | null; firstLiveOn: string | null; excludedFromCount: boolean; id: string; name: string; town: string | null; contactEmail: string | null; source: string; state: string; detail: string; joinedAt: string | null; delisted: boolean; adStartDate: string | null; connection: { status: string; label: string; detail: string | null; checkedAt: string | null; nextStep: string | null } | null; voice: Voice | null; voiceUpdatedAt: string | null; voiceUpdatedBy: string | null; photos: { pending: number; approved: number } | null; inviteScore: InviteScore | null; review: { link: string; cardPath: string; pdfPath: string; source: 'connected' | 'baseline' } | null };
 type Voice = { tone: string | null; about: string | null; specialities: string[]; signOff: string | null; wordsToUse: string[]; wordsToAvoid: string[] };
 // The June score, for operators only: "62 · June public data", or "No June
 // score". Never for the invitation email or the shop. Decided on the server by
@@ -51,6 +52,11 @@ export default function PilotAdminPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState('');
   const [stateFilter, setStateFilter] = useState('');
+  const [repFilter, setRepFilter] = useState('');
+  // Shops not on Tarkett's list are hidden unless this is ticked. Nothing about them is deleted.
+  const [showHidden, setShowHidden] = useState(false);
+  const [listCounts, setListCounts] = useState<{ on: number; hold: number; hidden: number }>({ on: 0, hold: 0, hidden: 0 });
+  const [linksOpen, setLinksOpen] = useState(false);
   const [minted, setMinted] = useState<Minted[]>([]);
   const [form, setForm] = useState({ name: '', town: '', contactEmail: '' });
   const [msg, setMsg] = useState('');
@@ -80,6 +86,7 @@ export default function PilotAdminPage() {
     try {
       const d = await call({ action: 'list' });
       setRows(d.retailers); setCounts(d.counts); setPhotosEnabled(!!d.photosEnabled); setAuthed(true);
+      setListCounts(d.listCounts || { on: 0, hold: 0, hidden: 0 }); setLinksOpen(!!d.linksOpen);
     } catch (e: any) { setMsg(e.message === 'Unauthorized' ? 'Wrong password' : e.message); }
     setBusy(false);
   };
@@ -103,7 +110,8 @@ export default function PilotAdminPage() {
   const inviteIds = async (ids: string[]) => {
     if (!ids.length) return;
     setBusy(true); setMsg('');
-    const all: Minted[] = [];
+    // Added to the links already on screen, never replacing them: links are shown once.
+    const all: Minted[] = minted.slice();
     try {
       for (let i = 0; i < ids.length; i += CHUNK) {
         setMsg(`Making links: ${Math.min(i + CHUNK, ids.length)} of ${ids.length}…`);
@@ -119,7 +127,8 @@ export default function PilotAdminPage() {
     setBusy(false);
   };
   const invite = () => inviteIds(Array.from(selected));
-  const withoutLink = useMemo(() => rows.filter((r) => (r.state === 'not_invited' || r.state === 'invite_expired') && !r.delisted), [rows]);
+  // Only shops ON Tarkett's list (not on hold, not hidden), with no live link (lib/estate-list.ts). The server checks again.
+  const withoutLink = useMemo(() => linkCandidates(rows), [rows]);
 
   const revoke = async (id: string) => {
     setBusy(true); setMsg('');
@@ -138,7 +147,7 @@ export default function PilotAdminPage() {
   // Needs-help actions. Each asks first where it removes or changes something.
   const act = async (payload: object, done: string) => {
     setBusy(true); setMsg('');
-    try { const d = await call(payload); setMsg(done); if ((d as any).results) setMinted((d as any).results); await load(); }
+    try { const d = await call(payload); setMsg(done); if ((d as any).results) setMinted([...minted, ...(d as any).results]); await load(); }
     catch (e: any) { setMsg(e.message); }
     setBusy(false);
   };
@@ -149,10 +158,9 @@ export default function PilotAdminPage() {
   const newLink = async (r: Row) => {
     setBusy(true); setMsg('');
     try {
-      // A link that is still valid has to be withdrawn before a new one is made.
-      if (r.state === 'invited') await call({ action: 'revoke', retailerId: r.id });
-      const d = await call({ action: 'invite', retailerIds: [r.id] });
-      setMinted(d.results); await load();
+      // The server withdraws a live link only after the guards pass, so a refusal never leaves the shop without one.
+      const d = await call({ action: 'invite', retailerIds: [r.id], replace: true });
+      setMinted([...minted, ...d.results]); await load();
     } catch (e: any) { setMsg(e.message); }
     setBusy(false);
   };
@@ -163,7 +171,7 @@ export default function PilotAdminPage() {
   };
   const SEV: Record<number, [string, string]> = { 1: [C.red, C.redL], 2: [C.amber, C.amberL], 3: [C.mid, '#EEE'] };
   const waiting = (since: string | null) => { if (!since) return ''; const n = Math.floor((Date.now() - Date.parse(since)) / 86_400_000); return n <= 0 ? 'today' : n === 1 ? '1 day' : `${n} days`; };
-  const helpRows = useMemo(() => rows.filter((r) => r.help?.needsHelp).sort((a, b) => a.help.severity - b.help.severity || (a.help.since || '9').localeCompare(b.help.since || '9')), [rows]);
+  const helpRows = useMemo(() => rows.filter((r) => r.help?.needsHelp && r.listStatus !== 'off').sort((a, b) => a.help.severity - b.help.severity || (a.help.since || '9').localeCompare(b.help.since || '9')), [rows]);
   const [helpFilter, setHelpFilter] = useState('');
   const helpKinds = useMemo(() => { const m = new Map<string, number>(); for (const r of helpRows) m.set(r.help.label, (m.get(r.help.label) || 0) + 1); return Array.from(m.entries()); }, [helpRows]);
 
@@ -269,21 +277,53 @@ export default function PilotAdminPage() {
     catch { setMsg(`Review link for ${r.name}: ${r.review.link}`); }
   };
 
-  const downloadCsv = () => {
-    const esc = (s: string) => `"${String(s ?? '').replace(/"/g, '""')}"`;
-    // The June score is for operators only: it never goes in the invitation email.
-    const lines = ['shop,link,expires,june_score_operators_only', ...minted.filter((m) => m.ok).map((m) => {
-      const s = inviteScoreOf(rows, m.retailerId);
-      return [esc(m.name || ''), esc(m.link || ''), esc((m.expiresAt || '').slice(0, 10)), esc(s?.kind === 'june' ? String(s.score) : '')].join(',');
-    })];
-    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
-    const a = document.createElement('a'); a.href = url; a.download = `stellar-invite-links-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  // One file per rep, made here in the browser from the links just made (lib/estate-list.ts). The links exist
+  // nowhere else: only a scrambled copy is kept, so these files cannot be made again later. Never sent or stored.
+  const repFiles = useMemo(() => perRepCsvs(minted, new Map(rows.map((r) => [r.id, { name: r.name, rep: r.rep, contactName: r.contactName, contactEmail: r.contactEmail }]))), [minted, rows]);
+  const saveFile = (csv: string, name: string) => {
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; a.click();
     URL.revokeObjectURL(url);
+  };
+  const downloadRep = (f: { rep: string; csv: string }) => saveFile(f.csv, repFileName(f.rep, new Date().toISOString().slice(0, 10)));
+  // The main download: every link made, in one file sorted by rep, the same six columns (lib/estate-list.ts).
+  const downloadAllLinks = () => saveFile(allLinksCsv(minted, new Map(rows.map((r) => [r.id, { name: r.name, rep: r.rep, contactName: r.contactName, contactEmail: r.contactEmail }]))), `stellar-links-all-${new Date().toISOString().slice(0, 10)}.csv`);
+  // Links on screen and not yet dismissed: leaving the page would lose them for good.
+  useEffect(() => {
+    if (!minted.some((m) => m.ok)) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [minted]);
+  const closeMinted = () => {
+    if (minted.some((m) => m.ok) && !window.confirm('Have you downloaded every rep\'s file?\n\nThese links cannot be shown again: only a scrambled copy is kept. If you close this without saving them, the shops will need new links.')) return;
+    setMinted([]);
+  };
+  const reps = useMemo(() => Array.from(new Set(rows.filter((r) => onAdminList(r, showHidden)).map((r) => r.rep || NO_REP))).sort((a, b) => (a === NO_REP ? 1 : b === NO_REP ? -1 : a.localeCompare(b))), [rows, showHidden]);
+  const editContact = (r: Row) => {
+    const name = window.prompt(`Contact name for ${r.name} (leave empty to clear):`, r.contactName || '');
+    if (name === null) return;
+    const email = window.prompt(`Contact email for ${r.name} (leave empty to clear). A link already made is not changed by this.`, r.contactEmail || '');
+    if (email === null) return;
+    act({ action: 'set_contact', retailerId: r.id, contactName: name, contactEmail: email }, `Contact saved for ${r.name}.`);
+  };
+  const editRep = (r: Row) => {
+    const rep = window.prompt(`Tarkett rep for ${r.name} (leave empty to clear):`, r.rep || '');
+    if (rep === null) return;
+    act({ action: 'set_rep', retailerId: r.id, rep }, `Rep saved for ${r.name}.`);
+  };
+  const setListStatus = (r: Row, status: string) => {
+    if (status === 'off' && !window.confirm(`Take ${r.name} off the Tarkett list?\n\nIt is hidden here and in the console, and can never be given a link while off. Nothing is deleted: switch it back on at any time (tick "Show hidden").`)) return;
+    act({ action: 'set_list_status', retailerId: r.id, status }, `${r.name}: ${status === 'on' ? 'on the list' : status === 'hold' ? 'on hold' : 'taken off the list'}.`);
   };
 
   const visible = useMemo(() => rows.filter((r) =>
+    onAdminList(r, showHidden) &&
+    (!repFilter || (r.rep || NO_REP) === repFilter) &&
     (!stateFilter || r.state === stateFilter) &&
-    (!filter || `${r.name} ${r.town ?? ''}`.toLowerCase().includes(filter.toLowerCase()))), [rows, filter, stateFilter]);
+    (!filter || `${r.name} ${r.town ?? ''}`.toLowerCase().includes(filter.toLowerCase()))), [rows, filter, stateFilter, repFilter, showHidden]);
+  // "Select all shown": every shown shop that can be given a link (on the list, no live link).
+  const selectAllShown = () => setSelected(new Set(linkCandidates(visible).map((r) => r.id)));
 
   if (!authed) {
     return (
@@ -307,6 +347,10 @@ export default function PilotAdminPage() {
         <p style={{ color: C.mid, fontSize: 13, margin: '0 0 16px' }}>
           Links are generated here and never sent. Tarkett or the rep passes each one to the shop. See docs/rep-guide.md.
         </p>
+        <p style={{ color: C.mid, fontSize: 13, margin: '0 0 12px' }}>
+          Tarkett&rsquo;s list: <strong>{listCounts.on + listCounts.hold}</strong> shops ({listCounts.on} on, {listCounts.hold} on hold, never given a link). {listCounts.hidden} other record{listCounts.hidden === 1 ? '' : 's'} hidden, not deleted.
+        </p>
+        {!linksOpen && <div style={{ ...card, padding: 12, fontSize: 13, background: C.amberL, color: C.text }}><strong>New links are switched off</strong> (INVITE_LINKS_OPEN). Nothing can be made until it is switched on, after A Wood Idea has connected. A link starts the shop&rsquo;s 30-day clock.</div>}
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
           {Object.entries(STATE_LABEL).map(([k, [label, fg, bg]]) => (
@@ -321,12 +365,17 @@ export default function PilotAdminPage() {
         {minted.length > 0 && (
           <div style={{ ...card, border: `2px solid ${C.green}` }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8, flexWrap: 'wrap' }}>
-              <strong style={{ fontSize: 14 }}>New links: copy them now. They cannot be shown again.</strong>
-              <span style={{ display: 'flex', gap: 8 }}>
-                <button onClick={downloadCsv} style={btn}>Download CSV</button>
-                <button onClick={() => setMinted([])} style={{ ...btn, background: '#888' }}>Done</button>
-              </span>
+              <strong style={{ fontSize: 14 }}>New links: download every rep&rsquo;s file now. They are shown once and cannot be made again.</strong>
+              <button onClick={closeMinted} style={{ ...btn, background: '#888' }}>Done</button>
             </div>
+            <div style={{ fontSize: 13, background: C.amberL, borderRadius: 8, padding: 10, marginBottom: 8 }}>
+              Only a scrambled copy of each link is kept, so nobody (us included) can produce these links or these files again. Each file has the shop, rep, contact name, contact email, link and expiry. Nothing has been sent, and the files are not stored anywhere: keep them safe, they hold contact details.
+            </div>
+            {repFiles.length > 0 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+              <button onClick={downloadAllLinks} style={{ ...btn, background: C.green }}>Download all {repFiles.reduce((a, f) => a + f.count, 0)} links (one file, sorted by rep)</button>
+              <span style={{ fontSize: 12, color: C.mid }}>or one file per rep:</span>
+              {repFiles.map((f) => <button key={f.rep} onClick={() => downloadRep(f)} style={{ ...btn, background: '#555' }}>{f.rep}: {f.count}</button>)}
+            </div>}
             {minted.map((m) => (
               <div key={m.retailerId} style={{ fontSize: 13, padding: '6px 0', borderTop: '1px solid #eee', wordBreak: 'break-all' }}>
                 <strong>{m.name || m.retailerId}</strong>{' '}
@@ -501,7 +550,7 @@ export default function PilotAdminPage() {
                     {r.note && <div style={{ fontSize: 13, color: C.mid, fontStyle: 'italic' }}>Note: {r.note}</div>}
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       {b('confirm_listing') && <button disabled={busy} onClick={() => act({ action: 'confirm_listing', retailerId: r.id }, `${r.name}: listing confirmed as the right one.`)} style={{ ...small, background: C.green }}>This is right</button>}
-                      {b('new_link') && <button disabled={busy} onClick={() => newLink(r)} style={small}>New link</button>}
+                      {b('new_link') && <button disabled={busy || !linksOpen || r.listStatus !== 'on'} title={!linksOpen ? 'New links are switched off' : r.listStatus !== 'on' ? 'Not on the Tarkett list' : ''} onClick={() => newLink(r)} style={small}>New link</button>}
                       {b('reset') && <button disabled={busy} onClick={() => resetShop(r)} style={{ ...small, background: C.red }}>Reset connection</button>}
                       {b('bounced') && <button disabled={busy} onClick={() => act({ action: 'mark_bounced', retailerId: r.id, bounced: true }, `${r.name}: marked as not delivered.`)} style={{ ...small, background: '#777' }}>Email bounced</button>}
                       {b('not_bounced') && <button disabled={busy} onClick={() => act({ action: 'mark_bounced', retailerId: r.id, bounced: false }, `${r.name}: marked as delivered.`)} style={{ ...small, background: C.green }}>Delivered now</button>}
@@ -560,21 +609,27 @@ export default function PilotAdminPage() {
         <div style={card}>
           <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
             <input placeholder="Search shop or town" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ ...input, flex: '1 1 200px' }} />
-            <button onClick={invite} disabled={busy || !selected.size} style={btn}>Generate links for {selected.size} selected</button>
-            <button onClick={() => { if (window.confirm(`Make a link for each of the ${withoutLink.length} shops that do not have one?\n\nNothing is sent. You get one list to download.`)) inviteIds(withoutLink.map((r) => r.id)); }} disabled={busy || !withoutLink.length} style={{ ...btn, background: C.green }}>Generate links for all {withoutLink.length} without one</button>
+            <select value={repFilter} onChange={(e) => setRepFilter(e.target.value)} style={{ ...input, flex: '0 1 180px' }} aria-label="Filter by rep">
+              <option value="">All reps</option>
+              {reps.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+            <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> Show hidden ({listCounts.hidden})</label>
+            <button onClick={selectAllShown} disabled={busy || !linkCandidates(visible).length} style={{ ...btn, background: '#555' }}>Select all shown ({linkCandidates(visible).length})</button>
+            <button onClick={invite} disabled={busy || !selected.size || !linksOpen} style={btn}>Generate links for {selected.size} selected</button>
+            <button onClick={() => { if (window.confirm(`Make a link for each of the ${withoutLink.length} shops on Tarkett's list that do not have one?\n\nEach link starts that shop's 30-day clock. Nothing is sent. You get one file per rep to download.`)) inviteIds(withoutLink.map((r) => r.id)); }} disabled={busy || !withoutLink.length || !linksOpen} style={{ ...btn, background: C.green }}>Generate links for all {withoutLink.length} on the list without one</button>
             <button onClick={load} disabled={busy} style={{ ...btn, background: '#888' }}>Refresh</button>
           </div>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: C.soft, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                  <th style={{ padding: 6 }}></th><th style={{ padding: 6 }}>Shop</th><th style={{ padding: 6 }}>Town</th><th style={{ padding: 6 }}>Status</th><th style={{ padding: 6 }}>Detail</th><th style={{ padding: 6 }}>Google connection</th><th style={{ padding: 6 }} title="Hands-off: the shop gave permission for us to post and reply without asking each time. Ask me first: nothing goes up without its say-so. Also shows what is switched on, and whether the shop has pressed Pause.">How we work</th><th style={{ padding: 6 }} title="When Tarkett's ads for this shop started, when they stopped, and what was spent. The dates feed the shop's 'change during your ads' section. The spend is seen by you and Tarkett only: it is never sent to the shop.">Ads: started, ended, spend</th><th style={{ padding: 6 }} title="How this shop's posts and replies should sound. Answered by the shop at onboarding, or set here by a rep.">Voice</th><th style={{ padding: 6 }} title="The shop's Google review link, and a card with a QR code to print for the counter. The same link for every customer: nothing is sent and no customer details are involved.">Review link</th>{photosEnabled && <th style={{ padding: 6 }} title="Photos of the shop's work. Uploaded through a link, used on posts only after you approve them.">Photos</th>}<th style={{ padding: 6 }}></th>
+                  <th style={{ padding: 6 }}></th><th style={{ padding: 6 }}>Shop</th><th style={{ padding: 6 }}>Town</th><th style={{ padding: 6 }}>Rep</th><th style={{ padding: 6 }} title="The person to ask for, from Tarkett's list. Changing it does not change a link already made.">Contact</th><th style={{ padding: 6 }}>Status</th><th style={{ padding: 6 }}>Detail</th><th style={{ padding: 6 }}>Google connection</th><th style={{ padding: 6 }} title="Hands-off: the shop gave permission for us to post and reply without asking each time. Ask me first: nothing goes up without its say-so. Also shows what is switched on, and whether the shop has pressed Pause.">How we work</th><th style={{ padding: 6 }} title="When Tarkett's ads for this shop started, when they stopped, and what was spent. The dates feed the shop's 'change during your ads' section. The spend is seen by you and Tarkett only: it is never sent to the shop.">Ads: started, ended, spend</th><th style={{ padding: 6 }} title="How this shop's posts and replies should sound. Answered by the shop at onboarding, or set here by a rep.">Voice</th><th style={{ padding: 6 }} title="The shop's Google review link, and a card with a QR code to print for the counter. The same link for every customer: nothing is sent and no customer details are involved.">Review link</th>{photosEnabled && <th style={{ padding: 6 }} title="Photos of the shop's work. Uploaded through a link, used on posts only after you approve them.">Photos</th>}<th style={{ padding: 6 }}></th>
                 </tr>
               </thead>
               <tbody>
                 {visible.map((r) => {
                   const [label, fg, bg] = STATE_LABEL[r.state] || [r.state, C.mid, '#eee'];
-                  const canInvite = r.state === 'not_invited' || r.state === 'invite_expired';
+                  const canInvite = (r.state === 'not_invited' || r.state === 'invite_expired') && r.listStatus === 'on' && !r.delisted;
                   return (
                     <tr key={r.id} style={{ borderTop: '1px solid #eee' }}>
                       <td style={{ padding: 6 }}>
@@ -582,8 +637,17 @@ export default function PilotAdminPage() {
                           const next = new Set(selected); e.target.checked ? next.add(r.id) : next.delete(r.id); setSelected(next);
                         }} />
                       </td>
-                      <td style={{ padding: 6 }}>{r.name}{r.source === 'admin' && <span style={{ color: C.soft }}> (added)</span>}{r.delisted && <span style={{ color: C.red }}> (delisted)</span>}</td>
+                      <td style={{ padding: 6 }}>{r.name}{r.source === 'admin' && <span style={{ color: C.soft }}> (added)</span>}{r.delisted && <span style={{ color: C.red }}> (delisted)</span>}
+                        <div><select value={r.listStatus} onChange={(e) => setListStatus(r, e.target.value)} disabled={busy} aria-label={`Tarkett list status for ${r.name}`} style={{ fontSize: 11, border: 'none', background: r.listStatus === 'on' ? C.greenL : r.listStatus === 'hold' ? C.amberL : '#EEE', borderRadius: 999, padding: '1px 4px', marginTop: 3 }}>
+                          <option value="on">On the list</option><option value="hold">On hold</option><option value="off">Not on the list</option>
+                        </select></div></td>
                       <td style={{ padding: 6, color: C.mid }}>{r.town || ''}</td>
+                      <td style={{ padding: 6, color: C.mid }}><button onClick={() => editRep(r)} disabled={busy} title="Change the rep" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: r.rep ? C.text : C.soft, fontFamily: sans, fontSize: 13, textAlign: 'left' }}>{r.rep || 'add rep'}</button></td>
+                      <td style={{ padding: 6, color: C.mid, fontSize: 12 }}>
+                        <div>{r.contactName || <span style={{ color: C.soft }}>no name</span>}</div>
+                        <div style={{ wordBreak: 'break-all' }}>{r.contactEmail || <span style={{ color: C.amber }}>no email</span>}</div>
+                        <button onClick={() => editContact(r)} disabled={busy} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: C.text, textDecoration: 'underline', fontSize: 12, fontFamily: sans }}>edit</button>
+                      </td>
                       <td style={{ padding: 6 }}><span style={{ background: bg, color: fg, borderRadius: 999, padding: '2px 8px', fontWeight: 600, whiteSpace: 'nowrap' }}>{label}</span>
                         {/* Only while the shop has not connected: the invitation is the only place this score is for. */}
                         {(canInvite || r.state === 'invited') && <div style={{ fontSize: 12, marginTop: 4 }}><InviteScoreNote s={r.inviteScore} /></div>}</td>
@@ -624,7 +688,7 @@ export default function PilotAdminPage() {
                           </button>
                         </td>
                       )}
-                      <td style={{ padding: 6, whiteSpace: 'nowrap' }}>{r.state === 'invited' && <button onClick={() => revoke(r.id)} disabled={busy} style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Revoke</button>}{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => openChanges(r)} disabled={busy} title="What we have changed on this shop's listing, with an Undo for each" style={{ ...btn, background: 'transparent', color: C.text, padding: '2px 6px', textDecoration: 'underline' }}>Changes</button>}<label title="Leave this shop out of the monthly count of live shops (a test or internal shop)" style={{ fontSize: 12, color: C.mid, display: 'block', whiteSpace: 'nowrap' }}><input type="checkbox" checked={r.excludedFromCount} disabled={busy} onChange={(e) => act({ action: 'set_excluded', retailerId: r.id, excluded: e.target.checked }, e.target.checked ? `${r.name} will be left out of the monthly count.` : `${r.name} will be counted.`)} /> not counted</label>{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => resetShop(r)} disabled={busy} title="Remove the connected account and let the shop start again with its link" style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Reset</button>}</td>
+                      <td style={{ padding: 6, whiteSpace: 'nowrap' }}>{r.state === 'invited' && <button onClick={() => revoke(r.id)} disabled={busy} style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Revoke</button>}{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => openChanges(r)} disabled={busy} title="What we have changed on this shop's listing, with an Undo for each" style={{ ...btn, background: 'transparent', color: C.text, padding: '2px 6px', textDecoration: 'underline' }}>Changes</button>}<label title="A test or internal shop: left out of the monthly count of live shops, and hidden from the Tarkett console, its campaign figures and campaign posts" style={{ fontSize: 12, color: C.mid, display: 'block', whiteSpace: 'nowrap' }}><input type="checkbox" checked={r.excludedFromCount} disabled={busy} onChange={(e) => act({ action: 'set_excluded', retailerId: r.id, excluded: e.target.checked }, e.target.checked ? `${r.name} will be left out of the monthly count and hidden from the console.` : `${r.name} will be counted and shown in the console.`)} /> test shop</label>{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => resetShop(r)} disabled={busy} title="Remove the connected account and let the shop start again with its link" style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Reset</button>}</td>
                     </tr>
                   );
                 })}

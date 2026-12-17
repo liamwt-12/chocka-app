@@ -23,6 +23,7 @@
  * Google (best effort), the shop's own record is kept, and its link works again.
  */
 import { decryptSecret, userTokenAad } from './secrets';
+import { inviteLinksOpen, listRefusal } from './estate-list';
 import { inviteExpiresAt, isInviteExpired, DEFAULT_TTL_DAYS } from './invite-token';
 
 export interface ResetDb { from(table: string): any }
@@ -53,6 +54,10 @@ async function revokeAtGoogle(user: { id: string; google_refresh_token?: string 
 
 /** Re-open the shop's most recent link. Returns whether a usable one exists afterwards. */
 async function reopenInvite(db: ResetDb, retailerId: string, now: Date, extendIfExpired: boolean): Promise<boolean> {
+  // The link guards (lib/estate-list.ts) hold here too: a shop off Tarkett's list or on hold never has a link
+  // re-opened, and an expired link is given new days only while INVITE_LINKS_OPEN is on.
+  const { data: shop } = await db.from('retailers').select('list_status').eq('id', retailerId).maybeSingle();
+  if (listRefusal(shop || {})) return false;
   const { data: invites } = await db.from('retailer_invites').select('id, status, expires_at, created_at').eq('retailer_id', retailerId).order('created_at', { ascending: false });
   const list: any[] = invites || [];
   // A pending link already exists (only one can): it just needs to be in date.
@@ -62,7 +67,7 @@ async function reopenInvite(db: ResetDb, retailerId: string, now: Date, extendIf
   // Only a person pressing Reset gives an expired link more time. Clearing a
   // stale claim automatically never does: a link that has run out stays run out.
   if (isInviteExpired(target.expires_at, now)) {
-    if (!extendIfExpired) return false;
+    if (!extendIfExpired || !inviteLinksOpen()) return false;
     patch.expires_at = inviteExpiresAt(now, DEFAULT_TTL_DAYS).toISOString();
   }
   const { error } = await db.from('retailer_invites').update(patch).eq('id', target.id);

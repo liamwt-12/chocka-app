@@ -31,6 +31,7 @@ import { createClient } from '@supabase/supabase-js';
 import { generateInviteToken, hashInviteToken, inviteExpiresAt, DEFAULT_TTL_DAYS } from '../lib/invite-token';
 import { getTenantBySlug } from '../lib/tenant';
 import { resolveRetailerScore } from '../lib/retailer-score';
+import { inviteLinksOpen, listRefusal, LINKS_CLOSED_MESSAGE } from '../lib/estate-list';
 
 const TENANT_SLUG = 'stellar';
 
@@ -54,7 +55,7 @@ async function main() {
 
   let q = db
     .from('retailers')
-    .select('id,tenant_id,source_ref,name,town,contact_email,user_id,score,band,scored_at,match_confidence');
+    .select('id,tenant_id,source_ref,name,town,contact_email,user_id,score,band,scored_at,match_confidence,list_status');
   q = sourceRef ? q.eq('source_ref', sourceRef) : q.ilike('name', `%${nameLike}%`);
   const { data: matches, error } = await q.limit(5);
   if (error) throw new Error(`retailer lookup failed: ${error.message}`);
@@ -65,6 +66,11 @@ async function main() {
     throw new Error('Narrow it with --source-ref');
   }
   const r = matches[0];
+
+  // The same guards as the admin page (lib/estate-list.ts): the switch, then the list.
+  if (!inviteLinksOpen()) throw new Error(LINKS_CLOSED_MESSAGE);
+  const refusal = listRefusal(r);
+  if (refusal) throw new Error(`Retailer ${r.name}: ${refusal}`);
 
   // Already claimed means someone has completed this flow for this retailer.
   if (r.user_id) {

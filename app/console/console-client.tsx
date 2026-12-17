@@ -35,6 +35,7 @@ export default function ConsoleClient({ view }: { view: View }) {
   const [email, setEmail] = useState('');
   const [msg, setMsg] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 });
+  const [repFilter, setRepFilter] = useState('');
   const [camp, setCamp] = useState({ name: '', regions: '', startDate: '', endDate: '', spend: '' });
   const [campMsg, setCampMsg] = useState('');
   const [brief, setBrief] = useState({ body: '', regions: '', postOn: '' });
@@ -83,8 +84,9 @@ export default function ConsoleClient({ view }: { view: View }) {
   const shops = useMemo(() => {
     if (!data) return [];
     const val = (s: any): any => ({ name: s.name, region: s.region || '', rep: s.rep || '', state: STATE[s.pilotState] || s.pilotState, start: s.scoreAtActivation ?? -1, now: s.latestScore ?? -1, move: s.scoreMovement ?? -999, rating: s.rating ?? -1, actions: s.actionsChange ?? -999 } as any)[sort.key];
-    return [...data.shops].sort((a: any, b: any) => { const x = val(a), y = val(b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sort.dir; });
-  }, [data, sort]);
+    return [...data.shops].filter((s: any) => !repFilter || (s.rep || 'No rep') === repFilter).sort((a: any, b: any) => { const x = val(a), y = val(b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sort.dir; });
+  }, [data, sort, repFilter]);
+  const repNames = useMemo(() => Array.from(new Set((data?.shops || []).map((s: any) => s.rep || 'No rep'))).sort() as string[], [data]);
 
   if (needLogin) return (
     <Shell>
@@ -249,9 +251,15 @@ export default function ConsoleClient({ view }: { view: View }) {
 
       <section className="sl-section">
         <h2 className="sl-h2">Every shop</h2>
+        <label className="sl-field" style={{ maxWidth: 280, marginTop: 8 }}><span className="sl-label">Rep</span>
+          <select className="sl-input" value={repFilter} onChange={(e) => setRepFilter(e.target.value)}>
+            <option value="">All reps ({data.shops.length} shops)</option>
+            {repNames.map((r) => <option key={r} value={r}>{r} ({data.shops.filter((s: any) => (s.rep || 'No rep') === r).length})</option>)}
+          </select>
+        </label>
         <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Press a column to sort. Scores and figures only for shops that have joined. &ldquo;Actions on last year&rdquo; is calls, website clicks and direction requests in the latest four weeks against the same four weeks last year. &ldquo;Change alongside the ads&rdquo; compares the four weeks after the ads started with the same four weeks last year, against shops with no ads. It shows what changed, not what caused it.</p>
         <div className="sl-table-wrap"><table className="sl-table">
-          <thead><tr>{th('Shop', 'name')}{th('Region', 'region')}{th('Rep', 'rep')}{th('Status', 'state')}{th('Score at joining', 'start')}{th('Score now', 'now')}{th('Movement', 'move')}{th('Google rating', 'rating')}{th('Actions on last year', 'actions')}<th scope="col">Posts, 30 days</th><th scope="col">Replies, 30 days</th><th scope="col">Ads from</th><th scope="col">Ad spend</th><th scope="col">Change alongside the ads</th></tr></thead>
+          <thead><tr>{th('Shop', 'name')}{th('Region', 'region')}{th('Rep', 'rep')}{th('Status', 'state')}{th('Score at joining', 'start')}{th('Score now', 'now')}{th('Movement', 'move')}{th('Google rating', 'rating')}{th('Actions on last year', 'actions')}<th scope="col">Link first opened</th><th scope="col">Calls, 4 weeks</th><th scope="col">Directions, 4 weeks</th><th scope="col">Website clicks, 4 weeks</th><th scope="col">What we changed, 30 days</th><th scope="col">Posts, 30 days</th><th scope="col">Replies, 30 days</th><th scope="col">Ads from</th><th scope="col">Ad spend</th><th scope="col">Change alongside the ads</th></tr></thead>
           <tbody>{shops.map((x: any) => (
             <tr key={x.retailerId}>
               <th scope="row">{x.name}{x.town ? <span className="sl-muted">, {x.town}</span> : null}</th>
@@ -260,6 +268,9 @@ export default function ConsoleClient({ view }: { view: View }) {
               <td>{x.scoreAtActivation ?? ''}</td><td>{x.latestScore ?? ''}</td>
               <td>{x.scoreMovement === null ? '' : `${x.scoreMovement > 0 ? '+' : ''}${x.scoreMovement}`}</td>
               <td>{x.rating === null ? '' : `${x.rating.toFixed(1)} (${x.reviewCount ?? 0})`}</td><td>{x.actionsChange === null ? (x.improvement || '') : pct(x.actionsChange)}</td>
+              <td>{x.linkOpenedAt ? new Date(x.linkOpenedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}</td>
+              {(['calls', 'directions', 'websiteClicks'] as const).map((k) => <td key={k}>{x.split ? <>{x.split[k].toLocaleString('en-GB')}{x.split.lastYear ? <><br /><span className="sl-muted">last year {x.split.lastYear[k].toLocaleString('en-GB')}</span></> : null}</> : ''}</td>)}
+              <td>{x.changes || ''}</td>
               <td>{x.postsLast30 ?? ''}</td><td>{x.repliesLast30 ?? ''}</td>
               <td>{x.adStartDate || ''}</td><td>{x.adSpend || ''}</td>
               <td>{x.adChange ? <><strong>{x.adChange.label}</strong><br /><span className="sl-muted">{x.adChange.detail}</span></> : ''}</td>
@@ -273,9 +284,10 @@ export default function ConsoleClient({ view }: { view: View }) {
           <h2 className="sl-h2">Campaigns</h2>
           <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Google&apos;s figures during each campaign, against the days before it and the same weeks last year.</p>
           {data.campaigns.length === 0 && <p className="sl-p" style={{ marginTop: 12 }}>No campaigns yet.</p>}
-          {data.campaigns.map(({ row, result }: any) => (
+          {data.campaigns.map(({ row, result, headline }: any) => (
             <div key={row.id} className="sl-box sl-stack" style={{ marginTop: 16 }}>
               <h3 className="sl-h3">{row.name}: {row.start_date} to {row.end_date}, {row.regions?.length ? row.regions.join(', ') : 'all regions'}</h3>
+              {headline && <p className="sl-p sl-strong">{headline}</p>}
               {result.note && <p className="sl-p sl-muted">{result.note}</p>}
               {result.network && <ul className="sl-list">{result.network.lines.map((l: string) => <li key={l}>{l}</li>)}</ul>}
               {result.regions.length > 1 && <details><summary className="sl-link" style={{ cursor: 'pointer' }}>By region</summary>{result.regions.map((g: any) => <div key={g.label} style={{ marginTop: 8 }}><p className="sl-p sl-strong">{g.label} ({g.shops} shops)</p><ul className="sl-list">{g.lines.map((l: string) => <li key={l}>{l}</li>)}</ul></div>)}</details>}

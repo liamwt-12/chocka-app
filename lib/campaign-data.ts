@@ -4,6 +4,8 @@
  * and Tarkett users; it is never shown to a shop.
  */
 import { loadMetricRanges, type MetricsDb } from './metrics';
+import { onConsole } from './estate-list';
+import { campaignHeadline } from './estate-console';
 import { campaignEffect, campaignRanges, type Campaign, type CampaignShop, type CampaignResult } from './campaign-effect';
 
 export function campaignsEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -41,9 +43,10 @@ export interface CampaignRow { id: string; name: string; regions: string[] | nul
 export async function loadCampaignShops(db: MetricsDb, tenantId: string, c: Campaign, now: Date = new Date()): Promise<CampaignShop[]> {
   const ranges = campaignRanges(c, now);
   if (!ranges.length) return [];
-  const { data: shops } = await db.from('retailers').select('id, name, region, user_id').eq('tenant_id', tenantId).not('user_id', 'is', null);
+  const { data: shops } = await db.from('retailers').select('id, name, region, user_id, list_status, exclude_from_count').eq('tenant_id', tenantId).not('user_id', 'is', null);
   const out: CampaignShop[] = [];
-  for (const s of shops || []) {
+  // The same shops as the console: on Tarkett's list, not a test shop.
+  for (const s of (shops || []).filter(onConsole)) {
     const { data: p } = await db.from('profiles').select('id').eq('user_id', s.user_id).maybeSingle();
     if (!p?.id) continue;
     out.push({ retailerId: s.id, name: s.name, region: s.region ?? null, rows: await loadMetricRanges(db, p.id, ranges) });
@@ -51,12 +54,14 @@ export async function loadCampaignShops(db: MetricsDb, tenantId: string, c: Camp
   return out;
 }
 
-export async function listCampaignsWithEffect(db: MetricsDb, tenantId: string, now: Date = new Date()): Promise<Array<{ row: CampaignRow; result: CampaignResult }>> {
+export async function listCampaignsWithEffect(db: MetricsDb, tenantId: string, now: Date = new Date()): Promise<Array<{ row: CampaignRow; result: CampaignResult; headline: string }>> {
   const { data } = await db.from('campaigns').select('id, name, regions, start_date, end_date, spend_pence, created_by, created_at').eq('tenant_id', tenantId).order('start_date', { ascending: false }).limit(20);
   const out = [];
   for (const row of (data || []) as CampaignRow[]) {
     const c: Campaign = { id: row.id, name: row.name, regions: row.regions, startDate: row.start_date, endDate: row.end_date };
-    out.push({ row, result: campaignEffect(c, await loadCampaignShops(db, tenantId, c, now), now) });
+    const result = campaignEffect(c, await loadCampaignShops(db, tenantId, c, now), now);
+    // The recorded spend and the calls beside it, never a cost per anything (lib/estate-console.ts).
+    out.push({ row, result, headline: campaignHeadline(row.spend_pence, result.network) });
   }
   return out;
 }

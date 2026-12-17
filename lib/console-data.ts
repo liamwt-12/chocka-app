@@ -14,6 +14,8 @@
  * about a shop's customers, and any score for a shop that has not joined.
  */
 import { scoreTrend, lastMonths, adoptionFunnel, whoNeedsACall, type TrendMonth, type FunnelStep, type CallEntry } from './console-extra';
+import { onConsole } from './estate-list';
+import { firstOpenedAt, summariseChanges, shopSplit, CHANGE_SUMMARY_COLUMNS, type ShopSplit } from './estate-console';
 import { campaignsEnabled, listCampaignsWithEffect } from './campaign-data';
 import { campaignPostsEnabled, loadBriefs, type BriefView } from './campaign-posts';
 import { pilotStatus, type PilotInvite, type PilotUser } from './pilot';
@@ -46,6 +48,12 @@ export interface ConsoleShop {
   scoreAtActivation: number | null;
   postsLast30: number | null;
   repliesLast30: number | null;
+  /** When the shop first opened its link (stored on the invite), or null. */
+  linkOpenedAt: string | null;
+  /** What we changed in the last 30 days, from the type, field and date of each change only (lib/estate-console.ts). */
+  changes: string | null;
+  /** Calls, direction requests and website clicks, latest four weeks, with the same weeks last year. */
+  split: ShopSplit | null;
   actionsChange: number | null;
   viewsChange: number | null;
   improvement: string | null;
@@ -96,11 +104,12 @@ export const LEAGUE_RETAILER_COLUMNS = 'id, name, town, user_id, connection_stat
 export async function loadConsoleData(db: Db, tenantId: string, now: Date = new Date()): Promise<ConsoleData> {
   const { data: retailers, error } = await db
     .from('retailers')
-    .select(`${LEAGUE_RETAILER_COLUMNS}, region, ad_start_date, ad_spend_pence`)
+    .select(`${LEAGUE_RETAILER_COLUMNS}, region, ad_start_date, ad_spend_pence, list_status, exclude_from_count`)
     .eq('tenant_id', tenantId)
     .order('name');
   if (error) throw error;
-  const rows = retailers || [];
+  // Only shops on Tarkett's list (or on hold), and never a test shop (lib/estate-list.ts): the console reads "of 98".
+  const rows = (retailers || []).filter(onConsole);
   const ids = rows.map((r: any) => r.id);
   const userIds = rows.map((r: any) => r.user_id).filter(Boolean);
 
@@ -147,6 +156,7 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
       participating, joinedOn: null, scoreAtActivation: null, postsLast30: null, repliesLast30: null,
       actionsChange: null, viewsChange: null, improvement: null, adStartDate: participating ? r.ad_start_date ?? null : null,
       adSpend: participating && r.ad_spend_pence != null ? formatPounds(r.ad_spend_pence) : null, adChange: null,
+      linkOpenedAt: firstOpenedAt(shopInvites), changes: null, split: null,
       region: r.region ?? null, rep: repById.get(r.id) ?? null,
       latestScore: null, scoreMovement: null, rating: null, reviewCount: null, unanswered: null,
       accessLost: !!(user as any) && (user as any).token_status === 'invalid',
@@ -181,8 +191,16 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
       // A count that could not be read is shown as unknown, not as none.
       shop.postsLast30 = postsError ? null : posts ?? 0;
       shop.repliesLast30 = repliesError ? null : replies ?? 0;
+      // What we changed: the type, field name and date of each change ONLY. Never the before or after values
+      // (review replies and post text sit there). A failed read leaves the summary blank, nothing else.
+      try {
+        const { data: changeRows, error: changeError } = await db.from('change_log').select(CHANGE_SUMMARY_COLUMNS)
+          .eq('profile_id', profileId).eq('status', 'applied').neq('source', 'revert').is('reverted_at', null).gte('created_at', since30).order('created_at', { ascending: false }).limit(200);
+        shop.changes = changeError ? null : summariseChanges(changeRows || [], shop.postsLast30, shop.repliesLast30);
+      } catch { shop.changes = null; }
       // The latest four weeks, the same four weeks last year, and the weeks before joining (lib/league.ts).
       const metricRows: MetricRow[] = await loadMetricRanges(db, profileId, leagueRanges(joinedOn, now));
+      shop.split = shopSplit(metricRows, joinedOn, now);
       leagueInputs.push({ retailerId: shop.retailerId, name: shop.name, town: shop.town, activatedOn: joinedOn, rows: metricRows });
     } catch (e) {
       shop.improvement = 'Not worked out: the figures could not be read just now';

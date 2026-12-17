@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { readFileSync } from 'fs';
 import { verifyAdminAuth, validateNewRetailer, pilotStatus, mintInvites, MAX_INVITE_BATCH, type PilotInvite } from './pilot';
 import { hashInviteToken } from './invite-token';
 
 const NOW = new Date('2026-11-14T12:00:00Z');
-beforeEach(() => { process.env.CANCEL_HASH_SECRET = 'test-secret'; });
+// The link switch (INVITE_LINKS_OPEN) is on for these tests; the guard tests below switch it off.
+beforeEach(() => { process.env.CANCEL_HASH_SECRET = 'test-secret'; process.env.INVITE_LINKS_OPEN = 'on'; });
 
 describe('verifyAdminAuth', () => {
   it('accepts the right password and refuses anything else', () => {
@@ -122,5 +124,86 @@ describe('mintInvites (generate only)', () => {
     const db = fakeDb([shop('a')]);
     const res = await mintInvites(db, ['a', 'a'], 'https://x', NOW);
     expect(res).toHaveLength(1);
+  });
+});
+
+// The three link guards (lib/estate-list.ts), 14 Dec 2026. Links start a 30-day clock, so they are made
+// only for shops on Tarkett's list, and only once INVITE_LINKS_OPEN is switched on.
+describe('link guards', () => {
+  const shop = (id: string, extra: any = {}) => ({ id, tenant_id: 't', name: `Shop ${id}`, contact_email: `${id}@shop.example`, user_id: null, ...extra });
+
+  it('guard 1: the server refuses a shop not on the list, or on hold, whatever the page sent, and stores nothing for it', async () => {
+    const db = fakeDb([shop('on', { list_status: 'on' }), shop('off', { list_status: 'off' }), shop('hold', { list_status: 'hold' })]);
+    const res = await mintInvites(db, ['on', 'off', 'hold'], 'https://x', NOW);
+    expect(res.find((r) => r.retailerId === 'on')?.ok).toBe(true);
+    expect(res.find((r) => r.retailerId === 'off')).toMatchObject({ ok: false, error: expect.stringMatching(/not on the Tarkett list/) });
+    expect(res.find((r) => r.retailerId === 'hold')).toMatchObject({ ok: false, error: expect.stringMatching(/on hold/) });
+    expect(db.tables.retailer_invites.map((i: any) => i.retailer_id)).toEqual(['on']);
+    expect(db.tables.retailers.find((r: any) => r.id === 'off').connection_status).toBeUndefined();
+  });
+
+  it('guard 2: "generate links for all without one" counts and acts on list shops only', async () => {
+    const { linkCandidates } = await import('./estate-list');
+    const rows = [
+      { id: 'a', listStatus: 'on' as const, state: 'not_invited' },
+      { id: 'b', listStatus: 'off' as const, state: 'not_invited' },
+      { id: 'c', listStatus: 'hold' as const, state: 'not_invited' },
+      { id: 'd', listStatus: 'on' as const, state: 'invite_expired' },
+      { id: 'e', listStatus: 'on' as const, state: 'invited' },
+      { id: 'f', listStatus: 'on' as const, state: 'not_invited', delisted: true },
+    ];
+    expect(linkCandidates(rows).map((r) => r.id)).toEqual(['a', 'd']);
+    // The page's button is built from exactly this list, and so is "select all shown".
+    const page = readFileSync(new URL('../app/admin/pilot/page.tsx', import.meta.url), 'utf8');
+    expect(page).toMatch(/const withoutLink = useMemo\(\(\) => linkCandidates\(rows\), \[rows\]\);/);
+    expect(page).toMatch(/inviteIds\(withoutLink\.map\(\(r\) => r\.id\)\)/);
+    expect(page).toMatch(/setSelected\(new Set\(linkCandidates\(visible\)\.map/);
+  });
+
+  it('guard 3: with INVITE_LINKS_OPEN off (the default), no link is made for any shop, and nothing is stored', async () => {
+    for (const value of [undefined, '', 'off', 'true', 'yes', 'ON ']) {
+      if (value === undefined) delete process.env.INVITE_LINKS_OPEN; else process.env.INVITE_LINKS_OPEN = value;
+      const db = fakeDb([shop('a', { list_status: 'on' }), shop('b')]);
+      const res = await mintInvites(db, ['a', 'b'], 'https://x', NOW);
+      if (value === 'ON ') { expect(res.every((r) => r.ok)).toBe(true); continue; } // "on" with stray capitals or spaces still counts as on
+      expect(res.every((r) => !r.ok && /switched off/.test(r.error || ''))).toBe(true);
+      expect(db.tables.retailer_invites).toHaveLength(0);
+    }
+    // The command-line link maker checks the same switch and the same list before it writes.
+    const script = readFileSync(new URL('../scripts/mint-invite.ts', import.meta.url), 'utf8');
+    const guard = script.indexOf('if (!inviteLinksOpen()) throw');
+    expect(guard).toBeGreaterThan(0);
+    expect(script.indexOf('listRefusal(r)')).toBeGreaterThan(0);
+    expect(guard).toBeLessThan(script.indexOf("from('retailer_invites')\n    .insert"));
+  });
+});
+
+describe('"New link" for one shop (review fix, 14 Dec 2026)', () => {
+  const shop = (id: string, extra: any = {}) => ({ id, tenant_id: 't', name: `Shop ${id}`, contact_email: `${id}@shop.example`, user_id: null, ...extra });
+  const live = { id: 'i1', retailer_id: 'a', status: 'pending', expires_at: '2027-01-20T00:00:00Z' };
+  it('replaces a live link only once the guards pass', async () => {
+    const db = fakeDb([shop('a', { list_status: 'on' })], [{ ...live }]);
+    const res = await mintInvites(db, ['a'], 'https://x', NOW, undefined, { replaceLive: true });
+    expect(res[0].ok).toBe(true);
+    expect(db.tables.retailer_invites.find((i: any) => i.id === 'i1').status).toBe('revoked');
+  });
+  it('with links switched off, or the shop on hold, the live link is left working', async () => {
+    delete process.env.INVITE_LINKS_OPEN;
+    const off = fakeDb([shop('a', { list_status: 'on' })], [{ ...live }]);
+    expect((await mintInvites(off, ['a'], 'https://x', NOW, undefined, { replaceLive: true }))[0].ok).toBe(false);
+    expect(off.tables.retailer_invites.find((i: any) => i.id === 'i1').status).toBe('pending');
+    process.env.INVITE_LINKS_OPEN = 'on';
+    const hold = fakeDb([shop('a', { list_status: 'hold' })], [{ ...live }]);
+    expect((await mintInvites(hold, ['a'], 'https://x', NOW, undefined, { replaceLive: true }))[0].ok).toBe(false);
+    expect(hold.tables.retailer_invites.find((i: any) => i.id === 'i1').status).toBe('pending');
+  });
+  it('the page no longer revokes first, and the button is off unless links are open and the shop is on the list', () => {
+    const page = readFileSync(new URL('../app/admin/pilot/page.tsx', import.meta.url), 'utf8');
+    const fn = page.slice(page.indexOf('const newLink = async'), page.indexOf('const editNote'));
+    expect(fn).not.toMatch(/action: 'revoke'/);
+    expect(fn).toMatch(/action: 'invite', retailerIds: \[r\.id\], replace: true/);
+    expect(page).toMatch(/disabled=\{busy \|\| !linksOpen \|\| r\.listStatus !== 'on'\}[^>]*onClick=\{\(\) => newLink\(r\)\}/);
+    const route = readFileSync(new URL('../app/api/admin/pilot/route.ts', import.meta.url), 'utf8');
+    expect(route).toMatch(/const replaceLive = body\.replace === true && ids\.length === 1;/);
   });
 });
