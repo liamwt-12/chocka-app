@@ -251,7 +251,7 @@ export async function GET(request: NextRequest) {
       const expected = await expectedShopForInvite(parsedState.invite);
       let listings: Listing[];
       try {
-        listings = await getManageableListings(tokens.access_token);
+        listings = await getManageableListings(tokens.access_token, logLookup);
       } catch (err) {
         console.error('[auth] enumeration threw for an invited shop before any account was created; sending to help:', err);
         await noteConnectIssue(parsedState.invite, 'google_error', 'Google did not answer when we looked for the listing');
@@ -748,7 +748,7 @@ async function bindManageableListing(
   tenantId: string | null,
   expected: ExpectedShop | null = null,
 ): Promise<BindResult> {
-  const listings = await getManageableListings(accessToken);
+  const listings = await getManageableListings(accessToken, logLookup);
   // Ownership detection (lib/ownership.ts): with an invite, prefer the listing
   // whose place ID matches the shop the invite was for.
   const outcome = detectOwnership(listings, expected?.placeId ?? null, !!expected);
@@ -871,6 +871,11 @@ async function recordConnectIssue(retailerId: string, code: HelpReason | null): 
     .update({ connect_issue: code, connect_issue_at: code ? new Date().toISOString() : null })
     .eq('id', retailerId);
   if (error) console.error(`[auth] could not record why retailer ${retailerId} did not connect: ${error.message}`);
+}
+
+/** What Google returned when we looked for listings: counts, types and roles only (lib/google.ts lookupSummary). */
+function logLookup(summary: string): void {
+  console.log(`[auth] listings lookup: ${summary}`);
 }
 
 /** Hand a Google permission back when we are not going to keep it. Best effort. */

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { getManageableListings, getLocationFull, replyToReview, GbpError, placeIdFromMapsUri, getReviews, REVIEWS_PAGE_SIZE } from './google';
+import { getManageableListings, getGoogleAuthUrl, getLocationFull, replyToReview, GbpError, placeIdFromMapsUri, getReviews, REVIEWS_PAGE_SIZE } from './google';
 
 // ── Mock helpers ──────────────────────────────────────────────────────────
 // These stub Google's HTTP responses in the exact shapes each scenario
@@ -483,5 +483,54 @@ describe('one door for every Google request', () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('./google.ts', import.meta.url), 'utf8');
     expect(src.match(/await fetch\(/g)).toHaveLength(1); // the one inside googleFetch
+  });
+});
+
+// ── What the lookup saw, for the sign-in log ────────────────────────────────
+describe('the lookup summary and the account chooser', () => {
+  it('says how many accounts, which were skipped for their role, and how many listings each kept one held', async () => {
+    mockGoogle({
+      accounts: [
+        { name: 'accounts/own', type: 'PERSONAL', role: 'PRIMARY_OWNER' },
+        { name: 'accounts/grp', type: 'LOCATION_GROUP' },
+      ],
+      locationsByAccount: { 'accounts/own': [loc('locations/1', 'My Shop'), loc('locations/2', 'Other Shop')] },
+    });
+    const lines: string[] = [];
+    const out = await getManageableListings('t', (l) => lines.push(l));
+    expect(out).toHaveLength(2);
+    expect(lines).toEqual(['accounts=2; skipped for role=1; listings=2; each: PERSONAL/PRIMARY_OWNER:2, LOCATION_GROUP/no-role:skipped']);
+  });
+
+  it('an account with no accounts at all still reports, and carries no name, id or title', async () => {
+    mockGoogle({ accounts: [], locationsByAccount: {} });
+    const lines: string[] = [];
+    expect(await getManageableListings('t', (l) => lines.push(l))).toHaveLength(0);
+    expect(lines).toEqual(['accounts=0; skipped for role=0; listings=0']);
+  });
+
+  it('never names the account or the shop', async () => {
+    mockGoogle({
+      accounts: [{ name: 'accounts/own', accountName: 'Jo Bloggs', type: 'PERSONAL', role: 'OWNER' }],
+      locationsByAccount: { 'accounts/own': [loc('locations/1', 'My Shop')] },
+    });
+    const lines: string[] = [];
+    await getManageableListings('t', (l) => lines.push(l));
+    expect(lines[0]).not.toMatch(/Jo Bloggs|My Shop|accounts\/own|locations\/1/);
+  });
+
+  it('a logger that throws does not break the lookup', async () => {
+    mockGoogle({
+      accounts: [{ name: 'accounts/own', type: 'PERSONAL', role: 'PRIMARY_OWNER' }],
+      locationsByAccount: { 'accounts/own': [loc('locations/1', 'My Shop')] },
+    });
+    expect(await getManageableListings('t', () => { throw new Error('boom'); })).toHaveLength(1);
+  });
+
+  it('the sign-in link asks Google for the account chooser as well as consent', () => {
+    process.env.GOOGLE_CLIENT_ID = 'test-client';
+    const url = new URL(getGoogleAuthUrl(undefined, 'https://example.test/cb'));
+    expect(url.searchParams.get('prompt')).toBe('consent select_account');
+    expect(url.searchParams.get('access_type')).toBe('offline');
   });
 });
