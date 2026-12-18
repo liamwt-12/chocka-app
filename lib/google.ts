@@ -104,14 +104,21 @@ export function formatAddress(address: any): string {
 //
 // Whatever is used here MUST be passed to exchangeCodeForTokens() as well:
 // Google requires the two redirect_uri values to match exactly.
-export function getGoogleAuthUrl(state?: string, redirectUri?: string): string {
+//
+// `chooseAccount` adds `select_account`, which makes Google show its account
+// chooser every time. Without it a browser signed in to one Google account goes
+// straight through on that account, so a shop whose listing lives on another
+// account never gets the chance to pick it. Stellar passes true. Chocka passes
+// nothing and its link stays exactly as it has always been. `consent` is sent
+// either way: it is what guarantees a refresh token.
+export function getGoogleAuthUrl(state?: string, redirectUri?: string, chooseAccount: boolean = false): string {
   const params = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID!,
     redirect_uri: redirectUri || process.env.GOOGLE_REDIRECT_URI!,
     response_type: 'code',
     scope: ['openid','email','profile','https://www.googleapis.com/auth/business.manage'].join(' '),
     access_type: 'offline',
-    prompt: 'consent',
+    prompt: chooseAccount ? 'consent select_account' : 'consent',
     ...(state ? { state } : {}),
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
@@ -275,21 +282,46 @@ export function placeIdFromMapsUri(mapsUri?: string | null): string | undefined 
   return m ? m[1] : undefined;
 }
 
-export async function getManageableListings(accessToken: string): Promise<Listing[]> {
+/** What Google returned for one account during the lookup. No names, ids or emails. */
+export interface AccountLookup { type: string; role: string; kept: boolean; listings: number }
+
+/**
+ * One line saying what the lookup saw: how many accounts, each one's type and
+ * role, whether the role filter kept it, and how many listings it held. This is
+ * what tells "wrong Google account" (no accounts, or accounts with no listings)
+ * apart from "our filter dropped it" (an account skipped for its role). Counts
+ * and Google's own type and role words only: nothing that identifies a person
+ * or a shop.
+ */
+export function lookupSummary(seen: AccountLookup[]): string {
+  const skipped = seen.filter((a) => !a.kept).length;
+  const total = seen.reduce((n, a) => n + a.listings, 0);
+  const each = seen.map((a) => `${a.type || 'no-type'}/${a.role || 'no-role'}:${a.kept ? a.listings : 'skipped'}`).join(', ');
+  return `accounts=${seen.length}; skipped for role=${skipped}; listings=${total}${each ? `; each: ${each}` : ''}`;
+}
+
+/**
+ * `onLookup` is handed the summary line once the whole lookup has finished. The
+ * sign-in passes a logger; the daily check passes nothing and stays quiet.
+ */
+export async function getManageableListings(accessToken: string, onLookup?: (summary: string) => void): Promise<Listing[]> {
   const accountsRes = await getAccounts(accessToken);
   const accounts: any[] = accountsRes.accounts || [];
   const listings: Listing[] = [];
+  const seen: AccountLookup[] = [];
 
   for (const account of accounts) {
+    const type = String(account.type || ''), role = String(account.role || '');
     // Drop accounts the user has no management role on (e.g. a personal
     // account they can view but not act on).
-    if (!MANAGE_ROLES.has(account.role)) continue;
+    if (!MANAGE_ROLES.has(account.role)) { seen.push({ type, role, kept: false, listings: 0 }); continue; }
 
     // Propagate a locations failure rather than swallow it. A partial
     // enumeration must never be treated as the authoritative complete set —
     // otherwise a transient failure on one account could auto-bind the wrong
     // listing, or make the select re-validation falsely reject a valid choice.
     const locationsRes = await getLocations(accessToken, account.name);
+    seen.push({ type, role, kept: true, listings: (locationsRes.locations || []).length });
 
     for (const loc of locationsRes.locations || []) {
       listings.push({
@@ -309,6 +341,8 @@ export async function getManageableListings(accessToken: string): Promise<Listin
     }
   }
 
+  // Never let a logger failure affect the sign-in.
+  try { onLookup?.(lookupSummary(seen)); } catch {}
   return listings;
 }
 

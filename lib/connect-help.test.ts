@@ -53,7 +53,7 @@ describe('the sign-in return handler has no dead ends', () => {
   });
 
   it('a stale claim is only cleared once the newcomer is known to manage a listing, and before the invite gate decides', () => {
-    const listed = cb.indexOf('listings = await getManageableListings(tokens.access_token)');
+    const listed = cb.indexOf('listings = await getManageableListings(tokens.access_token, logLookup)');
     const noListing = cb.indexOf("return withHelpAccount(NextResponse.redirect(new URL(helpPath('no_listing', parsedState.invite), baseUrl))");
     const release = cb.indexOf('releaseStaleClaim(');
     const gate = cb.indexOf('const admitted = await inviteAdmitsSignup');
