@@ -104,18 +104,21 @@ export function formatAddress(address: any): string {
 //
 // Whatever is used here MUST be passed to exchangeCodeForTokens() as well:
 // Google requires the two redirect_uri values to match exactly.
-export function getGoogleAuthUrl(state?: string, redirectUri?: string): string {
+//
+// `chooseAccount` adds `select_account`, which makes Google show its account
+// chooser every time. Without it a browser signed in to one Google account goes
+// straight through on that account, so a shop whose listing lives on another
+// account never gets the chance to pick it. Stellar passes true. Chocka passes
+// nothing and its link stays exactly as it has always been. `consent` is sent
+// either way: it is what guarantees a refresh token.
+export function getGoogleAuthUrl(state?: string, redirectUri?: string, chooseAccount: boolean = false): string {
   const params = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID!,
     redirect_uri: redirectUri || process.env.GOOGLE_REDIRECT_URI!,
     response_type: 'code',
     scope: ['openid','email','profile','https://www.googleapis.com/auth/business.manage'].join(' '),
     access_type: 'offline',
-    // `select_account` makes Google show its account chooser every time. Without
-    // it a browser signed in to one Google account goes straight through on that
-    // account, so a shop whose listing lives on another account never gets the
-    // chance to pick it. `consent` stays: it is what guarantees a refresh token.
-    prompt: 'consent select_account',
+    prompt: chooseAccount ? 'consent select_account' : 'consent',
     ...(state ? { state } : {}),
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;

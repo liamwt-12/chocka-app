@@ -69,7 +69,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(new URL('/login?error=invite_required', baseUrl));
     }
     const state = JSON.stringify({ action, plan, ...(inviteRef ? { invite: inviteRef } : {}) });
-    return NextResponse.redirect(getGoogleAuthUrl(state, redirectUri));
+    // Stellar only: Google shows its account chooser, so a shop can pick the
+    // account that holds its listing. Chocka's link is unchanged.
+    return NextResponse.redirect(getGoogleAuthUrl(state, redirectUri, tenant.slug === 'stellar'));
   }
 
   try {

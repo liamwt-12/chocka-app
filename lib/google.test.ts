@@ -527,10 +527,33 @@ describe('the lookup summary and the account chooser', () => {
     expect(await getManageableListings('t', () => { throw new Error('boom'); })).toHaveLength(1);
   });
 
-  it('the sign-in link asks Google for the account chooser as well as consent', () => {
+  it('the Stellar sign-in link asks Google for the account chooser as well as consent', () => {
     process.env.GOOGLE_CLIENT_ID = 'test-client';
-    const url = new URL(getGoogleAuthUrl(undefined, 'https://example.test/cb'));
+    const url = new URL(getGoogleAuthUrl(undefined, 'https://example.test/cb', true));
     expect(url.searchParams.get('prompt')).toBe('consent select_account');
     expect(url.searchParams.get('access_type')).toBe('offline');
+  });
+
+  it("Chocka's sign-in link is unchanged: the whole address, character for character, as it was before the chooser", () => {
+    process.env.GOOGLE_CLIENT_ID = 'test-client';
+    process.env.GOOGLE_REDIRECT_URI = 'https://app.example.test/api/auth/callback/google';
+    const state = JSON.stringify({ action: 'login', plan: null });
+    const before =
+      'https://accounts.google.com/o/oauth2/v2/auth?client_id=test-client' +
+      '&redirect_uri=https%3A%2F%2Fapp.example.test%2Fapi%2Fauth%2Fcallback%2Fgoogle' +
+      '&response_type=code' +
+      '&scope=openid+email+profile+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fbusiness.manage' +
+      '&access_type=offline&prompt=consent' +
+      '&state=%7B%22action%22%3A%22login%22%2C%22plan%22%3Anull%7D';
+    // Called the way the Chocka sign-in calls it: no redirect address of its own, no chooser.
+    expect(getGoogleAuthUrl(state, undefined, false)).toBe(before);
+    expect(getGoogleAuthUrl(state)).toBe(before);
+    expect(getGoogleAuthUrl(state)).not.toContain('select_account');
+  });
+
+  it('the sign-in only asks for the chooser on Stellar', () => {
+    const cb = require('fs').readFileSync(require('path').join(__dirname, '../app/api/auth/callback/google/route.ts'), 'utf8');
+    expect(cb).toContain("getGoogleAuthUrl(state, redirectUri, tenant.slug === 'stellar')");
+    expect(cb.match(/getGoogleAuthUrl\(state/g)).toHaveLength(1);
   });
 });
