@@ -300,34 +300,35 @@ export function lookupSummary(seen: AccountLookup[]): string {
   return `accounts=${seen.length}; skipped for role=${skipped}; listings=${total}${each ? `; each: ${each}` : ''}`;
 }
 
-/**
- * Does Google answer for this listing's reviews, posts and photos under this
- * account id? Those calls put the saved account id in the address
- * (`accounts/1/locations/2/...`), so an id that does not fit the listing would
- * look connected and then fail at everything. Reads only. A refusal (4xx) is
- * "no"; a busy Google is thrown, because it is not an answer.
- */
-async function accountIdWorks(accessToken: string, accountName: string, locationName: string): Promise<boolean> {
-  const answers = await Promise.all(['reviews', 'localPosts', 'media'].map(async (what) => {
-    const res = await googleFetch(`${GBP_POSTS_BASE}/${accountName}/${locationName}/${what}?pageSize=1`, { headers: { Authorization: `Bearer ${accessToken}` } });
-    if (!res.ok && (res.status === 429 || res.status >= 500)) throw await gbpError(res, 'Failed to check the account id');
-    return res.ok;
-  }));
-  return answers.every(Boolean);
-}
-
-/** Listings whose account id is checked at the same time. */
-const ID_CHECKS_AT_ONCE = 10;
-
 export interface LookupOptions {
   /**
    * Stellar only. Google can return a shop's own personal account with no role
    * word at all, and the role filter then dropped it without looking inside.
-   * With this on, such an account is kept; and if the whole lookup still finds
-   * nothing, Google is asked for everything the sign-in can reach. Off (the
-   * default, and always for Chocka) the lookup is exactly what it always was.
+   * With this on, such an account is kept. Off (the default, and always for
+   * Chocka) the lookup is exactly what it always was.
    */
   allowBlankPersonal?: boolean;
+}
+
+/** The longest the sign-in waits for a count that is only going in the log. */
+const REACHABLE_WAIT_MS = 3_000;
+
+/**
+ * FOR THE LOG ONLY: how many listings Google says this sign-in can reach in any
+ * way (`accounts/-`), including ones its accounts do not list. Returns words for
+ * the log line and nothing else, so no listing from here can be offered or
+ * saved: these have not been through the role rule. Never throws, and gives up
+ * after a few seconds, so it cannot break or hold up a sign-in.
+ */
+async function reachableForLog(accessToken: string): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const slow = new Promise<null>((done) => { timer = setTimeout(() => done(null), REACHABLE_WAIT_MS); });
+    const found = await Promise.race([getLocations(accessToken, 'accounts/-'), slow]);
+    return `; everything reachable=${found ? found.locations.length : 'no answer'} (log only)`;
+  } catch (err) {
+    return `; everything reachable=${err instanceof GbpError ? `refused ${err.status}` : 'no answer'} (log only)`;
+  } finally { clearTimeout(timer); }
 }
 
 /**
@@ -339,32 +340,13 @@ export async function getManageableListings(accessToken: string, onLookup?: (sum
   const accounts: any[] = accountsRes.accounts || [];
   const listings: Listing[] = [];
   const seen: AccountLookup[] = [];
-  let blankPersonal: any = null;
-  let wider = '';
-  // Never let a logger failure affect the sign-in.
-  const report = () => { try { onLookup?.(lookupSummary(seen) + wider); } catch {} };
-  const add = (account: any, loc: any) => listings.push({
-    accountName: account.name,
-    accountDisplay: account.accountName || '',
-    accountType: account.type || '',
-    accountRole: account.role || '',
-    locationName: loc.name,
-    title: loc.title || '',
-    address: formatAddress(loc.storefrontAddress),
-    latitude: loc.latlng?.latitude,
-    longitude: loc.latlng?.longitude,
-    category: loc.categories?.primaryCategory?.displayName || '',
-    placeId: loc.metadata?.placeId || placeIdFromMapsUri(loc.metadata?.mapsUri),
-    hasVoiceOfMerchant: typeof loc.metadata?.hasVoiceOfMerchant === 'boolean' ? loc.metadata.hasVoiceOfMerchant : undefined,
-  });
 
   for (const account of accounts) {
     const type = String(account.type || ''), role = String(account.role || '');
     // Drop accounts the user has no management role on (e.g. a personal
     // account they can view but not act on).
-    const blank = !!opts.allowBlankPersonal && type === 'PERSONAL' && role === '';
-    if (blank) blankPersonal = account;
-    if (!blank && !MANAGE_ROLES.has(account.role)) { seen.push({ type, role, kept: false, listings: 0 }); continue; }
+    const blankPersonal = !!opts.allowBlankPersonal && type === 'PERSONAL' && role === '';
+    if (!blankPersonal && !MANAGE_ROLES.has(account.role)) { seen.push({ type, role, kept: false, listings: 0 }); continue; }
 
     // Propagate a locations failure rather than swallow it. A partial
     // enumeration must never be treated as the authoritative complete set —
@@ -373,40 +355,29 @@ export async function getManageableListings(accessToken: string, onLookup?: (sum
     const locationsRes = await getLocations(accessToken, account.name);
     seen.push({ type, role, kept: true, listings: (locationsRes.locations || []).length });
 
-    for (const loc of locationsRes.locations || []) add(account, loc);
-  }
-
-  // A personal account's own list holds only the listings it owns directly. One
-  // it was added to by somebody else is missing, with no error. `accounts/-` is
-  // Google's address for "everything this sign-in can reach". Asked only when
-  // nothing at all was found, so it can never disturb a lookup that worked.
-  if (blankPersonal && listings.length === 0) {
-    let reachable: any[] = [];
-    try {
-      reachable = (await getLocations(accessToken, 'accounts/-')).locations;
-    } catch (err) {
-      const status = err instanceof GbpError ? err.status : 0;
-      wider = `; everything reachable=refused (${status || 'no answer'})`;
-      // A refusal leaves us where we were: nothing found. Anything else is
-      // "we could not ask", which must not be read as "this shop has nothing".
-      if (status < 400 || status === 429 || status >= 500) { report(); throw err; }
-    }
-    if (!wider) {
-      wider = `; everything reachable=${reachable.length}`;
-      try {
-        // '-' is not an account and is never saved: the listing is recorded under
-        // the shop's own account id, and only if Google accepts that pairing.
-        const works: boolean[] = [];
-        for (let i = 0; i < reachable.length; i += ID_CHECKS_AT_ONCE) {
-          works.push(...await Promise.all(reachable.slice(i, i + ID_CHECKS_AT_ONCE).map((l) => accountIdWorks(accessToken, blankPersonal.name, l.name))));
-        }
-        reachable.forEach((l, i) => { if (works[i]) add(blankPersonal, l); });
-        wider += `, account id works for=${listings.length}`;
-      } catch (err) { wider += ', account id check=no answer'; report(); throw err; }
+    for (const loc of locationsRes.locations || []) {
+      listings.push({
+        accountName: account.name,
+        accountDisplay: account.accountName || '',
+        accountType: account.type || '',
+        accountRole: account.role || '',
+        locationName: loc.name,
+        title: loc.title || '',
+        address: formatAddress(loc.storefrontAddress),
+        latitude: loc.latlng?.latitude,
+        longitude: loc.latlng?.longitude,
+        category: loc.categories?.primaryCategory?.displayName || '',
+        placeId: loc.metadata?.placeId || placeIdFromMapsUri(loc.metadata?.mapsUri),
+        hasVoiceOfMerchant: typeof loc.metadata?.hasVoiceOfMerchant === 'boolean' ? loc.metadata.hasVoiceOfMerchant : undefined,
+      });
     }
   }
 
-  report();
+  // Only where there is a log to write it in (the sign-in), and only for Stellar.
+  const reachable = onLookup && opts.allowBlankPersonal && listings.length === 0 ? await reachableForLog(accessToken) : '';
+
+  // Never let a logger failure affect the sign-in.
+  try { onLookup?.(lookupSummary(seen) + reachable); } catch {}
   return listings;
 }
 
