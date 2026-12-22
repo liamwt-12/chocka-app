@@ -43,7 +43,9 @@ export async function POST(request: NextRequest) {
   // Every sign-in is in the audit log, like every page load (console_views).
   await supabaseAdmin.from('console_views').insert({ funder_user_id: funder.id, tenant_id: funder.tenant_id, view: 'signed_in' });
 
-  const res = NextResponse.redirect(new URL('/console', request.url), 303);
+  // The site's public address, never request.url: behind Netlify that reads
+  // https://(address):80, which no browser can open.
+  const res = NextResponse.redirect(new URL('/console', t.appUrl), 303);
   setFunderCookie(res, funder.id);
   return res;
 }
