@@ -5,25 +5,18 @@
  * (console_views). Contact details, review text, anything about shops' customers,
  * review-request data and Google logins are never in the data this page receives.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Page, Header, Footer, Btn, Eyebrow, EndMark } from '@/components/stellar/ui';
+import { consoleTabs, PATHS, type View } from '@/lib/console-tabs';
 
-type View = 'console' | 'league' | 'summary';
 const STATE: Record<string, string> = { live: 'Live', connected_not_live: 'Connected, not live', invited: 'Invited', invite_expired: 'Link expired', not_invited: 'Not invited' };
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? 'n/a' : `${n > 0 ? '+' : ''}${n}%`);
 const num = (n: number | null | undefined) => (n === null || n === undefined ? 'n/a' : n.toLocaleString('en-GB'));
 
-const PATHS: Record<View, string> = { console: '/console', summary: '/console/summary', league: '/console/league' };
-const TITLES: Record<View, string> = { console: 'Stellar Local console', summary: 'Stellar Local: this month across the network', league: 'Stellar Local league' };
-const viewAt = (path: string): View => (Object.keys(PATHS) as View[]).find((v) => PATHS[v] === path.replace(/\/$/, '')) ?? 'console';
-/** Moving between tabs uses the figures already here, unless they are older than this. */
-const FRESH_MS = 5 * 60_000;
-
-function Shell({ view, viewer, onLogout, onView, children }: { view?: View; viewer?: string | null; onLogout?: () => void; onView?: (v: View) => void; children: React.ReactNode }) {
+function Shell({ view, viewer, onLogout, onView, children }: { view?: View; viewer?: string | null; onLogout?: () => void; onView?: (v: View, e: React.MouseEvent) => void; children: React.ReactNode }) {
   const nav = view ? ([['Shops', 'console'], ['Monthly summary', 'summary'], ['League', 'league']] as Array<[string, View]>).map(([label, v]) => ({
     label, href: PATHS[v], current: view === v,
-    // A plain click changes tab here. Opening in a new tab or window still works as a link.
-    onClick: (e: React.MouseEvent) => { if (!onView || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); onView(v); },
+    onClick: (e: React.MouseEvent) => onView?.(v, e),
   })) : undefined;
   return (
     <Page header={<Header logoVariant="endorsed" nav={nav} />} footer={<Footer links={[{ label: 'Privacy', href: '/privacy' }]} note={viewer ? `Signed in as ${viewer}` : undefined} />}>
@@ -37,11 +30,11 @@ type SortKey = 'name' | 'region' | 'rep' | 'state' | 'start' | 'now' | 'move' | 
 
 export default function ConsoleClient({ view: firstView }: { view: View }) {
   const [view, setView] = useState<View>(firstView);
-  const loadedAt = useRef(0);
   const [data, setData] = useState<any>(null);
   const [needLogin, setNeedLogin] = useState(false);
   const [email, setEmail] = useState('');
   const [msg, setMsg] = useState('');
+  const [problem, setProblem] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 });
   const [repFilter, setRepFilter] = useState('');
   const [camp, setCamp] = useState({ name: '', regions: '', startDate: '', endDate: '', spend: '' });
@@ -51,28 +44,14 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
   const [briefMsg, setBriefMsg] = useState('');
   const [briefBusy, setBriefBusy] = useState(false);
 
-  const load = async (v: View) => {
-    const res = await fetch(`/api/console/data?view=${v}`);
-    if (res.status === 401) { setData(null); setNeedLogin(true); return; }
-    if (!res.ok) { setMsg('Could not load the console.'); return; }
-    const d = await res.json();
-    loadedAt.current = Date.now(); setData(d);
-  };
-  // Show another tab. Every view is logged, and access checked, whether or not the figures are loaded again.
-  const show = async (v: View) => {
-    setView(v); document.title = TITLES[v]; window.scrollTo(0, 0);
-    if (Date.now() - loadedAt.current > FRESH_MS) { await load(v); return; }
-    const res = await fetch('/api/console/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ view: v }) }).catch(() => null);
-    if (res?.status === 401) { setData(null); setNeedLogin(true); }
-  };
-  const goTo = (v: View) => { if (v === view) { window.scrollTo(0, 0); return; } window.history.pushState(null, '', PATHS[v]); show(v); };
-  useEffect(() => {
-    load(firstView);
-    const back = () => show(viewAt(window.location.pathname));
-    window.addEventListener('popstate', back);
-    return () => window.removeEventListener('popstate', back);
-    /* eslint-disable-next-line react-hooks/exhaustive-deps */
-  }, []);
+  const [tabs] = useState(() => consoleTabs(firstView, {
+    view: setView,
+    data: setData,
+    // Old figures are never left up when newer ones could not be read.
+    problem: (m) => { setProblem(m); if (m) setData(null); },
+    signedOut: () => { setData(null); setNeedLogin(true); },
+  }));
+  useEffect(() => tabs.start(), [tabs]);
 
   const requestLink = async () => {
     setMsg('');
@@ -86,7 +65,7 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
     const r = await fetch('/api/console/campaigns', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(camp) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { setCampMsg(d.error || 'Not saved.'); return; }
-    setCamp({ name: '', regions: '', startDate: '', endDate: '', spend: '' }); setCampMsg('Saved.'); load(view);
+    setCamp({ name: '', regions: '', startDate: '', endDate: '', spend: '' }); setCampMsg('Saved.'); tabs.load();
   };
 
   const sendBrief = async () => {
@@ -96,7 +75,7 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { setBriefMsg(d.error || 'Not sent.'); return; }
       setBrief({ body: '', regions: '', postOn: '' }); setBriefImage(null);
-      setBriefMsg(`Sent to ${d.saved.shops} ${d.saved.shops === 1 ? 'shop' : 'shops'}. Each one waits for the shop to approve it.`); load(view);
+      setBriefMsg(`Sent to ${d.saved.shops} ${d.saved.shops === 1 ? 'shop' : 'shops'}. Each one waits for the shop to approve it.`); tabs.load();
     } finally { setBriefBusy(false); }
   };
   const pickImage = (f: File | undefined) => {
@@ -124,7 +103,15 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
       </section>
     </Shell>
   );
-  if (!data) return <Shell><section className="sl-section"><p className="sl-p sl-muted" aria-live="polite">{msg || 'One moment…'}</p></section></Shell>;
+  if (problem) return (
+    <Shell view={view} onLogout={logout} onView={tabs.click}>
+      <section className="sl-section sl-stack-lg">
+        <p role="alert" className="sl-p">{problem}</p>
+        <Btn onClick={() => { tabs.load(); }}>Try again</Btn>
+      </section>
+    </Shell>
+  );
+  if (!data) return <Shell><section className="sl-section"><p className="sl-p sl-muted" aria-live="polite">One moment…</p></section></Shell>;
 
   const s = data.summary;
   const th = (label: string, key: SortKey) => (
@@ -134,7 +121,7 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
   );
 
   if (view === 'summary') return (
-    <Shell view={view} viewer={data.viewer} onLogout={logout} onView={goTo}>
+    <Shell view={view} viewer={data.viewer} onLogout={logout} onView={tabs.click}>
       <section className="sl-section">
         <Eyebrow>Monthly summary</Eyebrow>
         <h1 className="sl-h1" style={{ marginTop: 12 }}>The network in {s.monthLabel}</h1>
@@ -204,7 +191,7 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
   );
 
   if (view === 'league') return (
-    <Shell view={view} viewer={data.viewer} onLogout={logout} onView={goTo}>
+    <Shell view={view} viewer={data.viewer} onLogout={logout} onView={tabs.click}>
       <section className="sl-section">
         <Eyebrow>League</Eyebrow>
         <h1 className="sl-h1" style={{ marginTop: 12 }}>Most improved on last year</h1>
@@ -236,7 +223,7 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
   const trend = data.trend.filter((t: any) => t.average !== null);
   const latest = trend[trend.length - 1];
   return (
-    <Shell view={view} viewer={data.viewer} onLogout={logout} onView={goTo}>
+    <Shell view={view} viewer={data.viewer} onLogout={logout} onView={tabs.click}>
       <section className="sl-section">
         <Eyebrow>Your shops on Stellar Local</Eyebrow>
         <h1 className="sl-h1" style={{ marginTop: 12 }}>{s.shops.live} live, of {s.shops.total} shops</h1>
