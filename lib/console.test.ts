@@ -31,6 +31,7 @@ import { POST as loginPOST } from '@/app/api/console/login/route';
 import { GET as verifyGET, POST as verifyPOST } from '@/app/api/console/verify/route';
 import { POST as logoutPOST } from '@/app/api/console/logout/route';
 import { GET as dataGET } from '@/app/api/console/data/route';
+import { POST as viewPOST } from '@/app/api/console/view/route';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createFunderSession, verifyFunderSession, hashLoginToken, FUNDER_COOKIE, consoleEnabled } from './funder-auth';
 import { createSessionValue } from './session';
@@ -64,8 +65,9 @@ describe('flag OFF (the default): nothing is reachable', () => {
       await verifyPOST(req('/api/console/verify?token=x', { method: 'POST' })),
       await logoutPOST(req('/api/console/logout', { method: 'POST' })),
       await dataGET(req('/api/console/data', cookie)),
+      await viewPOST(req('/api/console/view', { method: 'POST', body: '{"view":"league"}', ...cookie })),
     ];
-    expect(responses.map((r) => r.status)).toEqual([404, 404, 404, 404, 404]);
+    expect(responses.map((r) => r.status)).toEqual([404, 404, 404, 404, 404, 404]);
     expect(sent).toEqual([]);
     expect(calls).toEqual([]);
   });
@@ -158,6 +160,31 @@ describe('flag ON', () => {
     expect((await dataGET(req('/api/console/data', { headers: { cookie: `chocka_session=${createSessionValue(FUNDER)}` } }))).status).toBe(401);
   });
 
+  it('changing tab: access is checked again and the view is logged, though no figures are loaded', async () => {
+    const press = (view: string, headers: any = { cookie: `${FUNDER_COOKIE}=${createFunderSession(FUNDER)}` }) => viewPOST(req('/api/console/view', { method: 'POST', body: JSON.stringify({ view }), headers }));
+    expect((await press('league', {})).status).toBe(401);
+    expect((await press('league', { cookie: `${FUNDER_COOKIE}=${createFunderSession(FUNDER)}`, 'x-tenant-slug': 'chocka' })).status).toBe(404);
+    handlers.funder_users = () => ({ data: { id: FUNDER, tenant_id: 't', active: false }, error: null });
+    expect((await press('league')).status).toBe(401);
+    expect(calls.some((c) => c.table === 'console_views')).toBe(false);
+    handlers.funder_users = () => ({ data: { id: FUNDER, tenant_id: 't', active: true }, error: null });
+    expect((await press('anything-else')).status).toBe(400);
+    expect((await press('league')).status).toBe(200);
+    expect(calls.filter((c) => c.table === 'console_views').map((c) => [c.op, c.args[0]])).toEqual([['insert', { funder_user_id: FUNDER, tenant_id: 't', view: 'league' }]]);
+    expect(calls.some((c) => c.table === 'retailers')).toBe(false);
+    // A view that could not be written down is not reported as recorded.
+    handlers.console_views = () => ({ data: null, error: { message: 'down' } });
+    expect((await press('league')).status).toBe(500);
+  });
+
+  it('data: the view is logged once for each load, and before the answer goes back, even when the load fails', async () => {
+    handlers.funder_users = () => ({ data: { id: FUNDER, tenant_id: 't', name: 'Z', active: true }, error: null });
+    handlers.retailers = () => ({ data: null, error: { message: 'down' } });
+    const res = await dataGET(req('/api/console/data?view=summary', { headers: { cookie: `${FUNDER_COOKIE}=${createFunderSession(FUNDER)}` } }));
+    expect(res.status).toBe(500);
+    expect(calls.filter((c) => c.table === 'console_views').map((c) => c.args[0].view)).toEqual(['summary']);
+  });
+
   it('data: per-shop health without contact details, and no score for shops that have not joined', async () => {
     handlers.funder_users = () => ({ data: { id: FUNDER, tenant_id: 't', name: 'Z', active: true }, error: null });
     handlers.retailers = () => ({ data: [
@@ -166,8 +193,8 @@ describe('flag ON', () => {
     ], error: null });
     handlers.retailer_invites = () => ({ data: [], error: null });
     handlers.users = () => ({ data: [{ id: 'u1', google_refresh_token: 'v1.secret', token_status: 'valid', phone_number: '07700900000', profiles: [{ id: 'p1', created_at: '2026-09-01T00:00:00Z', audit_score: 61, google_location_name: 'locations/1' }] }], error: null });
-    handlers.scheduled_posts = () => ({ data: null, error: null, count: 4 });
-    handlers.review_replies = () => ({ data: null, error: null, count: 2 });
+    handlers.scheduled_posts = () => ({ data: Array.from({ length: 4 }, (_, i) => ({ id: `post${i}`, profile_id: 'p1' })), error: null });
+    handlers.review_replies = () => ({ data: [{ id: 'a', reviews: { profile_id: 'p1' } }, { id: 'b', reviews: { profile_id: 'p1' } }, { id: 'c', reviews: { profile_id: 'someone-else' } }], error: null });
     handlers.daily_metrics = () => ({ data: [], error: null });
     const res = await dataGET(req('/api/console/data', { headers: { cookie: `${FUNDER_COOKIE}=${createFunderSession(FUNDER)}` } }));
     const body = await res.json();
@@ -186,8 +213,8 @@ describe('flag ON', () => {
     handlers.retailers = () => ({ data: [{ id: 'r1', name: 'Testwell', town: 'Leeds', user_id: 'u1', connection_status: 'connected' }], error: null });
     handlers.retailer_invites = () => ({ data: [], error: null });
     handlers.users = () => ({ data: [{ id: 'u1', google_refresh_token: 'v1.secret', token_status: 'valid', auto_post_enabled: true, profiles: [{ id: 'p1', created_at: '2026-09-01T00:00:00Z', audit_score: 61, google_location_name: 'locations/1' }] }], error: null });
-    handlers.scheduled_posts = () => ({ data: null, error: null, count: 4 });
-    handlers.review_replies = () => ({ data: null, error: null, count: 2 });
+    handlers.scheduled_posts = () => ({ data: Array.from({ length: 4 }, (_, i) => ({ id: `post${i}`, profile_id: 'p1' })), error: null });
+    handlers.review_replies = () => ({ data: [{ id: 'a', reviews: { profile_id: 'p1' } }, { id: 'b', reviews: { profile_id: 'p1' } }, { id: 'c', reviews: { profile_id: 'someone-else' } }], error: null });
     handlers.daily_metrics = () => ({ data: [], error: null });
   };
   const load = () => dataGET(req('/api/console/data', { headers: { cookie: `${FUNDER_COOKIE}=${createFunderSession(FUNDER)}` } }));
@@ -202,7 +229,7 @@ describe('flag ON', () => {
   it('data: one shop whose figures cannot be read does not take the page down, and a count that failed is unknown, not nought', async () => {
     joinedShop();
     handlers.daily_metrics = () => ({ data: null, error: { message: 'timeout' } });
-    handlers.scheduled_posts = () => ({ data: null, error: { message: 'timeout' }, count: null as any });
+    handlers.scheduled_posts = () => ({ data: null, error: { message: 'timeout' } });
     const res = await load();
     expect(res.status).toBe(200);
     const shop = (await res.json()).shops[0];
@@ -345,8 +372,8 @@ describe('console extension (Nov 2026): what Tarkett can never see', () => {
     handlers.review_requests = () => ({ data: [{ email_hash: 'a'.repeat(64), retailer_id: 'r1' }], error: null });
     handlers.review_request_history = () => ({ data: [{ email_hash: 'b'.repeat(64) }], error: null });
     handlers.review_request_suppressions = () => ({ data: [{ email_hash: 'c'.repeat(64) }], error: null });
-    handlers.scheduled_posts = () => ({ data: null, error: null, count: 4 });
-    handlers.review_replies = () => ({ data: null, error: null, count: 2 });
+    handlers.scheduled_posts = () => ({ data: Array.from({ length: 4 }, (_, i) => ({ id: `post${i}`, profile_id: 'p1' })), error: null });
+    handlers.review_replies = () => ({ data: [{ id: 'a', reviews: { profile_id: 'p1' } }, { id: 'b', reviews: { profile_id: 'p1' } }, { id: 'c', reviews: { profile_id: 'someone-else' } }], error: null });
     handlers.daily_metrics = () => ({ data: [], error: null });
     handlers.console_views = () => ({ data: null, error: null });
     const res = await dataGET(req('/api/console/data?view=console', { headers: { cookie: `${FUNDER_COOKIE}=${createFunderSession(FUNDER)}` } }));

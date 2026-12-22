@@ -16,12 +16,14 @@ export async function GET(request: NextRequest) {
 
   // Who looked at what: an audit log of console use (best effort; never blocks the page).
   const view = (new URL(request.url).searchParams.get('view') || 'console').replace(/[^a-z_]/g, '').slice(0, 60) || 'console';
-  try { await supabaseAdmin.from('console_views').insert({ funder_user_id: funder.id, tenant_id: funder.tenant_id, view }); } catch { /* logged below if it matters */ }
+  // Written while the page is being put together, not before it, and always finished before we answer.
+  const logged = (async () => { try { await supabaseAdmin.from('console_views').insert({ funder_user_id: funder.id, tenant_id: funder.tenant_id, view }); } catch { /* best effort */ } })();
 
   try {
-    const data = await loadConsoleData(supabaseAdmin, funder.tenant_id);
+    const [data] = await Promise.all([loadConsoleData(supabaseAdmin, funder.tenant_id), logged]);
     return NextResponse.json({ viewer: funder.name || null, ...data }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err: any) {
+    await logged;
     console.error('[console/data]', err);
     return NextResponse.json({ error: 'Could not load the console' }, { status: 500 });
   }

@@ -22,9 +22,9 @@ import { pilotStatus, type PilotInvite, type PilotUser } from './pilot';
 import { shopStatus, STATUS_USER_COLUMNS, type StatusInvite } from './shop-status';
 import { ADMIN_LABELS, type ConnectionStatus } from './ownership';
 import { MANAGER_EMBED } from './managed-access';
-import { loadMetricRows, loadMetricRanges, isoDate, totalsFor, previousMonth, lastReportableDate, type MetricRow } from './metrics';
-import { sameMonthLastYear } from './year-on-year';
-import { inChunks } from './monthly-report';
+import { loadMetricRows, isoDate, totalsFor, previousMonth, lastReportableDate, type MetricRow } from './metrics';
+import { sameMonthLastYear, mergeRanges, type DayRange } from './year-on-year';
+import { limiter } from './limit';
 import { buildNetworkSummary, type NetworkSummary, type ShopMonth } from './network-summary';
 import type { ShopReviews } from './review-snapshot';
 import { buildLeague, leagueRanges, type LeagueEntry, type LeagueExcluded } from './league';
@@ -101,7 +101,65 @@ interface Db { from(table: string): any }
 /** The retailer columns lib/shop-status.ts needs to decide whether a shop is live. */
 export const LEAGUE_RETAILER_COLUMNS = 'id, name, town, user_id, connection_status, connection_detail, connection_checked_at, connect_issue, connect_issue_at, invite_bounced_at, listing_confirmed_at';
 
+/** How many database questions the console asks at once. */
+export const CONSOLE_READS_AT_ONCE = 50;
+
+/**
+ * Every row of one question asked about many shops at once, or null if it could not be read.
+ * Asked a hundred shops at a time (the list goes in the address of the request), and a thousand
+ * rows at a time (the most the database gives in one answer).
+ */
+async function readForAll(ids: string[], ask: (some: string[]) => any): Promise<any[] | null> {
+  const groups: string[][] = [];
+  for (let i = 0; i < ids.length; i += 100) groups.push(ids.slice(i, i + 100));
+  try {
+    return (await Promise.all(groups.map(async (some) => {
+      const out: any[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await ask(some).order('id', { ascending: true }).range(from, from + 999);
+        if (error) throw new Error(error.message);
+        out.push(...(data || []));
+        if (!data || data.length < 1000) return out;
+      }
+    }))).flat();
+  } catch (e: any) { console.error(`[console] a count could not be read: ${String(e?.message).slice(0, 160)}`); return null; }
+}
+
+/** A shop's latest 200 changes, newest first. */
+const latest200 = (rows: any[]) => [...rows].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 200);
+
+/** Rows grouped by shop. */
+function byProfile(rows: any[], profileOf: (row: any) => string): Map<string, any[]> {
+  const out = new Map<string, any[]>();
+  for (const row of rows) { const id = profileOf(row); const list = out.get(id); if (list) list.push(row); else out.set(id, [row]); }
+  return out;
+}
+
+/**
+ * HOW IT IS READ. Every question to the database is a trip there and back, and
+ * the live server and the database are on different continents, so what makes
+ * this page slow is the number of trips taken ONE AFTER ANOTHER, not the size
+ * of any of them. So: everything that does not depend on something else is
+ * asked at the same time (three rounds: the shops, their accounts, their
+ * figures), at most CONSOLE_READS_AT_ONCE together.
+ */
 export async function loadConsoleData(db: Db, tenantId: string, now: Date = new Date()): Promise<ConsoleData> {
+  const limit = limiter(CONSOLE_READS_AT_ONCE);
+  const readRanges = async (profileId: string, ranges: DayRange[]): Promise<MetricRow[]> =>
+    (await Promise.all(ranges.map((x) => limit(() => loadMetricRows(db, profileId, x.from, x.to))))).flat();
+
+  // Nothing below waits for these until the end. (The empty catch only stops an early failure being reported as unhandled: the await still throws.)
+  const months12 = lastMonths(12, now);
+  const extras = Promise.all([
+    // The network score by month: joined shops' measurements (score_snapshots), the last 12 months.
+    limit(() => db.from('score_snapshots').select('profile_id, measured_at, total').eq('tenant_id', tenantId).gte('measured_at', `${months12[0]}T00:00:00Z`)) as Promise<any>,
+    (limit(() => db.from('review_request_sends').select('retailer_id').eq('tenant_id', tenantId).gte('sent_at', new Date(now.getTime() - 180 * 86_400_000).toISOString())) as Promise<any>)
+      .catch((e: any) => { console.error('[console] review request totals left out:', e?.message || e); return { data: [] }; }),
+    campaignsEnabled() ? listCampaignsWithEffect(db, tenantId, now) : null,
+    campaignPostsEnabled() ? loadBriefs(db, tenantId, now) : null,
+  ]);
+  extras.catch(() => {});
+
   const { data: retailers, error } = await db
     .from('retailers')
     .select(`${LEAGUE_RETAILER_COLUMNS}, region, ad_start_date, ad_spend_pence, list_status, exclude_from_count`)
@@ -113,24 +171,23 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
   const ids = rows.map((r: any) => r.id);
   const userIds = rows.map((r: any) => r.user_id).filter(Boolean);
 
-  const { data: invites } = ids.length
-    ? await db.from('retailer_invites').select('id, retailer_id, status, expires_at, created_at, accepted_at, opened_at').in('retailer_id', ids)
-    : { data: [] };
-  // Tokens are read only to decide whether access works. They never leave this function.
-  const { data: users, error: usersError } = userIds.length
-    ? await db.from('users')
-        .select(`id, google_refresh_token, token_status, token_invalid_at, managed_by_user_id, ${STATUS_USER_COLUMNS}, ${MANAGER_EMBED}, profiles ( id, created_at, audit_score, audit_score_after, google_location_name, review_rating, review_count, reviews_read, reviews_answered, review_snapshot_at )`)
-        .in('id', userIds)
-    : { data: [], error: null };
+  const [{ data: invites }, { data: users, error: usersError }, { data: reps }] = await Promise.all([
+    ids.length ? db.from('retailer_invites').select('id, retailer_id, status, expires_at, created_at, accepted_at, opened_at').in('retailer_id', ids) : { data: [] },
+    // Tokens are read only to decide whether access works. They never leave this function.
+    userIds.length
+      ? db.from('users')
+          .select(`id, google_refresh_token, token_status, token_invalid_at, managed_by_user_id, ${STATUS_USER_COLUMNS}, ${MANAGER_EMBED}, profiles ( id, created_at, audit_score, audit_score_after, google_location_name, review_rating, review_count, reviews_read, reviews_answered, review_snapshot_at )`)
+          .in('id', userIds)
+      : { data: [], error: null },
+    // Which rep looks after which shop (imported by an operator). A missing table means none yet.
+    ids.length ? db.from('shop_reps').select('retailer_id, rep_name').in('retailer_id', ids) : { data: [] },
+  ]) as any[];
   // A failed read is an error, not "nobody has joined": without the accounts every shop would read as not connected.
   if (usersError) throw new Error(`could not read the accounts: ${usersError.message}`);
   const userById = new Map<string, any>((users || []).map((u: any) => [u.id, u]));
-  // Which rep looks after which shop (imported by an operator). A missing table means none yet.
-  const { data: reps } = ids.length ? await db.from('shop_reps').select('retailer_id, rep_name').in('retailer_id', ids) : { data: [] };
   const repById = new Map<string, string>((reps || []).map((x: any) => [x.retailer_id, x.rep_name]));
 
   const since30 = new Date(now.getTime() - 30 * 86_400_000).toISOString();
-  const leagueInputs: Parameters<typeof buildLeague>[0] = [];
   const withProfile: Array<{ shop: ConsoleShop; profileId: string; adStart: string | null; spend: number | null }> = [];
   // Each live shop's review totals, for the network rating. Only ever shown added up.
   const reviewTotals: ShopReviews[] = [];
@@ -179,49 +236,66 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
     shops.push(shop);
   }
 
-  // Each joined shop's counts and league figures: ten shops at a time, not one
-  // after another, and one shop's failed read leaves that shop's figures blank
-  // instead of taking the page down.
-  await inChunks(joined, 10, async ({ shop, profileId, joinedOn }) => {
-    try {
-      const { count: posts, error: postsError } = await db.from('scheduled_posts').select('id', { count: 'exact', head: true })
-        .eq('profile_id', profileId).eq('status', 'published').gte('published_at', since30);
-      const { count: replies, error: repliesError } = await db.from('review_replies').select('id, reviews!inner(profile_id)', { count: 'exact', head: true })
-        .eq('reviews.profile_id', profileId).eq('status', 'published').gte('published_at', since30);
-      // A count that could not be read is shown as unknown, not as none.
-      shop.postsLast30 = postsError ? null : posts ?? 0;
-      shop.repliesLast30 = repliesError ? null : replies ?? 0;
-      // What we changed: the type, field name and date of each change ONLY. Never the before or after values
-      // (review replies and post text sit there). A failed read leaves the summary blank, nothing else.
-      try {
-        const { data: changeRows, error: changeError } = await db.from('change_log').select(CHANGE_SUMMARY_COLUMNS)
-          .eq('profile_id', profileId).eq('status', 'applied').neq('source', 'revert').is('reverted_at', null).gte('created_at', since30).order('created_at', { ascending: false }).limit(200);
-        shop.changes = changeError ? null : summariseChanges(changeRows || [], shop.postsLast30, shop.repliesLast30);
-      } catch { shop.changes = null; }
-      // The latest four weeks, the same four weeks last year, and the weeks before joining (lib/league.ts).
-      const metricRows: MetricRow[] = await loadMetricRanges(db, profileId, leagueRanges(joinedOn, now));
-      shop.split = shopSplit(metricRows, joinedOn, now);
-      leagueInputs.push({ retailerId: shop.retailerId, name: shop.name, town: shop.town, activatedOn: joinedOn, rows: metricRows });
-    } catch (e) {
-      shop.improvement = 'Not worked out: the figures could not be read just now';
-      console.error(`[console] figures failed for ${shop.retailerId}: ${String((e as any)?.message).slice(0, 160)}`);
-    }
+  // The last complete month, the same month a year earlier, and the month before, per shop, for the network totals.
+  const month = previousMonth(now);
+  const before = previousMonth(new Date(`${month.from}T12:00:00Z`));
+  const lastYear = sameMonthLastYear(month.from);
+  const monthRanges: DayRange[] = [{ from: lastYear.from, to: lastYear.to }, { from: before.from, to: month.to }];
+
+  // The weeks the ad comparison needs: a shop with ads needs its own; a shop with none needs everyone's, to be compared against.
+  const adStarts = Array.from(new Set(withProfile.map((x) => x.adStart).filter((x): x is string => !!x)));
+  const adRanges = (adStart: string | null): DayRange[] => (adStart ? [adStart] : adStarts).flatMap((start) => { try { return comparisonRanges(start); } catch { return []; } });
+
+  const ids30 = joined.map((x) => x.profileId);
+  const [postRows, replyRows, changeRows, figures] = await Promise.all([
+    readForAll(ids30, (some) => db.from('scheduled_posts').select('id, profile_id').in('profile_id', some).eq('status', 'published').gte('published_at', since30)),
+    readForAll(ids30, (some) => db.from('review_replies').select('id, reviews!inner(profile_id)').in('reviews.profile_id', some).eq('status', 'published').gte('published_at', since30)),
+    // What we changed: the type, field name and date of each change ONLY. Never the before or after values
+    // (review replies and post text sit there). A failed read leaves the summary blank, nothing else.
+    readForAll(ids30, (some) => db.from('change_log').select(`profile_id, ${CHANGE_SUMMARY_COLUMNS}`)
+      .in('profile_id', some).eq('status', 'applied').neq('source', 'revert').is('reverted_at', null).gte('created_at', since30)),
+    // Each shop's Google figures for every window used below. The windows overlap, so they are merged and read
+    // once: no day is read, or counted, twice. One shop's failed read leaves that shop's figures blank
+    // instead of taking the page down.
+    Promise.all(withProfile.map(async ({ profileId, adStart }, i): Promise<MetricRow[] | null> => {
+      try { return await readRanges(profileId, mergeRanges([...leagueRanges(joined[i].joinedOn, now), ...monthRanges, ...adRanges(adStart)])); }
+      catch (e) {
+        joined[i].shop.improvement = 'Not worked out: the figures could not be read just now';
+        console.error(`[console] figures failed for ${joined[i].shop.retailerId}: ${String((e as any)?.message).slice(0, 160)}`);
+        return null;
+      }
+    })),
+  ]);
+
+  const postsBy = postRows && byProfile(postRows, (x) => x.profile_id);
+  const repliesBy = replyRows && byProfile(replyRows, (x) => (Array.isArray(x.reviews) ? x.reviews[0] : x.reviews)?.profile_id);
+  const changesBy = changeRows && byProfile(changeRows, (x) => x.profile_id);
+  const leagueInputs: Parameters<typeof buildLeague>[0] = [];
+  const months: ShopMonth[] = [];
+  joined.forEach(({ shop, profileId, joinedOn }, i) => {
+    // A count that could not be read is shown as unknown, not as none.
+    shop.postsLast30 = postsBy ? postsBy.get(profileId)?.length ?? 0 : null;
+    shop.repliesLast30 = repliesBy ? repliesBy.get(profileId)?.length ?? 0 : null;
+    shop.changes = changesBy ? summariseChanges(latest200(changesBy.get(profileId) || []), shop.postsLast30, shop.repliesLast30) : null;
+    const rows = figures[i];
+    if (!rows) return;
+    shop.split = shopSplit(rows, joinedOn, now);
+    leagueInputs.push({ retailerId: shop.retailerId, name: shop.name, town: shop.town, activatedOn: joinedOn, rows });
+    months.push({ retailerId: shop.retailerId, thisMonth: totalsFor(rows, month.from, month.to), lastMonth: totalsFor(rows, before.from, before.to), sameMonthLastYear: totalsFor(rows, lastYear.from, lastYear.to) });
   });
 
   // Change alongside the ads (lib/ad-spend.ts): each shop with an ad start
-  // date, against the shops with none over the same weeks. Rows for the
-  // no-ads shops are loaded once per start date.
-  const noAds = withProfile.filter((x) => !x.adStart);
-  const noAdsRows = new Map<string, MetricRow[][]>();
-  for (const x of withProfile.filter((y) => y.adStart)) {
+  // date, against the shops with none over the same weeks. If any of those
+  // could not be read there is no fair comparison, so none is shown.
+  const noAdsRows = withProfile.flatMap((x, i) => (x.adStart ? [] : [figures[i]]));
+  withProfile.forEach((x, i) => {
+    if (!x.adStart) return;
     try {
-      const ranges = comparisonRanges(x.adStart!);
-      // Ten at a time, like the monthly report does.
-      if (!noAdsRows.has(x.adStart!)) noAdsRows.set(x.adStart!, await inChunks(noAds, 10, (n) => loadMetricRanges(db, n.profileId, ranges)));
-      const v = adVerdict(x.spend, compareAdPeriod(x.adStart!, await loadMetricRanges(db, x.profileId, ranges), noAdsRows.get(x.adStart!)!, now));
+      if (!figures[i] || noAdsRows.some((rows) => !rows)) throw new Error('figures missing');
+      const v = adVerdict(x.spend, compareAdPeriod(x.adStart, figures[i]!, noAdsRows as MetricRow[][], now));
       x.shop.adChange = { label: v.label, detail: v.detail, flag: v.flag };
     } catch (e) { console.error(`[console] ad comparison failed for ${x.shop.retailerId}: ${String((e as any)?.message).slice(0, 160)}`); }
-  }
+  });
 
   const league = buildLeague(leagueInputs, now);
   for (const e of league.ranked) {
@@ -233,20 +307,6 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
     s.improvement = `Not ranked: ${e.reason}`;
   }
 
-  // The last complete month, the same month a year earlier, and the month
-  // before, per shop, for the network totals. Two reads per shop.
-  const month = previousMonth(now);
-  const before = previousMonth(new Date(`${month.from}T12:00:00Z`));
-  const lastYear = sameMonthLastYear(month.from);
-  const months: ShopMonth[] = [];
-  // Ten at a time, not one after another: at 180 shops this is 18 short waits.
-  await inChunks(withProfile, 10, async (x) => {
-    try {
-      const rows = await loadMetricRows(db, x.profileId, before.from, month.to);
-      const earlier = await loadMetricRows(db, x.profileId, lastYear.from, lastYear.to);
-      months.push({ retailerId: x.shop.retailerId, thisMonth: totalsFor(rows, month.from, month.to), lastMonth: totalsFor(rows, before.from, before.to), sameMonthLastYear: totalsFor(earlier, lastYear.from, lastYear.to) });
-    } catch (e) { console.error(`[console] month figures failed for ${x.shop.retailerId}: ${String((e as any)?.message).slice(0, 160)}`); }
-  });
   const dayOf = (iso: string) => Number(iso.slice(8, 10));
   const monthName = (from: string) => new Date(`${from}T12:00:00Z`).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const summary = buildNetworkSummary(shops, league, months, {
@@ -259,19 +319,15 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
 
   const counts = shops.reduce((acc: Record<string, number>, s) => { acc[s.pilotState] = (acc[s.pilotState] || 0) + 1; return acc; }, {});
 
-  // The network score by month: joined shops' measurements (score_snapshots), the last 12 months.
-  const months12 = lastMonths(12, now);
-  const { data: snaps } = await db.from('score_snapshots').select('profile_id, measured_at, total').eq('tenant_id', tenantId).gte('measured_at', `${months12[0]}T00:00:00Z`);
+  const [{ data: snaps }, { data: sends }, campaigns, briefs] = await extras;
   const trend = scoreTrend((snaps || []).map((x: any) => ({ profileId: x.profile_id, measuredAt: x.measured_at, total: x.total })), months12);
   // Review requests, added up: only shops that sent, and only from 3 shops up. Counts only.
   let reviewRequestTotals: NetworkCredit | null = null;
   try {
-    const { data: sends } = await db.from('review_request_sends').select('retailer_id').eq('tenant_id', tenantId).gte('sent_at', new Date(now.getTime() - 180 * 86_400_000).toISOString());
     const senders: string[] = Array.from(new Set<string>((sends || []).map((x: any) => String(x.retailer_id))));
     if (senders.length >= 3) {
       const byRetailer = new Map(joined.map((j) => [j.shop.retailerId, j.profileId]));
-      const perShop = [] as Array<{ retailerId: string; credits: Awaited<ReturnType<typeof loadShopCredit>> }>;
-      for (const id of senders) perShop.push({ retailerId: id, credits: await loadShopCredit(db, id, byRetailer.get(id) ?? null, now) });
+      const perShop = await Promise.all(senders.map(async (id) => ({ retailerId: id, credits: await limit(() => loadShopCredit(db, id, byRetailer.get(id) ?? null, now)) })));
       reviewRequestTotals = networkCredit(perShop);
     }
   } catch (e: any) { console.error('[console] review request totals left out:', e?.message || e); }
@@ -281,8 +337,6 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
   const openedIds = new Set((invites || []).filter((i: any) => i.opened_at || i.accepted_at).map((i: any) => i.retailer_id));
   const funnel = adoptionFunnel(shops.map((x) => ({ pilotState: x.pilotState, invited: invitedIds.has(x.retailerId), opened: openedIds.has(x.retailerId) || x.participating, participating: x.participating, quiet: x.quiet })));
   const needsCall = whoNeedsACall(shops.filter((x) => x.participating || x.accessLost || x.held), now);
-  const campaigns = campaignsEnabled() ? await listCampaignsWithEffect(db, tenantId, now) : null;
-  const briefs = campaignPostsEnabled() ? await loadBriefs(db, tenantId, now) : null;
   return { generatedAt: now.toISOString(), counts, shops, league, summary, trend, scoreLeague: scoreLeagueTable, reviewRequests: reviewRequestTotals, funnel, needsCall, campaigns, briefs };
 }
 

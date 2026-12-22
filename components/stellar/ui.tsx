@@ -16,7 +16,7 @@ export function Logo({ variant = 'app', tone = 'black', width = 150, href = null
   return href ? <a className="sl-logo" href={href} style={style}>{img}</a> : <span className="sl-logo" style={style}>{img}</span>;
 }
 
-export interface NavItem { label: string; href: string; current?: boolean }
+export interface NavItem { label: string; href: string; current?: boolean; onClick?: MouseEventHandler<HTMLAnchorElement> }
 
 export function Header({ centre = false, nav, logoVariant = 'app', logoHref = null }: { centre?: boolean; nav?: NavItem[]; logoVariant?: 'endorsed' | 'app'; logoHref?: string | null }) {
   return (
@@ -25,7 +25,7 @@ export function Header({ centre = false, nav, logoVariant = 'app', logoHref = nu
         <Logo variant={logoVariant} href={logoHref} width={centre ? 160 : 140} />
         {nav && nav.length > 0 && (
           <nav className="sl-nav" aria-label="Main">
-            <ul>{nav.map((n) => <li key={n.href}><a href={n.href} aria-current={n.current ? 'page' : undefined}>{n.label}</a></li>)}</ul>
+            <ul>{nav.map((n) => <li key={n.href}><a href={n.href} onClick={n.onClick} aria-current={n.current ? 'page' : undefined}>{n.label}</a></li>)}</ul>
           </nav>
         )}
       </div>
