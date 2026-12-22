@@ -2,11 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getSessionUserId } from '@/lib/session';
 import { termsAcceptanceRequired, termsBlock, TERMS_REQUIRED_RESPONSE } from '@/lib/terms-acceptance';
-import { getTenantBySlug } from '@/lib/tenant';
+import { getTenantBySlug, getTenantForRow } from '@/lib/tenant';
 import { automationHeld } from '@/lib/shop-status';
 import { AWAITING_APPROVAL, PUBLISHABLE, holdingReply } from '@/lib/safe-automation';
+import { sendEmail } from '@/lib/email';
+import { generateCancelHash } from '@/lib/cron';
+import { shopContactEmail, postBookedNotice } from '@/lib/shop-notices';
 import {
-  handsOffOffered, planChoice, describeMode, offeredFirst,
+  handsOffOffered, isPaused, planChoice, describeMode, offeredFirst,
   HANDS_OFF_WORDING, ASK_FIRST_WORDING, HANDS_OFF_WORDING_VERSION,
 } from '@/lib/automation-mode';
 
@@ -21,7 +24,8 @@ import {
  *       { paused: true | false }                Pause, or Resume
  *
  * Everything here is the signed-in shop acting on its own account. Nothing in
- * this route writes to Google or sends anything.
+ * this route writes to Google. The one thing it sends is the hands-off email with
+ * the link to stop a post, for a waiting post the choice books.
  */
 const MODE_COLUMNS = 'id, auto_post_enabled, auto_reply_enabled, automation_mode, automation_mode_chosen_at, automation_consent_at, automation_consent_version, automation_paused_at, tenants ( slug ), retailers ( connection_status, listing_confirmed_at )';
 
@@ -91,7 +95,7 @@ export async function POST(request: NextRequest) {
         : 'Resumed. Your next post will be written on Friday.' });
     }
 
-    const { data: current, error: currentError } = await supabaseAdmin.from('users').select('automation_mode, tenants ( slug )').eq('id', userId).single();
+    const { data: current, error: currentError } = await supabaseAdmin.from('users').select(`${MODE_COLUMNS}, email, managed_by_user_id`).eq('id', userId).single();
     if (currentError) throw new Error(currentError.message);
     const wasMode: string | null = (current as any)?.automation_mode ?? null;
     // Stellar only: a Chocka shop is never offered the choice, so it cannot make one.
@@ -108,8 +112,11 @@ export async function POST(request: NextRequest) {
     if (error) throw new Error(error.message);
 
     // Posts that were waiting for approval when the shop chose hands-off: the
-    // ones still to come are booked (they show on the dashboard and can be
-    // stopped). One whose date has passed is dropped, not published late: a
+    // ones still to come are booked, and each is emailed first with the link to
+    // stop it, as the hands-off wording promises. One stays waiting for a yes if
+    // the shop was already emailed about it ("if you do nothing, nothing is
+    // posted"), if that email cannot be sent, or while the shop is paused or its
+    // listing is held. One whose date has passed is dropped, not published late: a
     // post written for a week that has gone is not what the shop agreed to.
     let booked = 0;
     const ids = await profileIdsOf(userId);
@@ -119,11 +126,25 @@ export async function POST(request: NextRequest) {
       // Booked WITHOUT an approval date: these were never approved one by
       // one, and that is how they are told apart if the shop later changes
       // its mind (below) or hands-off is switched off (the publisher).
-      const { data: bookedRows, error: bookError } = await supabaseAdmin.from('scheduled_posts')
-        .update({ status: PUBLISHABLE })
-        .in('profile_id', ids).eq('status', AWAITING_APPROVAL).gt('scheduled_for', now.toISOString()).is('campaign_brief_id', null).select('id');
-      if (bookError) throw new Error(`could not book waiting posts: ${bookError.message}`);
-      booked = bookedRows?.length || 0;
+      const { data: waiting, error: waitingError } = await supabaseAdmin.from('scheduled_posts')
+        .select('id, content, scheduled_for, profiles ( business_name )')
+        .in('profile_id', ids).eq('status', AWAITING_APPROVAL).gt('scheduled_for', now.toISOString()).is('campaign_brief_id', null).is('preview_sent_at', null);
+      if (waitingError) throw new Error(`could not read waiting posts: ${waitingError.message}`);
+      const shop = current as any;
+      const to = shopContactEmail(shop);
+      const canBook = to && !isPaused(shop) && !automationHeld(shop.retailers);
+      for (const post of (canBook ? waiting || [] : []) as any[]) {
+        const t = getTenantForRow(shop);
+        const n = postBookedNotice({
+          businessName: post.profiles?.business_name || 'your shop', postContent: post.content, scheduledFor: post.scheduled_for,
+          cancelUrl: `${t.appUrl}/api/posts/cancel?id=${post.id}&hash=${generateCancelHash(post.id)}`, tenant: t,
+        });
+        if (!(await sendEmail({ to: to!, subject: n.subject, text: n.text, tenant: t }))) continue;
+        const { data: bookedRows, error: bookError } = await supabaseAdmin.from('scheduled_posts')
+          .update({ status: PUBLISHABLE }).eq('id', post.id).eq('status', AWAITING_APPROVAL).is('campaign_brief_id', null).select('id');
+        if (bookError) throw new Error(`could not book waiting posts: ${bookError.message}`);
+        booked += bookedRows?.length || 0;
+      }
       const { error: staleError } = await supabaseAdmin.from('scheduled_posts')
         .update({ status: 'cancelled' })
         .in('profile_id', ids).eq('status', AWAITING_APPROVAL).lte('scheduled_for', now.toISOString()).is('campaign_brief_id', null);

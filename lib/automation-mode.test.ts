@@ -215,6 +215,8 @@ describe('leaving hands-off, or hands-off being switched off, stops what it star
 // ── The route ──
 // A stand-in database that keeps the posts and applies each query's own filters, so a wrong filter shows.
 const state: { user: any; posts: any[]; profiles: any[]; failUpdate: boolean; failPosts: boolean } = { user: null, posts: [], profiles: [], failUpdate: false, failPosts: false };
+const mail: any[] = [];
+vi.mock('@/lib/email', () => ({ sendEmail: async (m: any) => { mail.push(m); return true; } }));
 vi.mock('@/lib/session', () => ({ getSessionUserId: (req: any) => req.headers.get('x-test-user') }));
 vi.mock('@/lib/supabase', () => ({
   supabaseAdmin: {
@@ -255,11 +257,11 @@ const statusOf = (id: string) => state.posts.find((p) => p.id === id).status;
 
 describe('/api/automation-mode', () => {
   beforeEach(() => {
-    state.user = { id: 'u1', auto_post_enabled: false, auto_reply_enabled: false, automation_mode: null, tenants: { slug: 'stellar' }, retailers: [{ connection_status: 'connected' }] };
+    state.user = { id: 'u1', email: 'owner@shop.example', auto_post_enabled: false, auto_reply_enabled: false, automation_mode: null, tenants: { slug: 'stellar' }, retailers: [{ connection_status: 'connected' }] };
     state.profiles = [{ id: 'p1', user_id: 'u1' }];
     state.posts = [post('waiting-future', 'awaiting_approval', FUTURE), post('waiting-past', 'awaiting_approval', PAST), post('someone-elses', 'awaiting_approval', FUTURE, { profile_id: 'p9' })];
     state.failUpdate = false; state.failPosts = false;
-    process.env.HANDS_OFF_MODE = 'on'; process.env.SESSION_ACCEPT_LEGACY_COOKIE = 'false';
+    process.env.HANDS_OFF_MODE = 'on'; process.env.SESSION_ACCEPT_LEGACY_COOKIE = 'false'; process.env.CANCEL_HASH_SECRET ||= 'test'; mail.length = 0;
   });
   afterEach(() => { delete process.env.HANDS_OFF_MODE; delete process.env.SESSION_ACCEPT_LEGACY_COOKIE; });
   const choose = () => POST(req({ mode: 'hands_off', wordingVersion: HANDS_OFF_WORDING_VERSION }));
@@ -291,6 +293,7 @@ describe('/api/automation-mode', () => {
     // Booked by the choice, not approved one by one: no approval date, so it can be told apart later.
     expect(state.posts.find((p) => p.id === 'waiting-future').approved_at).toBeNull();
     // A post whose date has passed is dropped, not published late. Another shop's post is not touched.
+    expect(mail.map((m) => m.to)).toEqual(['owner@shop.example']);
     expect(statusOf('waiting-past')).toBe('cancelled');
     expect(statusOf('someone-elses')).toBe('awaiting_approval');
   });

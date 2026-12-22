@@ -8,7 +8,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 
-interface Status { required: boolean; accepted?: boolean; version?: string; label?: string; disclaimer?: string }
+export interface Status { required: boolean; accepted?: boolean; version?: string; label?: string; disclaimer?: string }
 
 export function useTermsStatus() {
   const [s, setS] = useState<Status | null>(null);
@@ -20,9 +20,8 @@ export function TermsGate({ children, heading = 'Before we start' }: { children?
   const [s, setS] = useTermsStatus();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  if (!s) return null;
-  if (!s.required || s.accepted) return <>{children}</>;
   const accept = async () => {
+    if (!s) return;
     setBusy(true); setErr('');
     try {
       const r = await fetch('/api/terms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: s.version }) });
@@ -31,6 +30,13 @@ export function TermsGate({ children, heading = 'Before we start' }: { children?
       setS({ ...s, accepted: true });
     } catch { setErr('We could not reach our server. Please try again.'); } finally { setBusy(false); }
   };
+  return <TermsView s={s} busy={busy} err={err} heading={heading} accept={accept}>{children}</TermsView>;
+}
+
+/** What is drawn for each answer from /api/terms. Nothing until it has answered. */
+export function TermsView({ s, busy, err, heading, accept, children }: { s: Status | null; busy: boolean; err: string; heading: string; accept: () => void; children?: ReactNode }) {
+  if (!s) return null;
+  if (!s.required || s.accepted) return <>{children}</>;
   return (
     <section className="sl-section sl-stack" aria-labelledby="terms-h">
       <h2 id="terms-h" className="sl-h2">{heading}</h2>

@@ -88,6 +88,14 @@ export async function GET(request: NextRequest) {
         continue;
       }
 
+      // A Tarkett campaign post booked by the shop's opt-in, which it has since
+      // turned off: it waits for the shop's yes like any other.
+      if (post.campaign_brief_id && !post.approved_at && !user.campaign_posts_opt_in) {
+        await supabaseAdmin.from('scheduled_posts').update({ status: AWAITING_APPROVAL }).eq('id', post.id).eq('status', 'pending_approval');
+        console.log(`[cron:post-publisher] campaign post ${post.id} put back to waiting: the shop has not opted in`);
+        continue;
+      }
+
       // Booked under hands-off, and hands-off is no longer in force for this
       // shop (the switch was turned off, or its wording is no longer accepted):
       // a post the shop never approved itself, among its first three, goes

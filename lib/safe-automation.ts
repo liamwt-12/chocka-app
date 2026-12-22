@@ -12,12 +12,13 @@
  *    (lib/automation-mode.ts asksBeforeEveryPost). A CHOCKA SHOP APPROVES ITS
  *    FIRST THREE. A post that needs a yes is created as `awaiting_approval`,
  *    which the publisher never picks up. It only becomes publishable when the
- *    shop taps Approve. From a Chocka shop's fourth post on: a Friday preview,
+ *    shop taps Approve. A Stellar post still waiting after its date is dropped
+ *    when the next one is written (Fridays). From a Chocka shop's fourth post on: a Friday preview,
  *    and it publishes unless cancelled.
  *
  * 3. THE 24-HOUR PREVIEW EMAIL for posts awaiting approval is OFF by default,
- *    and only ever goes to Stellar shops. It sends only when EARLY_POST_PREVIEW_EMAILS=on. While it is off, posts
- *    awaiting approval simply wait: nothing is published, nothing is sent.
+ *    and only ever goes to Stellar shops. It sends only when
+ *    EARLY_POST_PREVIEW_EMAILS=on. While it is off, posts awaiting approval simply wait: nothing is published, nothing is sent.
  */
 
 export const APPROVAL_REQUIRED_POSTS = 3;

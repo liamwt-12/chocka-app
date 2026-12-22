@@ -6,13 +6,15 @@ import { resultPage, confirmPage } from '@/lib/result-page';
 import { AWAITING_APPROVAL, PUBLISHABLE } from '@/lib/safe-automation';
 
 /**
- * Approve or skip a post that is awaiting approval (a shop's first three).
+ * Approve or skip a post that is awaiting approval (every Stellar post
+ * unless the shop is in hands-off; a Chocka shop's first three).
  * GET shows a confirmation page only, so email scanners that open links cannot
  * approve anything; the button POSTs back here and POST does the work.
  *
  *   approve -> status becomes pending_approval, so the publisher posts it at
  *              its scheduled time (or on its next run, if that time has passed)
- *   skip    -> status becomes cancelled
+ *   skip    -> status becomes cancelled. On Stellar, a post that has since been
+ *              booked is stopped too: Skip means it does not go up.
  */
 function parse(request: NextRequest) {
   const url = new URL(request.url);
@@ -43,12 +45,11 @@ export async function POST(request: NextRequest) {
     ? { status: PUBLISHABLE, approved_at: new Date().toISOString() }
     : { status: 'cancelled' };
   // Only a post still awaiting approval can change, so a second tap is harmless.
-  const { data, error } = await supabaseAdmin
-    .from('scheduled_posts')
-    .update(update)
-    .eq('id', id)
-    .eq('status', AWAITING_APPROVAL)
-    .select('id');
+  const change = supabaseAdmin.from('scheduled_posts').update(update).eq('id', id);
+  const { data, error } = await (action === 'skip' && tenant.slug === 'stellar'
+    ? change.in('status', [AWAITING_APPROVAL, PUBLISHABLE])
+    : change.eq('status', AWAITING_APPROVAL)
+  ).select('id');
   if (error) {
     console.error('[posts/approve] update failed:', error.message);
     return html(resultPage(tenant, 'Something went wrong', 'Please try the link again in a minute.'));

@@ -54,7 +54,7 @@ describe('wiring', () => {
     expect(r).not.toMatch(/createLocalPost|loggedCreatePost/); // it never publishes
   });
   it('the weekly writer does not add a post while one is waiting', () => {
-    expect(src('../app/api/cron/post-generator/route.ts')).toMatch(/\.eq\('status', 'awaiting_approval'\)[\s\S]{0,200}hasPost\.add/);
+    expect(src('../app/api/cron/post-generator/route.ts')).toMatch(/\.eq\('status', AWAITING_APPROVAL\)[\s\S]{0,400}hasPost\.add/);
   });
   it('the preview email is still off by default', () => {
     expect(src('./safe-automation.ts')).toMatch(/EARLY_POST_PREVIEW_EMAILS \|\| ''\)\.trim\(\)\.toLowerCase\(\) === 'on'/);
