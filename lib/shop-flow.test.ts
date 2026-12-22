@@ -113,8 +113,9 @@ describe('the jobs keep to it', () => {
     expect(await call(previews)).toMatchObject({ enabled: true, sent: 1 });
     await call(previews);
     expect(emails.map((e) => e.to)).toEqual(['s@shop.example']);
-    expect(emails[0].text).toContain('We ask you about every post before it goes up.');
-    expect(emails[0].text).not.toMatch(/first three/);
+    // True for a hands-off shop too, which can be sent this about a post that was left waiting.
+    expect(emails[0].text).toContain('If you do nothing, this post does not go up.');
+    expect(emails[0].text).not.toMatch(/first three|every post/);
   });
 });
 

@@ -82,7 +82,7 @@ describe('24-hour preview', () => {
   });
   it('the notice says nothing is posted if they do nothing', () => {
     const n = postWaitingNotice({ businessName: 'Testwell Flooring', postContent: 'Hello', scheduledFor: '2026-11-16T10:30:00Z', approveUrl: 'https://a', skipUrl: 'https://s', tenant: getTenantBySlug('stellar') });
-    expect(n.text).toContain('If you do nothing, nothing is posted.');
+    expect(n.text).toContain('If you do nothing, this post does not go up.');
     expect(n.text).toContain('To approve it (you will be asked to confirm):\nhttps://a');
     expect(n.text).toContain('Monday 16 November');
   });

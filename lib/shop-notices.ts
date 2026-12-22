@@ -113,7 +113,7 @@ export function postWaitingNotice(p: { businessName: string; postContent: string
       quoted(p.postContent),
       `To approve it (you will be asked to confirm):\n${p.approveUrl}`,
       `To skip this week:\n${p.skipUrl}`,
-      'If you do nothing, nothing is posted. We ask you about every post before it goes up.',
+      'If you do nothing, this post does not go up.',
       sign(p.tenant),
     ]),
   };

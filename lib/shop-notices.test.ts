@@ -105,7 +105,7 @@ describe('what each notice says', () => {
     expect(n.subject).toBe('Approve your Google post: Bare Carpets');
     expect(n.text).toContain('Monday 7 December');
     expect(n.text).toContain('To skip this week:\nhttps://app.example.test/s');
-    expect(n.text).toContain('If you do nothing, nothing is posted. We ask you about every post before it goes up.');
+    expect(n.text).toContain('If you do nothing, this post does not go up.');
   });
 });
 

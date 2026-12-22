@@ -107,6 +107,37 @@ describe('ask me first, end to end', () => {
     }
   }, SLOW);
 
+  it('if the email with the stop link cannot be sent, hands-off leaves the post waiting, and it does not go up', async () => {
+    const stop = await world_(1, undefined, ENV);
+    try {
+      waiting('w', 3 * DAY);
+      const send = globalThis.fetch;
+      let tried = 0;
+      globalThis.fetch = (async (input: any, init?: RequestInit) => {
+        if (String(input?.url ?? input).includes('api.resend.com')) { tried++; return new Response('{"message":"down"}', { status: 500 }); }
+        return send(input, init);
+      }) as typeof fetch;
+      expect(await chooseHandsOff()).toMatchObject({ ok: true, mode: 'hands_off', booked: 0 });
+      expect(tried).toBeGreaterThan(0);
+      expect(one('w').status).toBe('awaiting_approval');
+      advanceMinutes(3 * 24 * 60 + 60);
+      await callCron('post-publisher');
+      expect(onGoogle()).toEqual([]);
+    } finally { stop(); }
+  }, SLOW);
+
+  it('while the listing is held, hands-off leaves the post waiting and sends nothing', async () => {
+    for (const connection_status of ['check_listing', 'waiting_google']) {
+      const stop = await world_(1, (c) => { Object.assign(c.sim.tables.retailers[0], { connection_status, listing_confirmed_at: null }); }, ENV);
+      try {
+        waiting('w', 3 * DAY);
+        expect(await chooseHandsOff()).toMatchObject({ ok: true, held: true, booked: 0 });
+        expect(one('w').status).toBe('awaiting_approval');
+        expect(world.emails).toHaveLength(0);
+      } finally { stop(); }
+    }
+  }, SLOW);
+
   it('an ignored post is dropped once its date has passed, and next week\'s is written; one still to come is left alone', async () => {
     const stop = await world_(2);
     try {

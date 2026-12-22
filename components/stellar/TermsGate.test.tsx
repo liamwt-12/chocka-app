@@ -11,8 +11,16 @@ vi.mock('@/lib/supabase', () => ({ supabaseAdmin: { from: () => {
   const q: any = { select: () => q, update: (p: any) => { patch = p; return q; }, eq: () => q, maybeSingle: async () => ({ data: db.user }), then: (res: any) => { if (patch) Object.assign(db.user, patch); res({ error: null }); } };
   return q;
 } } }));
+// Just enough of React's memory to press the box without a browser: state is kept
+// between draws, and the effect (asking /api/terms) runs once.
+const hooks: { state: any[]; at: number; ran: boolean } = { state: [], at: 0, ran: false };
+vi.mock('react', async (orig) => ({
+  ...(await orig<typeof import('react')>()),
+  useState: (first: any) => { const i = hooks.at++; if (!(i in hooks.state)) hooks.state[i] = first; return [hooks.state[i], (v: any) => { hooks.state[i] = v; }]; },
+  useEffect: (f: () => void) => { if (!hooks.ran) { hooks.ran = true; f(); } },
+}));
 import { GET, POST } from '@/app/api/terms/route';
-import { TermsView } from './TermsGate';
+import { TermsGate, TermsView } from './TermsGate';
 
 const HEADING = 'Please read and accept our terms';
 /** What the shop sees, from what the real route answers. */
@@ -45,6 +53,28 @@ describe('when the terms box shows', () => {
   it('never for Chocka', async () => {
     db.user.tenants = { slug: 'chocka' };
     expect(await drawn()).toBe('THE REST');
+  });
+  it('goes once it is ticked, without reloading the page; stays, with the reason, if the tick was not saved', async () => {
+    Object.assign(hooks, { state: [], at: 0, ran: false });
+    let down = true;
+    vi.stubGlobal('fetch', async (url: string, init?: any) => (init?.method === 'POST'
+      ? down ? new Response('{"error":"Not saved"}', { status: 500 }) : POST(new NextRequest(`http://stellar.localhost${url}`, init))
+      : GET(new NextRequest(`http://stellar.localhost${url}`))));
+    const draw = () => { hooks.at = 0; return TermsGate({ heading: HEADING, children: 'THE REST' }) as any; };
+    const seen = () => renderToStaticMarkup(draw());
+    const box = (el: any): any => (!el?.props ? null : el.type === 'input' ? el : [el.props.children].flat(9).map(box).find(Boolean) ?? null);
+    const tick = async () => { box(TermsView(draw().props)).props.onChange({ target: { checked: true } }); await vi.waitFor(() => expect(draw().props.busy).toBe(false)); };
+    try {
+      expect(seen()).toBe('');
+      await vi.waitFor(() => expect(seen()).toContain(HEADING));
+      await tick();
+      expect(seen()).toContain('Not saved');
+      expect(db.user.terms_accepted_at).toBeNull();
+      down = false;
+      await tick();
+      expect(db.user.terms_version).toBe(LEGAL_VERSION);
+      expect(seen()).toBe('THE REST');
+    } finally { vi.unstubAllGlobals(); }
   });
   it('nothing at all until the answer is in', () => {
     expect(renderToStaticMarkup(createElement(TermsView, { s: null, busy: false, err: '', heading: HEADING, accept: () => {} }, 'THE REST'))).toBe('');

@@ -1608,7 +1608,7 @@ describe('dummy run on staging', () => {
       try {
         const on = await cron('post-previews');
         const mail = world.emails.slice(em0).filter((e) => e.to === EMAIL('e'));
-        need(on.data.sent >= 1 && mail.length === 1 && /Approve your Google post/.test(mail[0].subject) && mail[0].html === '' && /action=approve/.test(mail[0].text) && /action=skip/.test(mail[0].text) && /If you do nothing, nothing is posted/.test(mail[0].text) && !/<[a-z]/i.test(mail[0].text), `with it on: ${JSON.stringify(on.data)}, ${mail.map((e) => e.subject)}`);
+        need(on.data.sent >= 1 && mail.length === 1 && /Approve your Google post/.test(mail[0].subject) && mail[0].html === '' && /action=approve/.test(mail[0].text) && /action=skip/.test(mail[0].text) && /If you do nothing, this post does not go up/.test(mail[0].text) && !/<[a-z]/i.test(mail[0].text), `with it on: ${JSON.stringify(on.data)}, ${mail.map((e) => e.subject)}`);
         const twice = await cron('post-previews');
         need(world.emails.slice(em0).filter((e) => e.to === EMAIL('e')).length === 1 && twice.status === 200, 'the preview email was sent twice');
         need((await db.from('scheduled_posts').select('status').eq('id', waiting.id).single()).data.status === 'awaiting_approval', 'sending the preview changed the post');
