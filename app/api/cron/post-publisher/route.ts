@@ -11,7 +11,7 @@ import { decryptSecret, userTokenAad } from '@/lib/secrets';
 import { resolveAccess, MANAGER_EMBED } from '@/lib/managed-access';
 import { photoUrlForPost } from '@/lib/shop-photos';
 import { startBudget } from '@/lib/cron-budget';
-import { isPaused, isHandsOff } from '@/lib/automation-mode';
+import { isPaused, isHandsOff, asksBeforeEveryPost } from '@/lib/automation-mode';
 import { APPROVAL_REQUIRED_POSTS, AWAITING_APPROVAL } from '@/lib/safe-automation';
 
 /**
@@ -78,6 +78,15 @@ export async function GET(request: NextRequest) {
       // Paused by the shop (lib/automation-mode.ts): the post stays booked and
       // goes out on the first run after the shop presses Resume.
       if (isPaused(user)) { console.log(`[cron:post-publisher] post ${post.id} not published: the shop has paused`); continue; }
+
+      // A Stellar shop says yes to every post unless it is in hands-off. A post
+      // that is booked without that yes goes back to waiting, whatever booked it.
+      // (Campaign posts have their own opt-in, below.)
+      if (asksBeforeEveryPost(user) && !post.approved_at && !post.campaign_brief_id) {
+        await supabaseAdmin.from('scheduled_posts').update({ status: AWAITING_APPROVAL }).eq('id', post.id).eq('status', 'pending_approval');
+        console.log(`[cron:post-publisher] post ${post.id} put back to waiting: the shop has not approved it`);
+        continue;
+      }
 
       // Booked under hands-off, and hands-off is no longer in force for this
       // shop (the switch was turned off, or its wording is no longer accepted):

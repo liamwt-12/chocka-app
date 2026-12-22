@@ -8,14 +8,15 @@
  *    admitting anything and moves the conversation offline. It is published
  *    only when the shop approves it (attended), never on a timer.
  *
- * 2. A NEW SHOP APPROVES ITS FIRST THREE POSTS. Until three posts have been
- *    published, each new post is created as `awaiting_approval`, which the
- *    publisher never picks up. It only becomes publishable when the shop taps
- *    Approve. From the fourth post on, the existing behaviour applies: a Friday
- *    preview, and it publishes unless cancelled.
+ * 2. A STELLAR SHOP APPROVES EVERY POST, unless it chose hands-off
+ *    (lib/automation-mode.ts asksBeforeEveryPost). A CHOCKA SHOP APPROVES ITS
+ *    FIRST THREE. A post that needs a yes is created as `awaiting_approval`,
+ *    which the publisher never picks up. It only becomes publishable when the
+ *    shop taps Approve. From a Chocka shop's fourth post on: a Friday preview,
+ *    and it publishes unless cancelled.
  *
- * 3. THE 24-HOUR PREVIEW EMAIL for posts awaiting approval is OFF by default.
- *    It sends only when EARLY_POST_PREVIEW_EMAILS=on. While it is off, posts
+ * 3. THE 24-HOUR PREVIEW EMAIL for posts awaiting approval is OFF by default,
+ *    and only ever goes to Stellar shops. It sends only when EARLY_POST_PREVIEW_EMAILS=on. While it is off, posts
  *    awaiting approval simply wait: nothing is published, nothing is sent.
  */
 
@@ -58,11 +59,6 @@ export function aiReplyAllowed(rating: number): boolean {
 /** Does the next post for this shop need explicit approval? */
 export function requiresPostApproval(publishedPostCount: number): boolean {
   return publishedPostCount < APPROVAL_REQUIRED_POSTS;
-}
-
-/** How many more approvals before posts switch to "publishes unless cancelled". */
-export function approvalsRemaining(publishedPostCount: number): number {
-  return Math.max(0, APPROVAL_REQUIRED_POSTS - publishedPostCount);
 }
 
 /** Off unless Liam turns it on. */

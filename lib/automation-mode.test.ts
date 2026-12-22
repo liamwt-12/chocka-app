@@ -41,8 +41,8 @@ describe('hands-off needs the shop\'s own recorded permission', () => {
     expect(effectiveMode({ automation_mode: null }, ON)).toBe('ask_first');
     expect(describeMode({ automation_mode: null }, ON)).toMatchObject({ mode: 'ask_first', chosen: false, label: 'Ask me first (not chosen yet)' });
   });
-  it('the Tarkett tenant offers hands-off first; the other brand does not; neither applies it', () => {
-    expect(offeredFirst(getTenantBySlug('stellar').defaultAutomationMode)).toBe('hands_off');
+  it('neither brand recommends hands-off, and nothing applies a choice for the shop', () => {
+    expect(offeredFirst(getTenantBySlug('stellar').defaultAutomationMode)).toBe('ask_first');
     expect(offeredFirst(getTenantBySlug('chocka').defaultAutomationMode)).toBe('ask_first');
     // Nothing reads the tenant default except to pick which option is shown first.
     const users = ['../app/api/cron/post-generator/route.ts', '../app/api/cron/review-alerts/route.ts', '../app/api/cron/post-publisher/route.ts', '../app/api/auth/callback/google/route.ts', './automation-mode.ts'];
@@ -73,7 +73,7 @@ describe('recording the choice', () => {
 });
 
 describe('what hands-off changes, and what it does not', () => {
-  it('posts need no approval in hands-off; otherwise the first three still do', () => {
+  it('posts need no approval in hands-off; otherwise Chocka\'s first three still do', () => {
     for (const n of [0, 1, 2, 3, 10]) expect(postNeedsApproval(agreed, n, APPROVAL_REQUIRED_POSTS, ON)).toBe(false);
     expect([0, 1, 2, 3, 4].map((n) => postNeedsApproval({ automation_mode: 'ask_first' }, n, APPROVAL_REQUIRED_POSTS, ON))).toEqual([true, true, true, false, false]);
     expect([0, 2, 3].map((n) => postNeedsApproval(null, n, APPROVAL_REQUIRED_POSTS, ON))).toEqual([true, true, false]);
@@ -134,7 +134,14 @@ describe('the choice is two buttons, and nothing is ticked in advance', () => {
   it('has no radio button, tick box or pre-selected option anywhere', () => {
     expect(ui).not.toMatch(/type="radio"|type="checkbox"|checked=|defaultChecked|role="radiogroup"|setPick/);
   });
-  it('hands-off is the large button, marked Recommended for the Tarkett tenant; "ask me first" is a smaller one', () => {
+  it('Stellar shows the two choices the same size, with neither recommended', () => {
+    const st = readFileSync(new URL('../components/stellar/Automation.tsx', import.meta.url), 'utf8');
+    expect(st).not.toMatch(/Recommended/);
+    expect(st).toMatch(/<Btn block disabled=\{busy\} onClick=\{\(\) => choose\('hands_off'\)\}>/);
+    expect(st).toMatch(/<Btn block disabled=\{busy\} onClick=\{\(\) => choose\('ask_first'\)\}>/);
+    expect(st.indexOf('{s.handsOff.permission}')).toBeLessThan(st.indexOf("choose('hands_off')"));
+  });
+  it('the shared drawing (not shown to anyone while Chocka is never offered the choice) keeps the permission above the button', () => {
     expect(HANDS_OFF_WORDING.button).toBe('Start hands-off');
     expect(ASK_FIRST_WORDING.button).toBe('Ask me first');
     expect(ui).toMatch(/s\.offeredFirst === 'hands_off' && <span[^>]*>Recommended<\/span>/);
@@ -248,7 +255,7 @@ const statusOf = (id: string) => state.posts.find((p) => p.id === id).status;
 
 describe('/api/automation-mode', () => {
   beforeEach(() => {
-    state.user = { id: 'u1', auto_post_enabled: false, auto_reply_enabled: false, automation_mode: null, retailers: [{ connection_status: 'connected' }] };
+    state.user = { id: 'u1', auto_post_enabled: false, auto_reply_enabled: false, automation_mode: null, tenants: { slug: 'stellar' }, retailers: [{ connection_status: 'connected' }] };
     state.profiles = [{ id: 'p1', user_id: 'u1' }];
     state.posts = [post('waiting-future', 'awaiting_approval', FUTURE), post('waiting-past', 'awaiting_approval', PAST), post('someone-elses', 'awaiting_approval', FUTURE, { profile_id: 'p9' })];
     state.failUpdate = false; state.failPosts = false;
@@ -257,13 +264,21 @@ describe('/api/automation-mode', () => {
   afterEach(() => { delete process.env.HANDS_OFF_MODE; delete process.env.SESSION_ACCEPT_LEGACY_COOKIE; });
   const choose = () => POST(req({ mode: 'hands_off', wordingVersion: HANDS_OFF_WORDING_VERSION }));
 
+  it('a Chocka shop is never offered the choice and cannot make it, with the switch on; Pause still works', async () => {
+    state.user.tenants = { slug: 'chocka' };
+    expect((await (await GET(req())).json()).enabled).toBe(false);
+    expect((await choose()).status).toBe(404);
+    expect((await POST(req({ mode: 'ask_first' }))).status).toBe(404);
+    expect(state.user).toMatchObject({ automation_mode: null, auto_post_enabled: false });
+    expect((await POST(req({ paused: true }))).status).toBe(200);
+  });
   it('needs a signed-in shop', async () => {
     expect((await GET(req(undefined, null))).status).toBe(401);
     expect((await POST(req({ mode: 'hands_off' }, null))).status).toBe(401);
   });
-  it('shows the wording, its version, and hands-off first for the Tarkett tenant', async () => {
+  it('shows the wording and its version, and recommends neither', async () => {
     const j = await (await GET(req())).json();
-    expect(j).toMatchObject({ enabled: true, mode: 'ask_first', chosen: false, offeredFirst: 'hands_off', wordingVersion: HANDS_OFF_WORDING_VERSION });
+    expect(j).toMatchObject({ enabled: true, mode: 'ask_first', chosen: false, offeredFirst: 'ask_first', wordingVersion: HANDS_OFF_WORDING_VERSION });
     expect(j.handsOff.permission).toContain('Stellar Local');
     expect(j.handsOff.holdingReply).toBe(holdingReply(null));
   });

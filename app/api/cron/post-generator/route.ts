@@ -107,7 +107,8 @@ export async function GET(request: NextRequest) {
         // quota and then times out half-finished.
         const monday = nextMondaySlot(profile.id, now);
 
-        // A new shop approves its first three posts (lib/safe-automation.ts).
+        // Stellar: every post waits for a yes unless the shop is in hands-off.
+        // Chocka: the first three do (lib/automation-mode.ts postNeedsApproval).
         // Until then the post waits as awaiting_approval, which the publisher
         // never picks up, and no "publishes unless you cancel" email is sent.
         // A shop that chose hands-off (lib/automation-mode.ts) has given its
@@ -137,7 +138,7 @@ export async function GET(request: NextRequest) {
           .select()
           .single();
 
-        // Hands-off (or a shop past its first three): the post is booked, and
+        // Hands-off (or a Chocka shop past its first three): the post is booked, and
         // the shop is sent it first with the one link to stop it. Plain text,
         // to the shop's own address only, never a rep's or an operator's
         // (lib/shop-notices.ts). With no such address the post is still booked

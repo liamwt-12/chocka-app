@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { NextRequest } from 'next/server';
 import { postBookedNotice } from './shop-notices';
 import { getTenantBySlug } from './tenant';
+import { HANDS_OFF_WORDING_VERSION } from './automation-mode';
 
 const tenant = getTenantBySlug('stellar');
 const base = { businessName: 'Bare Carpets', postContent: 'New ranges are in.\nPop in and see.', scheduledFor: '2026-12-07T10:00:00Z', cancelUrl: 'https://app.example.test/api/posts/cancel?id=p1&hash=h', tenant };
@@ -41,8 +42,7 @@ describe('the booked-post notice', () => {
 });
 
 // ── The route, against stand-ins ──
-// A shop past its first three posts: its post is booked, not held for approval,
-// which is the same path a hands-off shop takes (lib/automation-mode.ts).
+// Hands-off shops: the post is booked, not held for approval (lib/automation-mode.ts).
 const sent: Array<{ to: string; subject: string; text?: string; html?: string }> = [];
 const state: { users: any[]; published: number } = { users: [], published: 3 };
 vi.mock('@/lib/email', () => ({ sendEmail: async (m: any) => { sent.push(m); return true; } }));
@@ -71,13 +71,13 @@ vi.mock('@/lib/supabase', () => ({
 }));
 import { GET } from '@/app/api/cron/post-generator/route';
 
-const user = (id: string, o: any = {}) => ({ id, email: `${id}@shop.example`, auto_post_enabled: true, automation_mode: null, tenants: { slug: 'stellar' }, retailers: [{ connection_status: 'connected' }], profiles: [{ id: `prof-${id}`, business_name: `Shop ${id}` }], ...o });
+const user = (id: string, o: any = {}) => ({ id, email: `${id}@shop.example`, auto_post_enabled: true, automation_mode: 'hands_off', automation_consent_at: '2026-12-10T09:00:00Z', automation_consent_version: HANDS_OFF_WORDING_VERSION, tenants: { slug: 'stellar' }, retailers: [{ connection_status: 'connected' }], profiles: [{ id: `prof-${id}`, business_name: `Shop ${id}` }], ...o });
 const run = () => GET(new NextRequest('http://localhost/api/cron/post-generator'));
 
 describe('post-generator sends the booked post to the shop\'s own address only', () => {
   let log: ReturnType<typeof vi.spyOn>;
-  beforeEach(() => { sent.length = 0; state.published = 3; log = vi.spyOn(console, 'log').mockImplementation(() => {}); });
-  afterEach(() => log.mockRestore());
+  beforeEach(() => { sent.length = 0; state.published = 3; process.env.HANDS_OFF_MODE = 'on'; log = vi.spyOn(console, 'log').mockImplementation(() => {}); });
+  afterEach(() => { log.mockRestore(); delete process.env.HANDS_OFF_MODE; });
 
   it('a shop with its own address gets one plain-text email with its cancel link', async () => {
     state.users = [user('own')];
@@ -105,9 +105,12 @@ describe('post-generator sends the booked post to the shop\'s own address only',
     expect(sent).toHaveLength(0);
   });
   it('a post that waits for approval sends no booked-post email', async () => {
-    state.published = 0;
-    state.users = [user('new')];
-    await run();
+    // Not in hands-off: a Stellar shop is asked every time, however many posts it has had.
+    for (const published of [0, 3, 50]) {
+      state.published = published;
+      state.users = [user('asks', { automation_mode: 'ask_first' })];
+      expect((await (await run()).json()).generated).toBe(1);
+    }
     expect(sent).toHaveLength(0);
   });
   it('the route never addresses user.email directly, and sends no HTML', () => {

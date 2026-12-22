@@ -6,7 +6,7 @@ import { getTenantBySlug } from '@/lib/tenant';
 import { automationHeld } from '@/lib/shop-status';
 import { AWAITING_APPROVAL, PUBLISHABLE, holdingReply } from '@/lib/safe-automation';
 import {
-  handsOffEnabled, planChoice, describeMode, offeredFirst,
+  handsOffOffered, planChoice, describeMode, offeredFirst,
   HANDS_OFF_WORDING, ASK_FIRST_WORDING, HANDS_OFF_WORDING_VERSION,
 } from '@/lib/automation-mode';
 
@@ -23,7 +23,7 @@ import {
  * Everything here is the signed-in shop acting on its own account. Nothing in
  * this route writes to Google or sends anything.
  */
-const MODE_COLUMNS = 'id, auto_post_enabled, auto_reply_enabled, automation_mode, automation_mode_chosen_at, automation_consent_at, automation_consent_version, automation_paused_at, retailers ( connection_status, listing_confirmed_at )';
+const MODE_COLUMNS = 'id, auto_post_enabled, auto_reply_enabled, automation_mode, automation_mode_chosen_at, automation_consent_at, automation_consent_version, automation_paused_at, tenants ( slug ), retailers ( connection_status, listing_confirmed_at )';
 
 /** Every listing row for the account. Usually one; never assume so. */
 async function profileIdsOf(userId: string): Promise<string[]> {
@@ -40,8 +40,8 @@ export async function GET(request: NextRequest) {
   if (error || !user) return NextResponse.json({ error: 'Could not load' }, { status: 500 });
   const fill = (s: string) => s.replace('{brand}', tenant.brandName);
   return NextResponse.json({
-    enabled: handsOffEnabled(),
-    ...describeMode(user),
+    enabled: handsOffOffered((user as any).tenants?.slug),
+    ...describeMode(user as any),
     held: !!automationHeld((user as any).retailers),
     offeredFirst: offeredFirst(tenant.defaultAutomationMode),
     wordingVersion: HANDS_OFF_WORDING_VERSION,
@@ -91,9 +91,11 @@ export async function POST(request: NextRequest) {
         : 'Resumed. Your next post will be written on Friday.' });
     }
 
-    const { data: current, error: currentError } = await supabaseAdmin.from('users').select('automation_mode').eq('id', userId).single();
+    const { data: current, error: currentError } = await supabaseAdmin.from('users').select('automation_mode, tenants ( slug )').eq('id', userId).single();
     if (currentError) throw new Error(currentError.message);
     const wasMode: string | null = (current as any)?.automation_mode ?? null;
+    // Stellar only: a Chocka shop is never offered the choice, so it cannot make one.
+    if (!handsOffOffered((current as any)?.tenants?.slug)) return NextResponse.json({ error: 'Not available' }, { status: 404 });
     const plan = planChoice({ mode: body?.mode, wordingVersion: body?.wordingVersion, currentMode: wasMode }, now);
     if (!plan.ok) return NextResponse.json({ error: plan.error }, { status: plan.status });
     // Permission to post unattended is not recorded on a session that could
@@ -136,7 +138,7 @@ export async function POST(request: NextRequest) {
       if (backError) throw new Error(`could not put booked posts back to waiting: ${backError.message}`);
     }
     const { data: user } = await supabaseAdmin.from('users').select(MODE_COLUMNS).eq('id', userId).single();
-    return NextResponse.json({ ok: true, ...describeMode(user), held: !!automationHeld((user as any)?.retailers), booked });
+    return NextResponse.json({ ok: true, ...describeMode(user as any), held: !!automationHeld((user as any)?.retailers), booked });
   } catch (e: any) {
     console.error('[automation-mode]', String(e?.message).slice(0, 200));
     return NextResponse.json({ error: 'We could not save that. Please try again.' }, { status: 500 });

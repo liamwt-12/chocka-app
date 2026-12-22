@@ -104,11 +104,8 @@ export function postBookedNotice(p: { businessName: string; postContent: string;
 }
 
 /** A post is waiting for the shop's approval and is due within a day. Nothing goes up unless it approves. */
-export function postWaitingNotice(p: { businessName: string; postContent: string; scheduledFor: string; approveUrl: string; skipUrl: string; approvalsLeft: number; tenant: Tenant }): Notice {
+export function postWaitingNotice(p: { businessName: string; postContent: string; scheduledFor: string; approveUrl: string; skipUrl: string; tenant: Tenant }): Notice {
   const when = new Date(p.scheduledFor).toLocaleString('en-GB', { timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
-  const after = p.approvalsLeft > 1
-    ? 'This is one of your first three posts, so it only goes up if you approve it.'
-    : 'This is the last post we will ask you to approve. After this one, we will send you each post in advance and it goes up unless you cancel it.';
   return {
     subject: `Approve your Google post: ${oneLine(p.businessName)}`,
     text: join([
@@ -116,7 +113,7 @@ export function postWaitingNotice(p: { businessName: string; postContent: string
       quoted(p.postContent),
       `To approve it (you will be asked to confirm):\n${p.approveUrl}`,
       `To skip this week:\n${p.skipUrl}`,
-      `If you do nothing, nothing is posted. ${after}`,
+      'If you do nothing, nothing is posted. We ask you about every post before it goes up.',
       sign(p.tenant),
     ]),
   };

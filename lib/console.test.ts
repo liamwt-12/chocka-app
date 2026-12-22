@@ -39,7 +39,7 @@ import { FORBIDDEN_CONSOLE_FIELDS } from './console-data';
 import { addDaysIso, type MetricRow } from './metrics';
 
 const FUNDER = '11111111-2222-4333-8444-555555555555';
-const req = (url: string, init: any = {}) => new NextRequest(`https://app.example${url}`, init);
+const req = (url: string, init: any = {}) => new NextRequest(`https://app.example${url}`, { ...init, headers: { 'x-tenant-slug': 'stellar', ...(init.headers || {}) } });
 
 beforeEach(() => {
   sent.length = 0; calls.length = 0; handlers = {};
@@ -71,9 +71,9 @@ describe('flag OFF (the default): nothing is reachable', () => {
   });
 
   it('the console and league pages call notFound() before rendering anything', () => {
-    for (const f of ['app/console/page.tsx', 'app/console/league/page.tsx']) {
+    for (const f of ['app/console/page.tsx', 'app/console/league/page.tsx', 'app/console/summary/page.tsx']) {
       const src = readFileSync(f, 'utf8');
-      expect(src).toMatch(/if \(!consoleEnabled\(\)\) notFound\(\);\s*\n\s*return <ConsoleClient/);
+      expect(src).toMatch(/if \(!consoleEnabled\(\) \|\| getRequestTenant\(\)\.slug !== 'stellar'\) notFound\(\);\s*\n\s*return <ConsoleClient/);
     }
   });
 });

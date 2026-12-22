@@ -113,7 +113,7 @@ export function seedPublishedPosts(ctx: { sim: Sim; profiles: any[] }, each = 5)
   for (const p of ctx.profiles) for (let k = 0; k < each; k++) ctx.sim.tables.scheduled_posts.push({ id: `post-${p.id}-${k}`, profile_id: p.id, content: `Old post ${k}`, status: 'published', scheduled_for: new Date(Date.now() - (k + 2) * 7 * DAY).toISOString(), published_at: new Date(Date.now() - (k + 2) * 7 * DAY).toISOString(), created_at: new Date(Date.now() - (k + 2) * 7 * DAY).toISOString(), photo_id: null });
 }
 export function seedDuePosts(ctx: { sim: Sim; profiles: any[] }, profiles: any[]) {
-  for (const p of profiles) ctx.sim.tables.scheduled_posts.push({ id: `due-${p.id}`, profile_id: p.id, content: 'A post that is due now.', status: 'pending_approval', scheduled_for: new Date(Date.now() - 60_000).toISOString(), created_at: new Date(Date.now() - DAY).toISOString(), photo_id: null });
+  for (const p of profiles) ctx.sim.tables.scheduled_posts.push({ id: `due-${p.id}`, profile_id: p.id, content: 'A post that is due now.', status: 'pending_approval', approved_at: new Date(Date.now() - 86_400_000).toISOString(), scheduled_for: new Date(Date.now() - 60_000).toISOString(), created_at: new Date(Date.now() - DAY).toISOString(), photo_id: null });
 }
 export function seedReviews(ctx: { sim: Sim; world: World; profiles: any[] }, newFraction: number, existing = 30) {
   ctx.profiles.forEach((p, i) => {

@@ -65,8 +65,8 @@ export default async function ReviewCardPage({ params, searchParams }: { params:
       <div className="review-card">
         <h1>{shop.name}</h1>
         {shop.town ? <p className="town">{shop.town}</p> : <p className="town">&nbsp;</p>}
-        <p className="ask">Happy with our work?</p>
-        <p className="sub">A Google review helps other people find us.</p>
+        <p className="ask">How was your experience?</p>
+        <p className="sub">Leave us an honest review on Google.</p>
         <div className="qr" role="img" aria-label="QR code that opens our Google review page" dangerouslySetInnerHTML={{ __html: qr }} />
         <p className="how">Point your phone&apos;s camera at the square and tap the link.</p>
         <p className="thanks">Thank you</p>
