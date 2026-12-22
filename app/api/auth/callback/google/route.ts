@@ -213,6 +213,7 @@ export async function GET(request: NextRequest) {
             tokens.access_token,
             existingUser.tenant_id ?? null,
             await expectedShopForInvite(parsedState.invite),
+            tenant.slug === 'stellar' && (await userBelongsToTenant(existingUser.tenant_id, 'stellar')),
           );
         } catch (err) {
           console.error(
@@ -253,7 +254,7 @@ export async function GET(request: NextRequest) {
       const expected = await expectedShopForInvite(parsedState.invite);
       let listings: Listing[];
       try {
-        listings = await getManageableListings(tokens.access_token, logLookup);
+        listings = await getManageableListings(tokens.access_token, logLookup, { allowBlankPersonal: tenant.slug === 'stellar' });
       } catch (err) {
         console.error('[auth] enumeration threw for an invited shop before any account was created; sending to help:', err);
         await noteConnectIssue(parsedState.invite, 'google_error', 'Google did not answer when we looked for the listing');
@@ -415,7 +416,7 @@ export async function GET(request: NextRequest) {
       // column the invariant is about.
       result = found
         ? await bindOutcome(newUser.id, newUser.tenant_id ?? null, found.expected, found.outcome, found.listings.length)
-        : await bindManageableListing(newUser.id, tokens.access_token, newUser.tenant_id ?? null, null);
+        : await bindManageableListing(newUser.id, tokens.access_token, newUser.tenant_id ?? null, null, tenant.slug === 'stellar');
     } catch (err) {
       // The account row and the credential are already saved at this point, so
       // this is recoverable: the retailer retries the connect and lands in the
@@ -749,8 +750,9 @@ async function bindManageableListing(
   accessToken: string,
   tenantId: string | null,
   expected: ExpectedShop | null = null,
+  allowBlankPersonal: boolean = false, // Stellar only (lib/google.ts LookupOptions)
 ): Promise<BindResult> {
-  const listings = await getManageableListings(accessToken, logLookup);
+  const listings = await getManageableListings(accessToken, logLookup, { allowBlankPersonal });
   // Ownership detection (lib/ownership.ts): with an invite, prefer the listing
   // whose place ID matches the shop the invite was for.
   const outcome = detectOwnership(listings, expected?.placeId ?? null, !!expected);

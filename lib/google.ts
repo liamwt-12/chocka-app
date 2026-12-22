@@ -300,11 +300,42 @@ export function lookupSummary(seen: AccountLookup[]): string {
   return `accounts=${seen.length}; skipped for role=${skipped}; listings=${total}${each ? `; each: ${each}` : ''}`;
 }
 
+export interface LookupOptions {
+  /**
+   * Stellar only. Google can return a shop's own personal account with no role
+   * word at all, and the role filter then dropped it without looking inside.
+   * With this on, such an account is kept. Off (the default, and always for
+   * Chocka) the lookup is exactly what it always was.
+   */
+  allowBlankPersonal?: boolean;
+}
+
+/** The longest the sign-in waits for a count that is only going in the log. */
+const REACHABLE_WAIT_MS = 3_000;
+
+/**
+ * FOR THE LOG ONLY: how many listings Google says this sign-in can reach in any
+ * way (`accounts/-`), including ones its accounts do not list. Returns words for
+ * the log line and nothing else, so no listing from here can be offered or
+ * saved: these have not been through the role rule. Never throws, and gives up
+ * after a few seconds, so it cannot break or hold up a sign-in.
+ */
+async function reachableForLog(accessToken: string): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const slow = new Promise<null>((done) => { timer = setTimeout(() => done(null), REACHABLE_WAIT_MS); });
+    const found = await Promise.race([getLocations(accessToken, 'accounts/-'), slow]);
+    return `; everything reachable=${found ? found.locations.length : 'no answer'} (log only)`;
+  } catch (err) {
+    return `; everything reachable=${err instanceof GbpError ? `refused ${err.status}` : 'no answer'} (log only)`;
+  } finally { clearTimeout(timer); }
+}
+
 /**
  * `onLookup` is handed the summary line once the whole lookup has finished. The
  * sign-in passes a logger; the daily check passes nothing and stays quiet.
  */
-export async function getManageableListings(accessToken: string, onLookup?: (summary: string) => void): Promise<Listing[]> {
+export async function getManageableListings(accessToken: string, onLookup?: (summary: string) => void, opts: LookupOptions = {}): Promise<Listing[]> {
   const accountsRes = await getAccounts(accessToken);
   const accounts: any[] = accountsRes.accounts || [];
   const listings: Listing[] = [];
@@ -314,7 +345,8 @@ export async function getManageableListings(accessToken: string, onLookup?: (sum
     const type = String(account.type || ''), role = String(account.role || '');
     // Drop accounts the user has no management role on (e.g. a personal
     // account they can view but not act on).
-    if (!MANAGE_ROLES.has(account.role)) { seen.push({ type, role, kept: false, listings: 0 }); continue; }
+    const blankPersonal = !!opts.allowBlankPersonal && type === 'PERSONAL' && role === '';
+    if (!blankPersonal && !MANAGE_ROLES.has(account.role)) { seen.push({ type, role, kept: false, listings: 0 }); continue; }
 
     // Propagate a locations failure rather than swallow it. A partial
     // enumeration must never be treated as the authoritative complete set —
@@ -341,8 +373,11 @@ export async function getManageableListings(accessToken: string, onLookup?: (sum
     }
   }
 
+  // Only where there is a log to write it in (the sign-in), and only for Stellar.
+  const reachable = onLookup && opts.allowBlankPersonal && listings.length === 0 ? await reachableForLog(accessToken) : '';
+
   // Never let a logger failure affect the sign-in.
-  try { onLookup?.(lookupSummary(seen)); } catch {}
+  try { onLookup?.(lookupSummary(seen) + reachable); } catch {}
   return listings;
 }
 

@@ -51,7 +51,9 @@ export async function POST(request: NextRequest) {
     const accessToken = await refreshAccessToken(
       decryptSecret(access.encryptedToken, userTokenAad(access.aadUserId)),
     );
-    const listings = await getManageableListings(accessToken);
+    // Same rule as the sign-in, or a shop it let through could not be seen here.
+    // Never for an operator's sign-in: that would offer one shop everybody's listings.
+    const listings = await getManageableListings(accessToken, undefined, { allowBlankPersonal: access.via === 'self' && getTenantForRow(user as any).slug === 'stellar' });
     const chosen = listings.find(
       (l) => l.accountName === accountName && l.locationName === locationName
     );
