@@ -31,7 +31,7 @@ import { POST as loginPOST } from '@/app/api/console/login/route';
 import { GET as verifyGET, POST as verifyPOST } from '@/app/api/console/verify/route';
 import { POST as logoutPOST } from '@/app/api/console/logout/route';
 import { GET as dataGET } from '@/app/api/console/data/route';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createFunderSession, verifyFunderSession, hashLoginToken, FUNDER_COOKIE, consoleEnabled } from './funder-auth';
 import { createSessionValue } from './session';
 import { buildLeague, improvementBand, bandFor, leagueWindows, leagueRanges } from './league';
@@ -132,6 +132,21 @@ describe('flag ON', () => {
     expect(spend.op).toBe('update');
   });
 
+  it('verify: signs in to the public address, with no port, though the server sees itself on :80 behind Netlify', async () => {
+    handlers.funder_login_tokens = () => ({ data: [{ funder_user_id: FUNDER }], error: null });
+    handlers.funder_users = () => ({ data: { id: FUNDER, active: true }, error: null });
+    const asNetlify = new NextRequest(`https://app.stellarlocal.co.uk:80/api/console/verify?token=${'a'.repeat(43)}`, { method: 'POST', headers: { 'x-tenant-slug': 'stellar' } });
+    expect(asNetlify.url).toContain(':80/'); // the fault is really there to be avoided
+    const res = await verifyPOST(asNetlify);
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('https://app.stellarlocal.co.uk/console');
+  });
+  it('no route sends a browser to a path on request.url', () => {
+    const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${d}/${e.name}`) : e.name === 'route.ts' ? [`${d}/${e.name}`] : []));
+    const routes = files('app');
+    expect(routes.length).toBeGreaterThan(20);
+    expect(routes.filter((f) => /new URL\([^()]+,\s*(request|req)\.(url|nextUrl)/.test(readFileSync(f, 'utf8')))).toEqual([]);
+  });
   it('verify: a spent or expired token is refused', async () => {
     handlers.funder_login_tokens = () => ({ data: [], error: null });
     const res = await verifyPOST(req(`/api/console/verify?token=${'b'.repeat(43)}`, { method: 'POST' }));
