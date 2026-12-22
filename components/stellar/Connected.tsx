@@ -18,7 +18,7 @@ export function StellarConnectedShell({ children }: { children: React.ReactNode 
 /** The two switches, used while Hands-off is unavailable or once Ask me first is chosen. Say On or Off in words. */
 export function StellarSwitches({ posts, replies, saving, saveErr, choose }: { posts: boolean; replies: boolean; saving: string; saveErr: string; choose: (f: Field, v: boolean) => void }) {
   const rows: Array<{ field: Field; on: boolean; title: string; desc: string }> = [
-    { field: 'auto_post_enabled', on: posts, title: 'Write a short post each week', desc: 'You approve your first three before they go up. After that we send you each one first and you can stop it.' },
+    { field: 'auto_post_enabled', on: posts, title: 'Write a short post each week', desc: 'Every post waits for your yes. If you do nothing, it does not go up.' },
     { field: 'auto_reply_enabled', on: replies, title: 'Reply to good reviews', desc: 'We reply to 4 and 5 star reviews. Anything lower always comes to you first.' },
   ];
   return (
@@ -65,13 +65,13 @@ export function StellarConnected({ shop, note, canStartAgain, onStartAgain, swit
         {note && <div style={{ marginBottom: 24 }}><Notice title={note.title}><p className="sl-p">{note.message}</p><p className="sl-p" style={{ marginTop: 6 }}>{note.nextStep}</p></Notice></div>}
 
         <TermsGate>
+        <AutomationChoice variant="onboarding" cardStyle={{}}>{switches}</AutomationChoice>
+
         <section className="sl-section sl-stack">
           <h2 className="sl-h2">See what we could improve</h2>
           <p className="sl-p sl-muted">We look at your listing and suggest changes: your description, services, opening hours, replies to reviews. You read each one and tick what you want. Takes about two minutes.</p>
           <Btn href="/onboarding" blockPhone>Look at my listing</Btn>
         </section>
-
-        <AutomationChoice variant="onboarding" cardStyle={{}}>{switches}</AutomationChoice>
         </TermsGate>
 
         <section className="sl-section sl-stack">

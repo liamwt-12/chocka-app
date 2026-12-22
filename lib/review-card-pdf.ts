@@ -194,8 +194,8 @@ export function cardContent(card: CardInput, o: CardOptions): string {
   if (town) { const t = fit(town, [11, 10, 9], false, inner, 1); fill(o.colours.accent); centred(t.lines[0], t.size, false, y + 1.6 * MM); }
 
   // The ask.
-  fill(o.colours.ink); centred('Happy with our work?', 17, true, band + 13.5 * MM);
-  fill(o.colours.soft); centred('A Google review helps other people find us.', 10.5, false, band + 20 * MM);
+  fill(o.colours.ink); centred('How was your experience?', 17, true, band + 13.5 * MM);
+  fill(o.colours.soft); centred('Leave us an honest review on Google.', 10.5, false, band + 20 * MM);
 
   // The QR code: black on a white square, with the quiet margin a scanner needs.
   const qr = qrRuns(card.link);

@@ -42,7 +42,7 @@ describe('the notices are plain text', () => {
     newReviewNotice({ ...review, replyState: 'none', paused: true }),
     lowReviewNotice({ ...low, suggestedReply: holdingReply('Lou Low'), approveUrl: 'https://app.example.test/approve', rejectUrl: 'https://app.example.test/reject' }),
     holdingReplyPostedNotice({ ...low, reply: holdingReply('Lou Low'), settingsUrl: 'https://app.example.test/settings' }),
-    postWaitingNotice({ businessName: 'Bare Carpets', postContent: 'A post.\nSecond line.', scheduledFor: '2026-12-07T10:00:00Z', approveUrl: 'https://app.example.test/a', skipUrl: 'https://app.example.test/s', approvalsLeft: 3, tenant }),
+    postWaitingNotice({ businessName: 'Bare Carpets', postContent: 'A post.\nSecond line.', scheduledFor: '2026-12-07T10:00:00Z', approveUrl: 'https://app.example.test/a', skipUrl: 'https://app.example.test/s', tenant }),
   ];
   it('no markup, no styling, nothing but words and links', () => {
     for (const n of all) {
@@ -101,11 +101,11 @@ describe('what each notice says', () => {
     expect(n.text).toContain('undo it in Settings:\nhttps://app.example.test/settings');
   });
   it('a waiting post: the post, when it would go up, approve and skip, and that nothing happens otherwise', () => {
-    const n = postWaitingNotice({ businessName: 'Bare Carpets', postContent: 'A post.', scheduledFor: '2026-12-07T10:00:00Z', approveUrl: 'https://app.example.test/a', skipUrl: 'https://app.example.test/s', approvalsLeft: 1, tenant });
+    const n = postWaitingNotice({ businessName: 'Bare Carpets', postContent: 'A post.', scheduledFor: '2026-12-07T10:00:00Z', approveUrl: 'https://app.example.test/a', skipUrl: 'https://app.example.test/s', tenant });
     expect(n.subject).toBe('Approve your Google post: Bare Carpets');
     expect(n.text).toContain('Monday 7 December');
     expect(n.text).toContain('To skip this week:\nhttps://app.example.test/s');
-    expect(n.text).toContain('This is the last post we will ask you to approve.');
+    expect(n.text).toContain('If you do nothing, this post does not go up.');
   });
 });
 

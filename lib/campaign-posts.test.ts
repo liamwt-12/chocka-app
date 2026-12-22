@@ -38,7 +38,7 @@ describe('Tarkett campaign posts', () => {
   it('switching to hands-off never books or drops a campaign post; the publisher never puts an opted-in one back', () => {
     const mode = src('../app/api/automation-mode/route.ts');
     const updates = mode.match(/\.eq\('status', AWAITING_APPROVAL\)[^;]*;/g) || [];
-    expect(updates.length).toBe(2);
+    expect(updates.length).toBe(3); // reading the waiting ones, booking each, dropping the out-of-date ones
     for (const u of updates) expect(u).toMatch(/\.is\('campaign_brief_id', null\)/);
     expect(src('../app/api/cron/post-publisher/route.ts')).toMatch(/!post\.approved_at && !post\.campaign_brief_id/);
   });

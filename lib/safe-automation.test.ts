@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import {
-  holdingReply, requiresPostApproval, approvalsRemaining, earlyPreviewEmailsEnabled,
+  holdingReply, requiresPostApproval, earlyPreviewEmailsEnabled,
   postsDueForPreview, replyBreaksRules, AWAITING_APPROVAL,
 } from './safe-automation';
 import { validateContent } from './ai';
@@ -56,10 +56,9 @@ describe('reply rules', () => {
   });
 });
 
-describe('first three posts need approval', () => {
+describe('first three posts need approval (Chocka; Stellar asks every time, lib/shop-flow.test.ts)', () => {
   it('requires approval until three posts are published', () => {
     expect([0, 1, 2, 3, 10].map(requiresPostApproval)).toEqual([true, true, true, false, false]);
-    expect([0, 2, 3, 5].map(approvalsRemaining)).toEqual([3, 1, 0, 0]);
   });
 });
 
@@ -82,8 +81,8 @@ describe('24-hour preview', () => {
     expect(postsDueForPreview(posts, now).map((p) => p.id)).toEqual(['a']);
   });
   it('the notice says nothing is posted if they do nothing', () => {
-    const n = postWaitingNotice({ businessName: 'Testwell Flooring', postContent: 'Hello', scheduledFor: '2026-11-16T10:30:00Z', approveUrl: 'https://a', skipUrl: 'https://s', approvalsLeft: 3, tenant: getTenantBySlug('stellar') });
-    expect(n.text).toContain('If you do nothing, nothing is posted.');
+    const n = postWaitingNotice({ businessName: 'Testwell Flooring', postContent: 'Hello', scheduledFor: '2026-11-16T10:30:00Z', approveUrl: 'https://a', skipUrl: 'https://s', tenant: getTenantBySlug('stellar') });
+    expect(n.text).toContain('If you do nothing, this post does not go up.');
     expect(n.text).toContain('To approve it (you will be asked to confirm):\nhttps://a');
     expect(n.text).toContain('Monday 16 November');
   });

@@ -654,7 +654,7 @@ describe('dummy run on staging', () => {
       await ageAllPosts('a');
       let gen = await cron('post-generator');
       need(gen.data.generated === 1, `post 2: generator made ${gen.data.generated}`);
-      const p2 = (await postsOf('a')).pop();
+      let p2 = (await postsOf('a')).pop();
       statuses.push(p2.status);
       need(p2.status === 'awaiting_approval', `post 2 was ${p2.status}`);
       await makeDue(p2.id);
@@ -662,8 +662,16 @@ describe('dummy run on staging', () => {
       need(early.data.published === 0 && la().posts.length === 1, 'AN UNAPPROVED POST WAS PUBLISHED');
       const previewsRun = await cron('post-previews');
       need(world.emails.filter((e) => /approve|waiting/i.test(e.subject)).length === 0, 'the preview email was sent while switched off');
-      // While one is waiting, the weekly writer must not add another.
+      // Ignored past its date: dropped, and the next week's is written in its place.
       await ageAllPosts('a');
+      gen = await cron('post-generator');
+      const ignored = p2.id;
+      p2 = (await postsOf('a')).pop();
+      need(gen.data.generated === 1 && p2.id !== ignored && p2.status === 'awaiting_approval', `after an ignored post the writer made ${gen.data.generated}`);
+      need((await db.from('scheduled_posts').select('status').eq('id', ignored).single()).data.status === 'cancelled', 'the ignored post was not dropped');
+      // While one is waiting and its date is still to come, the weekly writer must not add another.
+      await ageAllPosts('a');
+      await db.from('scheduled_posts').update({ scheduled_for: new Date(Date.now() + 3_600_000).toISOString() }).eq('id', p2.id);
       const pile = await cron('post-generator');
       need(pile.data.generated === 0 && (await postsOf('a')).filter((x: any) => x.status === 'awaiting_approval').length === 1, `a second post was written while one was still waiting (generated ${pile.data.generated})`);
       const dash = await call('dashboard', 'GET', '/api/dashboard', { cookie: A().cookie });
@@ -695,21 +703,23 @@ describe('dummy run on staging', () => {
       await approvePost(p3b.id); await makeDue(p3b.id);
       pub = await cron('post-publisher');
       need(pub.data.published === 1, `post 3: published ${pub.data.published}`);
-      // Post 4: three have been published, so this one does not wait, and gets the usual preview.
+      // Post 4: three have been published, and it still waits (every Stellar post does). No "goes up unless you stop it" email.
       await ageAllPosts('a');
       const emailsBefore = world.emails.length;
       gen = await cron('post-generator');
       const p4 = (await postsOf('a')).pop();
       statuses.push(p4.status);
-      need(gen.data.generated === 1 && p4.status === 'pending_approval', `post 4 was ${p4.status}`);
-      const preview = world.emails.slice(emailsBefore);
-      need(preview.length === 1 && preview[0].to === EMAIL('a') && preview[0].html === '' && preview[0].text.includes('/api/posts/cancel') && /goes up on .* unless you stop it/.test(preview[0].text) && !/<[a-z]/i.test(preview[0].text), `post 4 preview emails: ${preview.length}`);
+      need(gen.data.generated === 1 && p4.status === 'awaiting_approval', `post 4 was ${p4.status}`);
+      need(world.emails.length === emailsBefore, `post 4: ${world.emails.length - emailsBefore} emails sent by the writer`);
       await makeDue(p4.id);
+      pub = await cron('post-publisher');
+      need(pub.data.published === 0 && la().posts.length === 3, 'POST 4 WENT UP WITHOUT A YES');
+      await approvePost(p4.id); await makeDue(p4.id);
       pub = await cron('post-publisher');
       need(pub.data.published === 1 && la().posts.length === 4, `after post 4, "Google" has ${la().posts.length} posts`);
       const texts = new Set(la().posts.map((x) => x.summary));
       need(texts.size === 4, 'two posts had the same text');
-      return `statuses as written: ${statuses.join(', ')}; unapproved post not published; no second post written while one waited; another shop refused; a price in edited wording refused; approve, edit and skip all from the dashboard; 4 posts on "Google"; preview job with the email off: ${JSON.stringify(previewsRun.data).slice(0, 60)}`;
+      return `statuses as written: ${statuses.join(', ')}; unapproved post not published; an ignored post dropped and the next written; no second post written while one waited; another shop refused; a price in edited wording refused; approve, edit and skip all from the dashboard; 4 posts on "Google"; preview job with the email off: ${JSON.stringify(previewsRun.data).slice(0, 60)}`;
     });
     await step('posts', 'the generator only writes for shops that asked for posts', async () => {
       const others = await db.from('scheduled_posts').select('id', { count: 'exact', head: true }).neq('profile_id', A().profileId);
@@ -806,7 +816,8 @@ describe('dummy run on staging', () => {
       await cron('post-generator');
       const p5 = (await postsOf('a')).pop();
       need(p5.photo_id === null, 'a pending photo was attached to a post');
-      await makeDue(p5.id); await cron('post-publisher');
+      await approvePost(p5.id); await makeDue(p5.id); await cron('post-publisher');
+      need(la().posts[0].summary === p5.content, 'post 5 did not go up');
       need(!la().posts[0].media, 'a post went out with a photo nobody approved');
       return 'post 5 went out as text';
     });
@@ -820,7 +831,7 @@ describe('dummy run on staging', () => {
       await cron('post-generator');
       const p6 = (await postsOf('a')).pop();
       need(p6.photo_id === photoId, 'the approved photo was not attached');
-      await makeDue(p6.id);
+      await approvePost(p6.id); await makeDue(p6.id);
       const pub = await cron('post-publisher');
       const media = la().posts[0].media;
       need(pub.data.published === 1 && media?.[0]?.mediaFormat === 'PHOTO', 'the post reached "Google" without its photo');
@@ -843,7 +854,7 @@ describe('dummy run on staging', () => {
       const p7 = (await postsOf('a')).pop();
       need(p7.photo_id, 'post 7 should have a photo attached for this check');
       delete process.env.SHOP_PHOTOS;
-      await makeDue(p7.id); await cron('post-publisher');
+      await approvePost(p7.id); await makeDue(p7.id); await cron('post-publisher');
       const sent = la().posts[0];
       process.env.SHOP_PHOTOS = 'on';
       need(sent.summary === p7.content && !sent.media, 'a photo was published while the flag was off');
@@ -1357,7 +1368,7 @@ describe('dummy run on staging', () => {
     });
     await step('hands-off', 'the shop presses one of two buttons; the choice is recorded as its permission, with the time and the wording version; out-of-date wording is refused', async () => {
       const got = await mode('d');
-      need(got.data.enabled && got.data.offeredFirst === 'hands_off' && got.data.chosen === false && got.data.mode === 'ask_first', `the choice as offered: ${got.text.slice(0, 200)}`);
+      need(got.data.enabled && got.data.offeredFirst === 'ask_first' && got.data.chosen === false && got.data.mode === 'ask_first', `the choice as offered: ${got.text.slice(0, 200)}`);
       need(got.data.handsOff.button === 'Start hands-off' && got.data.askFirst.button === 'Ask me first' && got.data.handsOff.permission.includes('Stellar Local') && /until you tell us to stop/.test(got.data.handsOff.permission) && got.data.handsOff.points.some((x: string) => /Pause and Undo/.test(x)), 'the wording shown does not carry the permission, or pause and undo');
       // Offered first is not chosen: nothing has been switched on for the shop.
       const before = await userRow('d');
@@ -1375,7 +1386,7 @@ describe('dummy run on staging', () => {
       need(row.working.label === 'Hands-off' && row.working.permissionOn && row.working.wordingVersion === got.data.wordingVersion && row.state === 'live', `the admin page shows: ${JSON.stringify(row.working)}`);
       // The other shops are untouched: nobody else is in hands-off.
       for (const k of ['a', 'b', 'c', 'e']) need((await userRow(k)).automation_mode === null, `shop ${k} was put into a mode it did not choose`);
-      return `two buttons, hands-off recommended, nothing chosen until one is pressed; recorded with the time and wording version ${u.automation_consent_version}; visible in /admin/pilot; nobody else changed`;
+      return `two buttons, neither recommended, nothing chosen until one is pressed; recorded with the time and wording version ${u.automation_consent_version}; visible in /admin/pilot; nobody else changed`;
     });
 
     await step('hands-off', 'the weekly post is booked without waiting for approval, the shop is sent it first, and it goes up at its time', async () => {
@@ -1597,7 +1608,7 @@ describe('dummy run on staging', () => {
       try {
         const on = await cron('post-previews');
         const mail = world.emails.slice(em0).filter((e) => e.to === EMAIL('e'));
-        need(on.data.sent >= 1 && mail.length === 1 && /Approve your Google post/.test(mail[0].subject) && mail[0].html === '' && /action=approve/.test(mail[0].text) && /action=skip/.test(mail[0].text) && /If you do nothing, nothing is posted/.test(mail[0].text) && !/<[a-z]/i.test(mail[0].text), `with it on: ${JSON.stringify(on.data)}, ${mail.map((e) => e.subject)}`);
+        need(on.data.sent >= 1 && mail.length === 1 && /Approve your Google post/.test(mail[0].subject) && mail[0].html === '' && /action=approve/.test(mail[0].text) && /action=skip/.test(mail[0].text) && /If you do nothing, this post does not go up/.test(mail[0].text) && !/<[a-z]/i.test(mail[0].text), `with it on: ${JSON.stringify(on.data)}, ${mail.map((e) => e.subject)}`);
         const twice = await cron('post-previews');
         need(world.emails.slice(em0).filter((e) => e.to === EMAIL('e')).length === 1 && twice.status === 200, 'the preview email was sent twice');
         need((await db.from('scheduled_posts').select('status').eq('id', waiting.id).single()).data.status === 'awaiting_approval', 'sending the preview changed the post');

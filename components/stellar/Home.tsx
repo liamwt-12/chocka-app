@@ -16,6 +16,7 @@ import ChangesList from '@/components/ChangesList';
 import { Page, Header, Footer, Btn, Eyebrow, Notice, RoundIcon, EndMark } from './ui';
 import { StellarHomeScore, type HomeLive } from './HomeScore';
 import { StellarThisWeek } from './ThisWeek';
+import { TermsGate } from './TermsGate';
 
 export const STELLAR_NAV = (current: 'home' | 'report' | 'settings') => [
   { label: 'Home', href: '/dashboard', current: current === 'home' },
@@ -55,6 +56,8 @@ export function StellarHome({ d, live }: { d: any; live: HomeLive | null }) {
 
   return (
     <StellarAppPage current="home">
+      {/* TERMS_ACCEPTANCE=on only: asks a shop that has not accepted the current terms. */}
+      <TermsGate heading="Please read and accept our terms" />
       <div className="sl-split sl-split--rev">
         <section className="sl-section">
           <Eyebrow>Your listing on Google</Eyebrow>

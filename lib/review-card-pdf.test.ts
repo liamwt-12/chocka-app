@@ -159,7 +159,7 @@ describe('the code on the card is the shop\'s Google review link, and nothing el
   it('carries no customer data, contact detail or tracking: the page is the name, the town and fixed words', () => {
     const content = cardContent({ name: 'Bare Carpets', town: 'Leeds', link: LINK }, STYLE);
     const words = Array.from(content.matchAll(/\(((?:\\.|[^\\)])*)\) Tj/g)).map((m) => m[1].replace(/\\(.)/g, '$1'));
-    expect(words).toEqual(['Bare Carpets', 'Leeds', 'Happy with our work?', 'A Google review helps other people find us.', "Point your phone's camera at the square and tap the link.", 'Thank you', 'STELLAR LOCAL']);
+    expect(words).toEqual(['Bare Carpets', 'Leeds', 'How was your experience?', 'Leave us an honest review on Google.', "Point your phone's camera at the square and tap the link.", 'Thank you', 'STELLAR LOCAL']);
     expect(content).not.toMatch(/@|https?:|utm_|placeid/);
   });
 });

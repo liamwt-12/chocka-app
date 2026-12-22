@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { cancelSubscription } from '@/lib/stripe';
 import { getSessionUserId, clearSessionCookies } from '@/lib/session';
 import { deletePhotoFilesForShops } from '@/lib/shop-photos';
+import { AWAITING_APPROVAL, PUBLISHABLE } from '@/lib/safe-automation';
 
 // PATCH — update user settings
 export async function PATCH(request: NextRequest) {
@@ -54,6 +55,15 @@ export async function PATCH(request: NextRequest) {
       .eq('id', userId);
 
     if (error) throw error;
+
+    // Opted out of campaign posts: one already booked by the opt-in waits for the
+    // shop again. The publisher checks this too, so a failure here is only logged.
+    if (updates.campaign_posts_opt_in === false) {
+      const { data: rows } = await supabaseAdmin.from('profiles').select('id').eq('user_id', userId);
+      const { error: backError } = await supabaseAdmin.from('scheduled_posts').update({ status: AWAITING_APPROVAL })
+        .in('profile_id', (rows || []).map((p: any) => p.id)).eq('status', PUBLISHABLE).is('approved_at', null).not('campaign_brief_id', 'is', null);
+      if (backError) console.error('[settings] campaign posts not put back to waiting:', backError.message);
+    }
 
     return NextResponse.json({ success: true });
   } catch (err) {

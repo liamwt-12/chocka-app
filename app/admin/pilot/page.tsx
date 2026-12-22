@@ -350,7 +350,7 @@ export default function PilotAdminPage() {
         <p style={{ color: C.mid, fontSize: 13, margin: '0 0 12px' }}>
           Tarkett&rsquo;s list: <strong>{listCounts.on + listCounts.hold}</strong> shops ({listCounts.on} on, {listCounts.hold} on hold, never given a link). {listCounts.hidden} other record{listCounts.hidden === 1 ? '' : 's'} hidden, not deleted.
         </p>
-        {!linksOpen && <div style={{ ...card, padding: 12, fontSize: 13, background: C.amberL, color: C.text }}><strong>New links are switched off</strong> (INVITE_LINKS_OPEN). Nothing can be made until it is switched on, after A Wood Idea has connected. A link starts the shop&rsquo;s 30-day clock.</div>}
+        {!linksOpen && <div style={{ ...card, padding: 12, fontSize: 13, background: C.amberL, color: C.text }}><strong>New links are switched off</strong> (INVITE_LINKS_OPEN). Nothing can be made until it is switched on. A link starts the shop&rsquo;s 30-day clock.</div>}
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
           {Object.entries(STATE_LABEL).map(([k, [label, fg, bg]]) => (

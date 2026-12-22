@@ -42,7 +42,7 @@ describe('scheduled jobs resume across runs', () => {
 
   it('post-generator: a new shop whose post is waiting for approval is not written another one', async () => {
     const stop = await world_(3, (c) => {
-      // No published posts, so each of these shops is in its first three.
+      // Every Stellar shop's post waits for its yes.
     });
     try {
       const first = await callCron('post-generator');
@@ -60,8 +60,8 @@ describe('scheduled jobs resume across runs', () => {
       const first = await callCron('post-generator');
       expect(first.result.generated).toBe(2);
       const emails = world.emails.length;
-      // The shop presses the cancel link in its preview email.
-      const mine = sim.tables.scheduled_posts.find((p: any) => p.profile_id === 'profile-1' && p.status === 'pending_approval');
+      // The shop skips the post that is waiting for it.
+      const mine = sim.tables.scheduled_posts.find((p: any) => p.profile_id === 'profile-1' && p.status === 'awaiting_approval');
       mine.status = 'cancelled';
       advanceMinutes(5);
       const second = await callCron('post-generator');

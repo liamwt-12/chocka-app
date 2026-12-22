@@ -3,7 +3,8 @@
  * "How would you like us to work?", Stellar's presentation. The state, the wording
  * (with its version) and every request stay in components/AutomationChoice.tsx;
  * this only draws them. The words a shop agrees to are shown exactly as the server
- * sends them. Nothing is selected in advance: two buttons, Hands-off the large one.
+ * sends them. Nothing is selected in advance, and neither is recommended: two boxes
+ * and two buttons, the same size.
  */
 import type { ReactNode } from 'react';
 import { Btn } from './ui';
@@ -50,10 +51,7 @@ export function StellarAutomation({ variant, s, busy, changing, note, choose, pa
   const chooser = (
     <div className="sl-stack-lg">
       <div className="sl-box sl-stack" style={{ borderWidth: 2 }}>
-        <div className="sl-row" style={{ justifyContent: 'space-between' }}>
-          <h3 className="sl-h2">{s.handsOff.title}</h3>
-          {s.offeredFirst === 'hands_off' && <span className="sl-eyebrow" style={{ background: '#000', color: '#fff', padding: '4px 10px' }}>Recommended</span>}
-        </div>
+        <h3 className="sl-h2">{s.handsOff.title}</h3>
         <p className="sl-lead">{s.handsOff.summary}</p>
         <ul className="sl-list">{s.handsOff.points.map((p) => <li key={p}>{p}</li>)}</ul>
         <p className="sl-p sl-muted">The reply to a 1, 2 or 3 star review reads:</p>
@@ -61,11 +59,11 @@ export function StellarAutomation({ variant, s, busy, changing, note, choose, pa
         <p className="sl-p sl-strong">{s.handsOff.permission}</p>
         <Btn block disabled={busy} onClick={() => choose('hands_off')}>{s.handsOff.button}</Btn>
       </div>
-      <div className="sl-stack">
-        <h3 className="sl-h3">{s.askFirst.title}</h3>
-        <p className="sl-p">{s.askFirst.summary}</p>
-        <ul className="sl-list">{s.askFirst.points.map((p) => <li key={p} className="sl-muted">{p}</li>)}</ul>
-        <Btn quiet small disabled={busy} onClick={() => choose('ask_first')}>{s.askFirst.button}</Btn>
+      <div className="sl-box sl-stack" style={{ borderWidth: 2 }}>
+        <h3 className="sl-h2">{s.askFirst.title}</h3>
+        <p className="sl-lead">{s.askFirst.summary}</p>
+        <ul className="sl-list">{s.askFirst.points.map((p) => <li key={p}>{p}</li>)}</ul>
+        <Btn block disabled={busy} onClick={() => choose('ask_first')}>{s.askFirst.button}</Btn>
       </div>
       <p className="sl-p sl-muted">You can change this, or pause everything, at any time in Settings.</p>
     </div>

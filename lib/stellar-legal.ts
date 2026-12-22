@@ -4,8 +4,9 @@
  * (stellar-site/terms, stellar-site/privacy, written by
  * scripts/build-stellar-legal.ts) and the wording review document.
  *
- * Wording version 2026-12-04, dated (it replaced 2026-12-03 and, before that,
- * 2026-11-24-draft; no shop accepted either: TERMS_ACCEPTANCE has never been on). TERMS_ACCEPTANCE stays off until the wording is signed off
+ * Wording version 2026-12-22, dated (it replaced 2026-12-04, 2026-12-03 and
+ * 2026-11-24-draft; no shop accepted any of them: TERMS_ACCEPTANCE has never been
+ * on). TERMS_ACCEPTANCE stays off until the wording is signed off
  * (docs/wording-review.md lists the points to check).
  *
  * Rules for the words: plain English, UK spelling, no dashes, never the word
@@ -13,8 +14,8 @@
  * permanent or temporary.
  */
 
-export const LEGAL_VERSION = '2026-12-04';
-export const LEGAL_UPDATED = '4 December 2026';
+export const LEGAL_VERSION = '2026-12-22';
+export const LEGAL_UPDATED = '22 December 2026';
 export const PROVIDER = 'Useful for Humans Ltd';
 
 /**
@@ -83,7 +84,7 @@ export const STELLAR_TERMS: LegalDoc = {
     ] },
     { id: 'how', heading: 'How you choose to work', paragraphs: [
       'You choose once, and you can change your mind at any time in Settings.',
-      'Ask me first: nothing goes on your listing unless you have said yes to it. Posts and review replies are off until you turn them on, you approve your first three posts, and a reply to a 1, 2 or 3 star review always waits for you.',
+      'Ask me first: posts and review replies are off until you turn them on. Every post then waits for your yes, and if you do nothing it does not go up. If you turn on replies, we answer 4 and 5 star reviews for you. A reply to a 1, 2 or 3 star review always waits for you.',
       'Hands-off: we post and reply without asking you first. Before each post goes up we email it to your shop\'s own address, in plain text, with a link to cancel it. We email you each review reply we post, with a link to undo it. A reply to a 1, 2 or 3 star review is always the same short, polite message asking the customer to contact you.',
       'If you leave Hands-off, posts and replies are turned off until you turn on the ones you want. Whichever you choose, a listing that is waiting for a check, by Google or by us, stays on hold until the check is done.',
     ] },

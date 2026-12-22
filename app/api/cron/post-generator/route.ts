@@ -55,13 +55,30 @@ export async function GET(request: NextRequest) {
     // A shop with a post still waiting for its approval is not written another.
     // Until now a new post was added every Friday regardless, so a shop that
     // had not approved its first was left with a growing pile.
-    const stillWaiting = await selectAll<{ profile_id: string }>((from, to) => supabaseAdmin
+    // Stellar asks about every post, so one ignored post would stop the rest for
+    // good: once its date has passed it is dropped and the next one is written. A
+    // campaign post past its date never goes up either; it is left as it is, because
+    // Tarkett's count of ignored posts reads it. Chocka is unchanged.
+    const stillWaiting = await selectAll<any>((from, to) => supabaseAdmin
       .from('scheduled_posts')
-      .select('profile_id')
-      .eq('status', 'awaiting_approval')
+      .select('id, profile_id, scheduled_for, campaign_brief_id, profiles!inner ( users:user_id ( tenants ( slug ) ) )')
+      .eq('status', AWAITING_APPROVAL)
       .order('id', { ascending: true })
       .range(from, to));
-    for (const p of stillWaiting) hasPost.add(p.profile_id);
+    const ignored: any[] = [];
+    for (const p of stillWaiting) {
+      const past = Date.parse(p.scheduled_for) <= now.getTime();
+      if (p.profiles?.users?.tenants?.slug !== 'stellar' || !past) hasPost.add(p.profile_id);
+      else if (!p.campaign_brief_id) ignored.push(p);
+    }
+    for (let i = 0; i < ignored.length; i += 100) {
+      const batch = ignored.slice(i, i + 100);
+      const { error: dropError } = await supabaseAdmin.from('scheduled_posts')
+        .update({ status: 'cancelled' }).in('id', batch.map((p) => p.id)).eq('status', AWAITING_APPROVAL);
+      if (!dropError) continue;
+      console.error('[cron:post-generator] ignored posts not dropped, so no new ones for those shops:', dropError.message);
+      for (const p of batch) hasPost.add(p.profile_id);
+    }
     // A shop that has pressed Pause is written nothing (lib/automation-mode.ts).
     // Rotated each run, so one shop whose post keeps failing its checks is not at the front every time.
     const todo = rotateForRun<any>(users.filter((u: any) => switchesInForce(u).posts && !isPaused(u) && u.profiles?.[0] && !hasPost.has(u.profiles[0].id)), runIndex(5), 3);
@@ -107,7 +124,8 @@ export async function GET(request: NextRequest) {
         // quota and then times out half-finished.
         const monday = nextMondaySlot(profile.id, now);
 
-        // A new shop approves its first three posts (lib/safe-automation.ts).
+        // Stellar: every post waits for a yes unless the shop is in hands-off.
+        // Chocka: the first three do (lib/automation-mode.ts postNeedsApproval).
         // Until then the post waits as awaiting_approval, which the publisher
         // never picks up, and no "publishes unless you cancel" email is sent.
         // A shop that chose hands-off (lib/automation-mode.ts) has given its
@@ -137,7 +155,7 @@ export async function GET(request: NextRequest) {
           .select()
           .single();
 
-        // Hands-off (or a shop past its first three): the post is booked, and
+        // Hands-off (or a Chocka shop past its first three): the post is booked, and
         // the shop is sent it first with the one link to stop it. Plain text,
         // to the shop's own address only, never a rep's or an operator's
         // (lib/shop-notices.ts). With no such address the post is still booked

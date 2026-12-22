@@ -11,7 +11,7 @@ import type { Tenant } from './tenant';
 
 export const EMAIL_PREVIEWS = [
   { key: 'post_waiting', label: 'A post is waiting for approval', setting: 'EARLY_POST_PREVIEW_EMAILS' },
-  { key: 'post_booked', label: 'A post is booked and goes up unless the shop stops it', setting: 'Already sent (hands-off shops, and every shop after its first three posts); shown here to read' },
+  { key: 'post_booked', label: 'A post is booked and goes up unless the shop stops it', setting: 'Sent to hands-off shops (and to Chocka shops after their first three posts); shown here to read' },
   { key: 'good_review_replied', label: 'New good review, we replied', setting: 'REVIEW_ALERT_EMAILS' },
   { key: 'good_review_not_replied', label: 'New good review, replies are off', setting: 'REVIEW_ALERT_EMAILS' },
   { key: 'low_review_needs_input', label: 'New low review, reply waiting for the shop', setting: 'REVIEW_ALERT_EMAILS (for shops with replies off; already sent to shops with replies on)' },
@@ -28,7 +28,7 @@ export function emailPreview(key: string, tenant: Tenant, now: Date = new Date()
   const low = { businessName: SHOP, reviewerName: 'Alex Example', rating: 2, comment: 'Waited a long time for the fitter to arrive.' };
   switch (key) {
     case 'post_waiting':
-      return postWaitingNotice({ businessName: SHOP, postContent: 'Thinking about a new floor before the spring? Call in and see the samples in our showroom, or ring us to book a visit.', scheduledFor: new Date(now.getTime() + 86_400_000).toISOString(), approveUrl: NOWHERE, skipUrl: NOWHERE, approvalsLeft: 3, tenant });
+      return postWaitingNotice({ businessName: SHOP, postContent: 'Thinking about a new floor before the spring? Call in and see the samples in our showroom, or ring us to book a visit.', scheduledFor: new Date(now.getTime() + 86_400_000).toISOString(), approveUrl: NOWHERE, skipUrl: NOWHERE, tenant });
     case 'post_booked':
       return postBookedNotice({ businessName: SHOP, postContent: 'Thinking about a new floor before the spring? Call in and see the samples in our showroom, or ring us to book a visit.', scheduledFor: new Date(now.getTime() + 3 * 86_400_000).toISOString(), cancelUrl: NOWHERE, tenant });
     case 'good_review_replied':

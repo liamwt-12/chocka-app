@@ -2,8 +2,9 @@
  * Hands-off, or ask me first: the one choice a shop makes about how we work.
  *
  * ASK ME FIRST is the careful behaviour the app has always had for a free
- * shop: posts and replies are off until the shop turns them on, its first
- * three posts wait for approval, and a 1 to 3 star review gets a drafted
+ * shop: posts and replies are off until the shop turns them on, EVERY post
+ * waits for the shop's yes (Stellar, 22 Dec 2026; it used to be the first three,
+ * which is still Chocka's rule), and a 1 to 3 star review gets a drafted
  * holding reply that goes nowhere until the shop approves it.
  *
  * HANDS-OFF means we post and reply for the shop until it says otherwise:
@@ -65,11 +66,11 @@ export const HANDS_OFF_WORDING = {
 
 export const ASK_FIRST_WORDING = {
   title: 'Ask me first',
-  summary: 'Nothing goes on your listing unless you have said yes to it.',
+  summary: 'We ask you before every post. Nothing is switched on until you turn it on.',
   points: [
     'Posts and review replies are off until you turn them on.',
-    'You approve your first three posts before they go up.',
-    'A reply to a 1, 2 or 3 star review always waits for you.',
+    'Every post waits for your yes. If you do nothing, it does not go up.',
+    'If you turn on replies, we answer 4 and 5 star reviews for you. A reply to a 1, 2 or 3 star review always waits for you.',
   ],
   button: 'Ask me first',
 } as const;
@@ -90,6 +91,13 @@ export interface ModeRow {
   automation_consent_at?: string | null;
   automation_consent_version?: string | null;
   automation_paused_at?: string | null;
+  /** The shop's brand. Only Stellar shops are asked about every post. */
+  tenants?: { slug?: string | null } | null;
+}
+
+/** The hands-off choice is Stellar's only: a Chocka shop is never shown it, whatever HANDS_OFF_MODE says. */
+export function handsOffOffered(slug: string | null | undefined, env: Record<string, string | undefined> = process.env): boolean {
+  return slug === 'stellar' && handsOffEnabled(env);
 }
 
 /**
@@ -193,12 +201,22 @@ export function describeMode(row: ModeRow | null | undefined, env: Record<string
 }
 
 /**
- * Does the next post need the shop's approval? In hands-off, never. Otherwise
- * the existing rule (the first three). One place, so the generator and the
- * tests cannot drift.
+ * Must this shop say yes to every single post? Every Stellar shop that is not in
+ * hands-off. The publisher asks this too, so a post nobody approved cannot go up
+ * however it came to be booked.
+ */
+export function asksBeforeEveryPost(row: ModeRow | null | undefined, env: Record<string, string | undefined> = process.env): boolean {
+  return row?.tenants?.slug === 'stellar' && !isHandsOff(row, env);
+}
+
+/**
+ * Does the next post need the shop's approval? In hands-off, never. For any
+ * other Stellar shop, always. For Chocka, the existing rule (the first three).
+ * One place, so the generator and the tests cannot drift.
  */
 export function postNeedsApproval(row: ModeRow | null | undefined, publishedPostCount: number, approvalRequiredPosts: number, env: Record<string, string | undefined> = process.env): boolean {
   if (isHandsOff(row, env)) return false;
+  if (asksBeforeEveryPost(row, env)) return true;
   return publishedPostCount < approvalRequiredPosts;
 }
 

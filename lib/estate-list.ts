@@ -11,8 +11,7 @@
  *           Switching it back to 'on' restores it exactly.
  *
  * INVITE_LINKS_OPEN: off unless exactly "on". While off, NO new link is made
- * anywhere (admin page, script). It stays off until A Wood Idea has connected,
- * because a link starts the shop's 30-day clock.
+ * anywhere (admin page, script). A link starts the shop's 30-day clock.
  */
 
 export type ListStatus = 'on' | 'hold' | 'off';
@@ -33,7 +32,7 @@ export function inviteLinksOpen(env: Record<string, string | undefined> = proces
   return (env.INVITE_LINKS_OPEN || '').trim().toLowerCase() === 'on';
 }
 
-export const LINKS_CLOSED_MESSAGE = 'New links are switched off (INVITE_LINKS_OPEN). They open only after A Wood Idea has connected.';
+export const LINKS_CLOSED_MESSAGE = 'New links are switched off (INVITE_LINKS_OPEN). Switch it on to make one.';
 
 /** Guard 1: why this shop may not be given a link, or null if it may. */
 export function listRefusal(row: { list_status?: unknown }): string | null {

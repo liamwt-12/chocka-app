@@ -231,7 +231,8 @@ const STELLAR_BASE: Omit<Tenant, 'appUrl' | 'appHost' | 'emailFrom'> = {
   proofLocation: 'UK',
   businessType: 'flooring_retailer',
   fundedBy: 'Tarkett',
-  defaultAutomationMode: 'hands_off',
+  // Both choices are offered equally: neither is marked as recommended (22 Dec 2026).
+  defaultAutomationMode: 'ask_first',
   // The 180 retailer records behind the Stellar pilot were taken from Tarkett's
   // public store locator on 2026-06-21, not collected from the retailers. 105 of
   // the captured email addresses have non-generic local parts and are therefore
