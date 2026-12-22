@@ -5,6 +5,7 @@
  */
 import { loadMetricRanges, type MetricsDb } from './metrics';
 import { onConsole } from './estate-list';
+import { inChunks } from './monthly-report';
 import { campaignHeadline } from './estate-console';
 import { campaignEffect, campaignRanges, type Campaign, type CampaignShop, type CampaignResult } from './campaign-effect';
 
@@ -44,14 +45,13 @@ export async function loadCampaignShops(db: MetricsDb, tenantId: string, c: Camp
   const ranges = campaignRanges(c, now);
   if (!ranges.length) return [];
   const { data: shops } = await db.from('retailers').select('id, name, region, user_id, list_status, exclude_from_count').eq('tenant_id', tenantId).not('user_id', 'is', null);
-  const out: CampaignShop[] = [];
-  // The same shops as the console: on Tarkett's list, not a test shop.
-  for (const s of (shops || []).filter(onConsole)) {
+  // The same shops as the console: on Tarkett's list, not a test shop. Ten at a time, not one after another.
+  const loaded = await inChunks((shops || []).filter(onConsole), 10, async (s: any): Promise<CampaignShop | null> => {
     const { data: p } = await db.from('profiles').select('id').eq('user_id', s.user_id).maybeSingle();
-    if (!p?.id) continue;
-    out.push({ retailerId: s.id, name: s.name, region: s.region ?? null, rows: await loadMetricRanges(db, p.id, ranges) });
-  }
-  return out;
+    if (!p?.id) return null;
+    return { retailerId: s.id, name: s.name, region: s.region ?? null, rows: await loadMetricRanges(db, p.id, ranges) };
+  });
+  return loaded.filter((x): x is CampaignShop => x !== null);
 }
 
 export async function listCampaignsWithEffect(db: MetricsDb, tenantId: string, now: Date = new Date()): Promise<Array<{ row: CampaignRow; result: CampaignResult; headline: string }>> {

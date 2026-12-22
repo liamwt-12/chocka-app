@@ -20,7 +20,7 @@ describe('what we changed, per shop', () => {
     const data = src('lib/console-data.ts');
     const at = data.indexOf("from('change_log')");
     expect(at).toBeGreaterThan(0);
-    expect(data.slice(at, at + 120)).toMatch(/\.select\(CHANGE_SUMMARY_COLUMNS\)/);
+    expect(data.slice(at, at + 120)).toMatch(/\.select\(`profile_id, \$\{CHANGE_SUMMARY_COLUMNS\}`\)/);
     // No other change_log read anywhere in the console's code.
     for (const f of ['lib/console-data.ts', 'lib/estate-console.ts', 'app/console/console-client.tsx', 'lib/campaign-data.ts']) expect(src(f)).not.toMatch(/before_value|after_value/);
   });
