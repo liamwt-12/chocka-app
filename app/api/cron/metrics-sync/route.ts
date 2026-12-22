@@ -6,6 +6,7 @@ import { googleFetch, refreshAccessToken, fetchDailyMetrics, getManageableListin
 import { snapshotFrom, snapshotColumns } from '@/lib/review-snapshot';
 import { decryptSecret, userTokenAad } from '@/lib/secrets';
 import { resolveAccess } from '@/lib/managed-access';
+import { getTenantForRow } from '@/lib/tenant';
 import { syncDailyMetrics, pickProfilesToSync, markSyncAttemptFailed } from '@/lib/metrics';
 import { recheckConnection } from '@/lib/connection-check';
 import { recordLiveToday } from '@/lib/billing';
@@ -121,7 +122,9 @@ export async function GET(request: NextRequest) {
       // of listings says nothing about one shop's.
       const retailer = retailerFor.get(user.id);
       if (retailer && access.via === 'self') {
-        const result = await recheckConnection(supabaseAdmin, retailer, profile.google_location_name, () => getManageableListings(token));
+        const result = await recheckConnection(supabaseAdmin, retailer, profile.google_location_name,
+          // Same rule as the sign-in, or this would report a good shop as lost.
+          () => getManageableListings(token, undefined, { allowBlankPersonal: getTenantForRow(user).slug === 'stellar' }));
         if (result) rechecked++;
       }
     }

@@ -5,6 +5,7 @@ import { decryptSecret, userTokenAad } from '@/lib/secrets';
 import { resolveAccess, MANAGER_EMBED } from '@/lib/managed-access';
 import { getSessionUserId } from '@/lib/session';
 import { SHOP_MESSAGES } from '@/lib/ownership';
+import { getTenantForRow } from '@/lib/tenant';
 
 // Feed for the onboarding / settings listing picker. Re-enumerates live on
 // every call (no stored candidate list) and returns only what the picker
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest) {
 
     const { data: user } = await supabaseAdmin
       .from('users')
-      .select(`id, google_refresh_token, token_status, managed_by_user_id, ${MANAGER_EMBED}`)
+      .select(`id, google_refresh_token, token_status, managed_by_user_id, tenants ( slug ), ${MANAGER_EMBED}`)
       .eq('id', userId)
       .single();
     // A managed retailer (Route 1) legitimately has no token of their own — the
@@ -34,7 +35,9 @@ export async function GET(request: NextRequest) {
     const accessToken = await refreshAccessToken(
       decryptSecret(access.encryptedToken, userTokenAad(access.aadUserId)),
     );
-    const listings = await getManageableListings(accessToken);
+    // Same rule as the sign-in, or a shop it let through could not be seen here.
+    // Never for an operator's sign-in: that would offer one shop everybody's listings.
+    const listings = await getManageableListings(accessToken, undefined, { allowBlankPersonal: access.via === 'self' && getTenantForRow(user as any).slug === 'stellar' });
 
     // Ownership detection: if this user is an invited shop, say which listing we
     // expected, put it first, and mark it, so the picker can say "is it this one?".
