@@ -9,6 +9,7 @@ import { sim, dbProxy, SIM_START, DAY } from './harness';
 import { LATENCY } from './sim';
 import { seedConsole } from './console-seed';
 import { loadConsoleData, CONSOLE_READS_AT_ONCE } from '@/lib/console-data';
+import { loadMonthByMonth } from '@/lib/console-figures';
 import { leagueWindows } from '@/lib/league';
 import { totalsFor, previousMonth, addDaysIso } from '@/lib/metrics';
 
@@ -37,6 +38,15 @@ describe('the console loads quickly', () => {
     expect(reads).toBeLessThanOrEqual(98 * 4 + 20);
   }, 60_000);
 
+  it('twelve months for all 98: read apart from the page, four one-page reads a shop, at most the limit at once', async () => {
+    await seedConsole(98);
+    sim.count.calls.db = 0; const t0 = sim.clock.now;
+    const m = await loadMonthByMonth(dbProxy as any, 'tenant-stellar', now, CONSOLE_READS_AT_ONCE);
+    expect(m.connected).toBe(98);
+    expect(sim.count.calls.db).toBeLessThanOrEqual(98 * 4 + 2);
+    expect(Math.round((sim.clock.now - t0) / LATENCY.db)).toBeLessThanOrEqual(2 + Math.ceil((98 * 4) / CONSOLE_READS_AT_ONCE));
+  }, 60_000);
+
   it('never asks more than the limit at once', async () => {
     await seedConsole(98);
     let open = 0, most = 0;
@@ -57,7 +67,7 @@ describe('the console loads quickly', () => {
     await seedConsole(20);
     const { data } = await timed();
     const month = previousMonth(now);
-    let calls = 0, checked = 0;
+    let calls = 0, checked = 0, gaps = 0;
     data.shops.filter((s) => s.participating).forEach((s) => {
       const p = sim.tables.profiles.find((x) => x.user_id === sim.tables.retailers.find((r) => r.id === s.retailerId).user_id);
       const rows = sim.tables.daily_metrics.filter((r) => r.profile_id === p.id);
@@ -68,12 +78,14 @@ describe('the console loads quickly', () => {
         expect(s.split).toMatchObject({ calls: recent.calls, directions: recent.directions, websiteClicks: recent.websiteClicks });
         if (s.split.lastYear) expect(s.split.lastYear).toEqual({ calls: ly.calls, directions: ly.directions, websiteClicks: ly.websiteClicks });
       }
-      calls += totalsFor(rows, month.from, month.to).calls;
+      // Only shops with every day of the month are in its total.
+      const m = totalsFor(rows, month.from, month.to);
+      if (m.daysWithData === Number(month.to.slice(8))) calls += m.calls; else gaps++;
       expect(s.postsLast30).toBe(sim.tables.scheduled_posts.filter((x) => x.profile_id === p.id && x.published_at >= new Date(SIM_START - 30 * 86_400_000).toISOString()).length);
     });
     expect(checked).toBeGreaterThan(10);
     const line = data.summary.totals.lines.find((l) => /call/i.test(l.label))!;
-    expect(line.thisMonth).toBe(calls);
+    expect(line.thisMonth).toBe(calls); expect(gaps).toBeGreaterThan(0);
   }, 60_000);
 
   it('one shop whose figures cannot be read leaves only that shop blank', async () => {
@@ -132,7 +144,8 @@ describe('the console loads quickly', () => {
     const { data } = await timed(watching);
     expect(data.shops).toHaveLength(130);
     expect(data.shops.filter((s) => s.postsLast30 !== 1).map((s) => s.name)).toEqual([]);
-    expect(asked.sort((a, b) => a - b)).toEqual([30, 100]);
+    // Three questions about posts: those that went up, those a shop has approved, and those waiting.
+    expect(asked.sort((a, b) => a - b)).toEqual([30, 30, 30, 100, 100, 100]);
   }, 60_000);
 
   it('sums up only a shop\'s latest 200 changes', async () => {

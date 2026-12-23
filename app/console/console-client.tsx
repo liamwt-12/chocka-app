@@ -5,11 +5,12 @@
  * (console_views). Contact details, review text, anything about shops' customers,
  * review-request data and Google logins are never in the data this page receives.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Page, Header, Footer, Btn, Eyebrow, EndMark } from '@/components/stellar/ui';
+import Overview from './overview';
 import { consoleTabs, PATHS, type View } from '@/lib/console-tabs';
 
-const STATE: Record<string, string> = { live: 'Live', connected_not_live: 'Connected, not live', invited: 'Invited', invite_expired: 'Link expired', not_invited: 'Not invited' };
+const STATE: Record<string, string> = { live: 'Live', connected_not_live: 'Connected, not live', invited: 'Invited', invite_expired: 'Link expired', not_invited: 'Not invited', unknown: 'Not known' };
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? 'n/a' : `${n > 0 ? '+' : ''}${n}%`);
 const num = (n: number | null | undefined) => (n === null || n === undefined ? 'n/a' : n.toLocaleString('en-GB'));
 
@@ -31,6 +32,7 @@ type SortKey = 'name' | 'region' | 'rep' | 'state' | 'start' | 'now' | 'move' | 
 export default function ConsoleClient({ view: firstView }: { view: View }) {
   const [view, setView] = useState<View>(firstView);
   const [data, setData] = useState<any>(null);
+  const [months, setMonths] = useState<any>(null);
   const [needLogin, setNeedLogin] = useState(false);
   const [email, setEmail] = useState('');
   const [msg, setMsg] = useState('');
@@ -52,6 +54,14 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
     signedOut: () => { setData(null); setNeedLogin(true); },
   }));
   useEffect(() => tabs.start(), [tabs]);
+  // A year of daily figures is read on its own, so the page never waits for it. Asked again only when the page's own figures are, not on every change of tab.
+  const monthsFor = useRef<string | null>(null);
+  const loadedFor = view === 'console' ? data?.generatedAt : null;
+  useEffect(() => {
+    if (!loadedFor || monthsFor.current === loadedFor) return;
+    monthsFor.current = loadedFor;
+    fetch('/api/console/months').then((r) => (r.ok ? r.json() : 'failed')).catch(() => 'failed').then((m) => { if (monthsFor.current === loadedFor) setMonths(m); });
+  }, [loadedFor]);
 
   const requestLink = async () => {
     setMsg('');
@@ -114,6 +124,8 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
   if (!data) return <Shell><section className="sl-section"><p className="sl-p sl-muted" aria-live="polite">One moment…</p></section></Shell>;
 
   const s = data.summary;
+  const unread: number = data.figuresUnread, connected = data.shops.filter((x: any) => x.participating).length;
+  const notRanked = unread > 0 && unread === connected ? 'Google\'s figures could not be read just now, so no shop can be ranked. Refresh the page to try again.' : `No shop can be ranked yet: each needs four full weeks since joining, and figures from the same weeks last year.${data.league.earliest ? ` The earliest is ${new Date(`${data.league.earliest}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.` : ''}${unread > 0 ? ` The figures for ${unread} ${unread === 1 ? 'shop' : 'shops'} could not be read just now.` : ''}`;
   const th = (label: string, key: SortKey) => (
     <th scope="col" aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
       <button type="button" className="sl-th-btn" onClick={() => setSort({ key, dir: sort.key === key ? (sort.dir === 1 ? -1 : 1) : (key === 'name' || key === 'region' || key === 'rep' || key === 'state' ? 1 : -1) })}>{label}{sort.key === key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}</button>
@@ -134,23 +146,23 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
         <p className="sl-p sl-muted" style={{ marginTop: 16 }}>A shop is live when it is connected to the right listing, Google has verified that listing, and our access to it works.</p>
       </section>
       <section className="sl-section">
-        <h2 className="sl-h2">What customers did, across the network</h2>
+        <h2 className="sl-h2">What customers did, across the connected shops</h2>
         <p className="sl-p sl-muted" style={{ marginTop: 8 }}>{s.totals.note}</p>
         {s.totals.lines.length > 0 && (
           <div className="sl-table-wrap"><table className="sl-table">
-            <thead><tr><th scope="col"></th><th scope="col">All shops, {s.monthLabel}</th><th scope="col">Shops with both months</th><th scope="col">{s.totals.basis === 'last_year' ? `Same shops, ${s.totals.beforeLabel}` : 'The month before'}</th><th scope="col">Change per day</th></tr></thead>
+            <thead><tr><th scope="col"></th><th scope="col">{s.totals.shopsCounted} shop{s.totals.shopsCounted === 1 ? '' : 's'}, {s.monthLabel}</th><th scope="col">Shops with both months</th><th scope="col">{s.totals.basis === 'last_year' ? `Same shops, ${s.totals.beforeLabel}` : 'The month before'}</th><th scope="col">Change per day</th></tr></thead>
             <tbody>{s.totals.lines.map((l: any) => <tr key={l.label}><th scope="row">{l.label}</th><td className="sl-strong">{num(l.thisMonth)}</td><td>{num(l.sameShopsThisMonth)}</td><td>{num(l.before)}</td><td>{pct(l.change)}</td></tr>)}</tbody>
           </table></div>
         )}
         <p className="sl-p sl-muted" style={{ marginTop: 12 }}>These are Google&apos;s own figures for each listing, added up. They show what happened, not what caused it.</p>
       </section>
-      <section className="sl-section">
+      {(s.reviews.rating !== null || s.reviews.shareAnswered !== null) && <section className="sl-section">
         <h2 className="sl-h2">Reviews, across the network</h2>
         <p className="sl-p sl-muted" style={{ marginTop: 8 }}>{s.reviews.note}</p>
         {s.reviews.rating !== null && <p className="sl-lead" style={{ marginTop: 12 }}>{s.reviews.rating.toFixed(1)} out of 5: the network rating, from {num(s.reviews.totalReviews)} reviews across {s.reviews.ratedShops} shops.</p>}
         {s.reviews.shareAnswered !== null && <p className="sl-p" style={{ marginTop: 8 }}>{s.reviews.shareAnswered}% of reviews have a reply from the shop.</p>}
         <p className="sl-p sl-muted" style={{ marginTop: 12 }}>Live shops only. Each shop&apos;s own rating is in the Shops table. No review text is shown.</p>
-      </section>
+      </section>}
       {data.reviewRequests && (
         <section className="sl-section">
           <h2 className="sl-h2">Review requests, across the network</h2>
@@ -158,32 +170,32 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
           <p className="sl-p sl-muted" style={{ marginTop: 12 }}>The last 180 days, finished sends only, shown from 3 shops up. Counts only: no customer is named or counted. Google does not say who wrote a review, so no review is credited to an ask, and some email systems open links to check them.</p>
         </section>
       )}
+      {data.league.ranked.length === 0 ? <section className="sl-section"><h2 className="sl-h2">Most improved</h2><p className="sl-p" style={{ marginTop: 8 }}>{notRanked}</p></section> : (
       <section className="sl-section sl-split sl-split--even" style={{ display: 'grid' }}>
         <div>
           <h2 className="sl-h2">Against the same weeks last year</h2>
           <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Customer actions (calls, website clicks, direction requests) in the latest four weeks, against each shop&apos;s own figures for the same four weeks a year ago.</p>
-          <ul className="sl-list" style={{ marginTop: 12 }}>{[['Rising', s.improvement.rising], ['Steady', s.improvement.steady], ['Falling', s.improvement.falling], ['Too early, or no figures from last year', s.improvement.tooEarly]].map(([l, n]: any) => <li key={l} className="sl-row" style={{ justifyContent: 'space-between' }}><span>{l}</span><span className="sl-strong">{n} shop{n === 1 ? '' : 's'}</span></li>)}</ul>
+          <ul className="sl-list" style={{ marginTop: 12 }}>{[['Rising', s.improvement.rising], ['Steady', s.improvement.steady], ['Falling', s.improvement.falling], ['Too early, or no figures from last year', s.improvement.tooEarly], ...(s.improvement.unread ? [['Figures could not be read just now', s.improvement.unread]] : [])].map(([l, n]: any) => <li key={l} className="sl-row" style={{ justifyContent: 'space-between' }}><span>{l}</span><span className="sl-strong">{n} shop{n === 1 ? '' : 's'}</span></li>)}</ul>
           {s.improvement.medianActionsChange !== null && <p className="sl-p" style={{ marginTop: 8 }}>The middle shop is at <strong>{pct(s.improvement.medianActionsChange)}</strong>.</p>}
         </div>
         <div>
           <h2 className="sl-h2">Most improved</h2>
-          {s.topMovers.length === 0 ? <p className="sl-p sl-muted" style={{ marginTop: 8 }}>No shop can be ranked yet: each needs four full weeks since joining, and figures from the same weeks last year.</p>
-            : <ol className="sl-list" style={{ marginTop: 12 }}>{s.topMovers.map((m: any, i: number) => <li key={i} className="sl-row" style={{ justifyContent: 'space-between' }}><span>{i + 1}. {m.name}{m.town ? `, ${m.town}` : ''}</span><span className="sl-strong">{m.band} ({pct(m.actionsChange)})</span></li>)}</ol>}
+          <ol className="sl-list" style={{ marginTop: 12 }}>{s.topMovers.map((m: any, i: number) => <li key={i} className="sl-row" style={{ justifyContent: 'space-between' }}><span>{i + 1}. {m.name}{m.town ? `, ${m.town}` : ''}</span><span className="sl-strong">{m.band} ({pct(m.actionsChange)})</span></li>)}</ol>
         </div>
       </section>
-      <section className="sl-section">
+      )}
+      {s.ads.shops.length > 0 && <section className="sl-section">
         <h2 className="sl-h2">Change alongside your ads</h2>
-        {s.ads.shops.length === 0 ? <p className="sl-p sl-muted" style={{ marginTop: 8 }}>No ad dates have been entered for any shop yet.</p> : (
           <div className="sl-table-wrap"><table className="sl-table">
             <thead><tr><th scope="col">Shop</th><th scope="col">Ads from</th><th scope="col">Spend</th><th scope="col">Alongside the ads</th></tr></thead>
             <tbody>{s.ads.shops.map((a: any, i: number) => <tr key={i}><th scope="row">{a.name}{a.town ? `, ${a.town}` : ''}</th><td>{a.from}</td><td>{a.spend || 'n/a'}</td><td><strong>{a.label}</strong><br /><span className="sl-muted">{a.detail}</span></td></tr>)}</tbody>
           </table></div>
-        )}
         <p className="sl-p sl-muted" style={{ marginTop: 12 }}>The four weeks after the ads started against the same four weeks last year (or the four weeks before, where a row says the listing has nothing from last year), set against shops with no ads measured the same way. It shows what changed, not what caused it.</p>
-      </section>
+      </section>}
       <section className="sl-section">
         <h2 className="sl-h2">Shops not live yet: {s.notLive.total}</h2>
         {s.notLive.total > 0 && <ul className="sl-list" style={{ marginTop: 12 }}>{s.notLive.byReason.map((r: any) => <li key={r.label} className="sl-row" style={{ justifyContent: 'space-between' }}><span>{r.label}</span><span className="sl-strong">{r.count}</span></li>)}</ul>}
+        {!data.linksKnown && <p className="sl-p sl-muted" style={{ marginTop: 12 }}>The links could not be read just now, so shops that have not joined are not in this count.</p>}
         <p className="sl-p sl-muted" style={{ marginTop: 16 }}>Contact details, review text, anything about shops&apos; customers, review-request lists and Google logins are never shown in this console.</p>
         <EndMark />
       </section>
@@ -196,7 +208,7 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
         <Eyebrow>League</Eyebrow>
         <h1 className="sl-h1" style={{ marginTop: 12 }}>Most improved on last year</h1>
         <p className="sl-p sl-muted" style={{ marginTop: 12 }}>Customer actions (calls, website clicks and direction requests) over the latest four weeks, against the same four weeks a year ago, so the time of year is not counted as a change. Bigger shops do not win by being bigger. This shows change, not what caused it.</p>
-        {data.league.ranked.length === 0 ? <p className="sl-p" style={{ marginTop: 16 }}>No shop can be ranked yet: each needs four full weeks since joining, and figures from the same weeks last year.</p> : (
+        {data.league.ranked.length === 0 ? <p className="sl-p" style={{ marginTop: 16 }}>{notRanked}</p> : (
           <div className="sl-table-wrap"><table className="sl-table">
             <thead><tr><th scope="col">#</th><th scope="col">Shop</th><th scope="col">Town</th><th scope="col">Improvement</th><th scope="col">Customer actions</th><th scope="col">Views</th></tr></thead>
             <tbody>{data.league.ranked.map((e: any) => <tr key={e.retailerId}><td>{e.rank}</td><th scope="row">{e.name}</th><td>{e.town || ''}</td><td className="sl-strong">{e.band}</td><td>{pct(e.actionsChange)}</td><td>{pct(e.viewsChange)}</td></tr>)}</tbody>
@@ -222,6 +234,10 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
 
   const trend = data.trend.filter((t: any) => t.average !== null);
   const latest = trend[trend.length - 1];
+  // Connected shops first, then those with a link, and the rest folded away. A column with nothing in it for any shop is left out.
+  const withLink = [...shops.filter((x: any) => x.participating), ...shops.filter((x: any) => !x.participating && x.linkMade)];
+  const noLink = shops.filter((x: any) => !x.participating && !x.linkMade);
+  const hasRegion = data.shops.some((x: any) => x.region), hasAds = data.shops.some((x: any) => x.adStartDate || x.adSpend);
   return (
     <Shell view={view} viewer={data.viewer} onLogout={logout} onView={tabs.click}>
       <section className="sl-section">
@@ -231,33 +247,19 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
         <dl className="sl-cols3" style={{ marginTop: 24 }}>
           <div className="sl-stat"><dd className="sl-stat-n">{latest ? latest.average : 'n/a'}</dd><dt className="sl-p">average score of joined shops{latest ? `, across ${latest.shops}` : ''}</dt></div>
           <div className="sl-stat"><dd className="sl-stat-n">{s.reviews.rating !== null ? s.reviews.rating.toFixed(1) : 'n/a'}</dd><dt className="sl-p">network rating{s.reviews.rating !== null ? `, from ${s.reviews.ratedShops} live ${s.reviews.ratedShops === 1 ? 'shop' : 'shops'}` : ' (no live shop has reviews yet)'}</dt></div>
-          <div className="sl-stat"><dd className="sl-stat-n">{data.needsCall.length}</dd><dt className="sl-p">shops worth a call</dt></div>
         </dl>
       </section>
 
-      <div className="sl-split sl-split--even">
-        <section className="sl-section">
-          <h2 className="sl-h2">Score by month</h2>
-          <p className="sl-p sl-muted" style={{ marginTop: 8 }}>The average of each joined shop&apos;s latest score, out of 100. Shops join at different times, so the mix changes month to month.</p>
-          <div className="sl-table-wrap"><table className="sl-table">
-            <thead><tr><th scope="col">Month</th><th scope="col">Shops</th><th scope="col">Average score</th></tr></thead>
-            <tbody>{data.trend.map((t: any) => <tr key={t.month}><th scope="row">{t.label}</th><td>{t.shops}</td><td>{t.average ?? 'n/a'}</td></tr>)}</tbody>
-          </table></div>
-        </section>
-        <section className="sl-section">
-          <h2 className="sl-h2">From invitation to live</h2>
-          <ol className="sl-list" style={{ marginTop: 12 }}>{data.funnel.map((f: any) => <li key={f.key} className="sl-row" style={{ justifyContent: 'space-between' }}><span>{f.label}</span><span className="sl-strong sl-num">{f.count}</span></li>)}</ol>
-        </section>
-      </div>
+      <Overview data={data} months={months} />
 
-      <section className="sl-section">
-        <h2 className="sl-h2">Who needs a call</h2>
-        {data.needsCall.length === 0 ? <p className="sl-p" style={{ marginTop: 8 }}>Nobody right now.</p> : (
-          <ul className="sl-list" style={{ marginTop: 12 }}>{data.needsCall.map((c: any) => (
-            <li key={c.retailerId}><span className="sl-strong">{c.name}{c.town ? `, ${c.town}` : ''}</span>{c.rep ? <span className="sl-muted"> (rep: {c.rep})</span> : null}<br />{c.reasons.join('. ')}.</li>
-          ))}</ul>
-        )}
-      </section>
+      {trend.length > 0 && <section className="sl-section">
+        <h2 className="sl-h2">Score by month</h2>
+        <p className="sl-p sl-muted" style={{ marginTop: 8 }}>The average of each joined shop&apos;s latest score, out of 100. Shops join at different times, so the mix changes month to month.</p>
+        <div className="sl-table-wrap"><table className="sl-table">
+          <thead><tr><th scope="col">Month</th><th scope="col">Shops</th><th scope="col">Average score</th></tr></thead>
+          <tbody>{trend.map((t: any) => <tr key={t.month}><th scope="row">{t.label}</th><td>{t.shops}</td><td>{t.average}</td></tr>)}</tbody>
+        </table></div>
+      </section>}
 
       <section className="sl-section">
         <h2 className="sl-h2">Every shop</h2>
@@ -267,26 +269,33 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
             {repNames.map((r) => <option key={r} value={r}>{r} ({data.shops.filter((s: any) => (s.rep || 'No rep') === r).length})</option>)}
           </select>
         </label>
-        <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Press a column to sort. Scores and figures only for shops that have joined. &ldquo;Actions on last year&rdquo; is calls, website clicks and direction requests in the latest four weeks against the same four weeks last year. &ldquo;Change alongside the ads&rdquo; compares the four weeks after the ads started with the same four weeks last year, against shops with no ads. It shows what changed, not what caused it.</p>
+        <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Press a column to sort. Scores and figures only for shops that have joined. &ldquo;Actions on last year&rdquo; is calls, website clicks and direction requests in the latest four weeks against the same four weeks last year. It shows what changed, not what caused it.{hasAds ? <> &ldquo;Change alongside the ads&rdquo; compares the four weeks after the ads started with the same four weeks last year, against shops with no ads.</> : null}</p>
         <div className="sl-table-wrap"><table className="sl-table">
-          <thead><tr>{th('Shop', 'name')}{th('Region', 'region')}{th('Rep', 'rep')}{th('Status', 'state')}{th('Score at joining', 'start')}{th('Score now', 'now')}{th('Movement', 'move')}{th('Google rating', 'rating')}{th('Actions on last year', 'actions')}<th scope="col">Link first opened</th><th scope="col">Calls, 4 weeks</th><th scope="col">Directions, 4 weeks</th><th scope="col">Website clicks, 4 weeks</th><th scope="col">What we changed, 30 days</th><th scope="col">Posts, 30 days</th><th scope="col">Replies, 30 days</th><th scope="col">Ads from</th><th scope="col">Ad spend</th><th scope="col">Change alongside the ads</th></tr></thead>
-          <tbody>{shops.map((x: any) => (
+          <thead><tr>{th('Shop', 'name')}{hasRegion && th('Region', 'region')}{th('Rep', 'rep')}{th('Status', 'state')}{th('Score at joining', 'start')}{th('Score now', 'now')}{th('Movement', 'move')}{th('Google rating', 'rating')}{th('Actions on last year', 'actions')}<th scope="col">Link first opened</th><th scope="col">Calls, 4 weeks</th><th scope="col">Directions, 4 weeks</th><th scope="col">Website clicks, 4 weeks</th><th scope="col">What we changed, 30 days</th><th scope="col">Posts, 30 days</th><th scope="col">Replies, 30 days</th>{hasAds && <><th scope="col">Ads from</th><th scope="col">Ad spend</th><th scope="col">Change alongside the ads</th></>}</tr></thead>
+          <tbody>{withLink.map((x: any) => (
             <tr key={x.retailerId}>
               <th scope="row">{x.name}{x.town ? <span className="sl-muted">, {x.town}</span> : null}</th>
-              <td>{x.region || ''}</td><td>{x.rep || ''}</td>
+              {hasRegion && <td>{x.region || ''}</td>}<td>{x.rep || ''}</td>
               <td>{STATE[x.pilotState] || x.pilotState}{x.statusNote ? <><br /><span className="sl-muted">{x.statusNote.label}</span></> : null}</td>
               <td>{x.scoreAtActivation ?? ''}</td><td>{x.latestScore ?? ''}</td>
               <td>{x.scoreMovement === null ? '' : `${x.scoreMovement > 0 ? '+' : ''}${x.scoreMovement}`}</td>
               <td>{x.rating === null ? '' : `${x.rating.toFixed(1)} (${x.reviewCount ?? 0})`}</td><td>{x.actionsChange === null ? (x.improvement || '') : pct(x.actionsChange)}</td>
-              <td>{x.linkOpenedAt ? new Date(x.linkOpenedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}</td>
+              <td>{x.linkOpenedAt ? new Date(x.linkOpenedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : data.linksKnown ? '' : 'n/a'}</td>
               {(['calls', 'directions', 'websiteClicks'] as const).map((k) => <td key={k}>{x.split ? <>{x.split[k].toLocaleString('en-GB')}{x.split.lastYear ? <><br /><span className="sl-muted">last year {x.split.lastYear[k].toLocaleString('en-GB')}</span></> : null}</> : ''}</td>)}
               <td>{x.changes || ''}</td>
               <td>{x.postsLast30 ?? ''}</td><td>{x.repliesLast30 ?? ''}</td>
-              <td>{x.adStartDate || ''}</td><td>{x.adSpend || ''}</td>
-              <td>{x.adChange ? <><strong>{x.adChange.label}</strong><br /><span className="sl-muted">{x.adChange.detail}</span></> : ''}</td>
+              {hasAds && <><td>{x.adStartDate || ''}</td><td>{x.adSpend || ''}</td>
+              <td>{x.adChange ? <><strong>{x.adChange.label}</strong><br /><span className="sl-muted">{x.adChange.detail}</span></> : ''}</td></>}
             </tr>
           ))}</tbody>
         </table></div>
+        {noLink.length > 0 && <details style={{ marginTop: 24 }}>
+          <summary className="sl-link" style={{ cursor: 'pointer' }}>{noLink.length} {noLink.length === 1 ? 'shop has' : 'shops have'} {data.linksKnown ? 'no link yet' : 'not joined (their links could not be read just now)'}</summary>
+          <div className="sl-table-wrap"><table className="sl-table">
+            <thead><tr><th scope="col">Shop</th>{hasRegion && <th scope="col">Region</th>}<th scope="col">Rep</th></tr></thead>
+            <tbody>{noLink.map((x: any) => <tr key={x.retailerId}><th scope="row">{x.name}{x.town ? <span className="sl-muted">, {x.town}</span> : null}</th>{hasRegion && <td>{x.region || ''}</td>}<td>{x.rep || ''}</td></tr>)}</tbody>
+          </table></div>
+        </details>}
       </section>
 
       {data.campaigns && (

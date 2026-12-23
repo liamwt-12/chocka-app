@@ -1,6 +1,6 @@
 /**
  * The console's added views, pure: the network score by month (from score_snapshots),
- * the adoption funnel, and who needs a call. Nothing here reads a customer's details,
+ * and who needs a call. (How far the shops have got is in lib/console-rollout.ts.) Nothing here reads a customer's details,
  * a review-request list or a Google login: none is passed in.
  */
 
@@ -33,23 +33,8 @@ export function lastMonths(n: number, now: Date = new Date()): string[] {
   return out;
 }
 
-export interface FunnelShop { pilotState: string; invited: boolean; opened: boolean; participating: boolean; quiet: boolean }
-export interface FunnelStep { key: string; label: string; count: number }
-
-export function adoptionFunnel(shops: FunnelShop[]): FunnelStep[] {
-  const live = shops.filter((s) => s.pilotState === 'live');
-  return [
-    { key: 'network', label: 'Shops in the network', count: shops.length },
-    { key: 'invited', label: 'Invited', count: shops.filter((s) => s.invited).length },
-    { key: 'opened', label: 'Opened their link', count: shops.filter((s) => s.opened).length },
-    { key: 'connected', label: 'Connected to Google', count: shops.filter((s) => s.participating).length },
-    { key: 'live', label: 'Live', count: live.length },
-    { key: 'active', label: 'Live with posts or replies switched on', count: live.filter((s) => !s.quiet).length },
-  ];
-}
-
 export interface CallShop { retailerId: string; name: string; town: string | null; rep: string | null; pilotState: string; quiet: boolean; accessLost: boolean; held: string | null; joinedOn: string | null; scoreAtActivation: number | null; latestScore: number | null; unanswered: number | null }
-export interface CallEntry { retailerId: string; name: string; town: string | null; rep: string | null; reasons: string[] }
+export interface CallEntry { retailerId: string; name: string; town: string | null; rep: string | null; reasons: string[]; /** Joined shops, then those that have not: tried and could not, invitation not delivered, opened and stopped, link never opened. */ group: 'connected' | 'tried' | 'bounced' | 'opened' | 'not_opened'; /** What to say, where there is one thing to say. */ say?: string }
 
 /** Shops worth a call, and why, in plain words. A shop with several reasons is listed once. */
 export function whoNeedsACall(shops: CallShop[], now: Date = new Date()): CallEntry[] {
@@ -61,7 +46,7 @@ export function whoNeedsACall(shops: CallShop[], now: Date = new Date()): CallEn
     if (s.pilotState === 'live' && s.quiet && !s.accessLost) reasons.push('Silent: live, but posts and replies are both off');
     if (s.joinedOn && Date.parse(`${s.joinedOn}T00:00:00Z`) < now.getTime() - 60 * 86_400_000 && s.scoreAtActivation !== null && s.latestScore !== null && s.latestScore <= s.scoreAtActivation) reasons.push('No score movement in over 60 days');
     if ((s.unanswered ?? 0) >= 3) reasons.push(`${s.unanswered} reviews without a reply`);
-    if (reasons.length) out.push({ retailerId: s.retailerId, name: s.name, town: s.town, rep: s.rep, reasons });
+    if (reasons.length) out.push({ retailerId: s.retailerId, name: s.name, town: s.town, rep: s.rep, reasons, group: 'connected' });
   }
   return out.sort((a, b) => b.reasons.length - a.reasons.length || a.name.localeCompare(b.name));
 }

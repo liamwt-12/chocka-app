@@ -37,7 +37,7 @@ describe('the monthly network summary', () => {
     expect(s.totals).toMatchObject({ shopsCounted: 3, shopsCompared: 3 });
     // None of these shops has figures from last year, so it falls back to the month before, and says so.
     expect(s.totals).toMatchObject({ basis: 'month_before', beforeLabel: 'the month before' });
-    expect(s.totals.note).toMatch(/Too few shops have figures from the same month last year, so this is compared with the month before, per day/);
+    expect(s.totals.note).toMatch(/No shop has figures from the same month last year, so this is compared with the month before, per day/);
   });
 
   it('a row reconciles: the comparison shows this month for the SAME shops, beside the all-shops total', () => {
@@ -47,21 +47,37 @@ describe('the monthly network summary', () => {
     expect(s.totals.note).toMatch(/uses the 3 that have both months in full/);
   });
 
-  it('never shows a total that is one or two shops\' own figures, or lets one be had by subtraction', () => {
-    expect(MIN_SHOPS_FOR_TOTALS).toBe(3);
-    const two = buildNetworkSummary([], { ranked: [] }, [M('a', { calls: 30 }, { calls: 30 }), M('b', { calls: 30 }, { calls: 30 })], NOV);
-    expect(two.totals.lines).toEqual([]);
-    expect(two.totals.note).toMatch(/Only 2 shops have a full month/);
-    // Four counted, three comparable: the fourth's figures would be total minus the rest. No comparison.
+  it('has no minimum number of shops, and says how many it is across, never "the network"', () => {
+    const one = buildNetworkSummary([], { ranked: [] }, [M('a', { calls: 30 }, { calls: 31 })], NOV);
+    expect(line(one, /Calls/)).toMatchObject({ thisMonth: 30, before: 31, change: 0 });
+    expect(one.totals.note).toMatch(/^Across the 1 connected shop with a full month of figures\./);
     const four = buildNetworkSummary([], { ranked: [] }, [M('a', { calls: 30 }, { calls: 30 }), M('b', { calls: 30 }, { calls: 30 }), M('c', { calls: 30 }, { calls: 30 }), { retailerId: 'x', thisMonth: T({ calls: 9, daysWithData: 30 }), lastMonth: T({ daysWithData: 3 }) }], NOV);
-    expect(line(four, /Calls/)).toMatchObject({ thisMonth: 99, sameShopsThisMonth: null, before: null, change: null });
-    expect(four.totals).toMatchObject({ basis: null, beforeLabel: null });
+    expect(line(four, /Calls/)).toMatchObject({ thisMonth: 99, sameShopsThisMonth: 90, before: 90 });
+    expect(four.totals).toMatchObject({ basis: 'month_before', shopsCounted: 4, shopsCompared: 3 });
+    expect(one.totals.note + four.totals.note).not.toMatch(/network/i);
+    expect(MIN_SHOPS_FOR_TOTALS).toBe(3); // still the rule for review requests
+  });
+
+  it('one day short is not a full month, in this month or the one before', () => {
+    const at = (now: number, before: number) => buildNetworkSummary([], { ranked: [] }, [M('a', { calls: 30, daysWithData: now }, { calls: 31, daysWithData: before })], NOV).totals;
+    expect(at(30, 31)).toMatchObject({ shopsCounted: 1, shopsCompared: 1 });
+    expect(at(30, 30)).toMatchObject({ shopsCounted: 1, shopsCompared: 0, basis: null });
+    expect(at(29, 31)).toMatchObject({ shopsCounted: 0, lines: [] });
+  });
+
+  it('a month from before the shops joined is said to be where they started, not a result', () => {
+    const span = { ...NOV, from: '2026-11-01', to: '2026-11-30' };
+    const at = (...dates: string[]) => buildNetworkSummary([], { ranked: [] }, dates.map((d, i) => ({ ...M(`s${i}`, { calls: 30 }, { calls: 31 }), joinedOn: d })), span).totals.note;
+    expect(at('2026-12-22', '2026-12-22')).toContain('November 2026 is from before they joined, so it shows where they started.');
+    expect(at('2026-12-22')).toContain('is from before it joined, so it shows where it started.');
+    expect(at('2026-12-22', '2026-11-15', '2026-10-01')).toContain('2 of 3 joined during or after November 2026, so part of this is from before they joined.');
+    expect(at('2026-11-01', '2026-10-01')).not.toMatch(/joined during|started/);
   });
 
   it('holds the comparison until Google\'s late days are in, and gives no percentage on a small base', () => {
     const three = [M('a', { calls: 3 }, { calls: 2 }), M('b', { calls: 3 }, { calls: 2 }), M('c', { calls: 3 }, { calls: 2 })];
     const early = buildNetworkSummary([], { ranked: [] }, three, { ...NOV, complete: false });
-    expect(line(early, /Calls/)).toMatchObject({ thisMonth: 9, before: null, change: null });
+    expect(early.totals).toMatchObject({ lines: [], shopsCounted: 0 }); // the Shops tab does not give the month yet either
     expect(early.totals.note).toMatch(/not all in yet/);
     expect(line(buildNetworkSummary([], { ranked: [] }, three, NOV), /Calls/)).toMatchObject({ before: 6, change: null });
     expect(buildNetworkSummary([], { ranked: [] }, [], NOV).totals.note).toMatch(/No shop has a full month/);
@@ -71,7 +87,7 @@ describe('the monthly network summary', () => {
     const SPAN = { ...NOV, lastYearLabel: 'November 2025', daysLastYear: 30 };
     const Y = (id: string, now: any, lastYear: any, monthBefore: any = {}) => ({ retailerId: id, thisMonth: T({ daysWithData: 30, ...now }), lastMonth: T({ daysWithData: 31, ...monthBefore }), sameMonthLastYear: T({ daysWithData: 30, ...lastYear }) });
 
-    it('uses last year when three shops have it, and names the month', () => {
+    it('uses last year when the shops have it, and names the month', () => {
       // Against October these shops are well up. Against last November they are level: it was the season.
       const s = buildNetworkSummary([], { ranked: [] }, [
         Y('a', { calls: 60 }, { calls: 60 }, { calls: 31 }), Y('b', { calls: 60 }, { calls: 60 }, { calls: 31 }), Y('c', { calls: 60 }, { calls: 60 }, { calls: 31 }),
@@ -87,17 +103,16 @@ describe('the monthly network summary', () => {
       expect(line(buildNetworkSummary([], { ranked: [] }, [f('a'), f('b'), f('c')], FEB), /Calls/)).toMatchObject({ before: 840, change: 0 });
     });
 
-    it('uses only the shops that have last year, and never lets the others be had by subtraction', () => {
+    it('uses only the shops that have last year', () => {
       const newListing = (id: string) => ({ retailerId: id, thisMonth: T({ daysWithData: 30, calls: 10 }), lastMonth: T({ daysWithData: 31, calls: 10 }), sameMonthLastYear: T({ daysWithData: 0 }) });
       const three = [Y('a', { calls: 60 }, { calls: 40 }), Y('b', { calls: 60 }, { calls: 40 }), Y('c', { calls: 60 }, { calls: 40 })];
       // Three with last year and three without: compared on the three.
       const s = buildNetworkSummary([], { ranked: [] }, [...three, newListing('x'), newListing('y'), newListing('z')], SPAN);
       expect(s.totals).toMatchObject({ basis: 'last_year', shopsCounted: 6, shopsCompared: 3 });
       expect(line(s, /Calls/)).toMatchObject({ thisMonth: 210, sameShopsThisMonth: 180, before: 120, change: 50 });
-      // Three with last year and ONE without: that one's figures would be total minus the rest, so
-      // last year is not used. All four have the month before, so it falls back to that.
+      // Three with last year and ONE without: still last year, on the three that have it.
       const s2 = buildNetworkSummary([], { ranked: [] }, [...three, newListing('x')], SPAN);
-      expect(s2.totals.basis).toBe('month_before');
+      expect(s2.totals).toMatchObject({ basis: 'last_year', shopsCounted: 4, shopsCompared: 3 });
     });
 
     it('a month of noughts from before a listing existed is not "last year": it cannot make a newer shop look like growth', () => {
@@ -109,14 +124,8 @@ describe('the monthly network summary', () => {
       expect(line(s, /Calls/)).toMatchObject({ sameShopsThisMonth: 120, before: 120, change: 0 });   // not 240 against 120
     });
 
-    it('says the real reason when last year is not used because it would leave out only one or two shops', () => {
-      const newListing = (id: string) => ({ retailerId: id, thisMonth: T({ daysWithData: 30, calls: 10 }), lastMonth: T({ daysWithData: 31, calls: 10 }), sameMonthLastYear: T({ daysWithData: 0 }) });
-      const s = buildNetworkSummary([], { ranked: [] }, [Y('a', { calls: 60 }, { calls: 40 }), Y('b', { calls: 60 }, { calls: 40 }), Y('c', { calls: 60 }, { calls: 40 }), newListing('x')], SPAN);
-      expect(s.totals.note).toMatch(/would leave out only one or two shops, whose figures could then be worked out/);
-    });
-
-    it('falls back to the month before when fewer than three shops have last year, and says so', () => {
-      const s = buildNetworkSummary([], { ranked: [] }, [Y('a', { calls: 60 }, { calls: 40 }, { calls: 62 }), { ...Y('b', { calls: 60 }, {}, { calls: 62 }), sameMonthLastYear: undefined }, { ...Y('c', { calls: 60 }, {}, { calls: 62 }), sameMonthLastYear: T({ daysWithData: 4 }) }], SPAN);
+    it('falls back to the month before only when no shop has last year, and says so', () => {
+      const s = buildNetworkSummary([], { ranked: [] }, [{ ...Y('a', { calls: 60 }, {}, { calls: 62 }), sameMonthLastYear: T({ daysWithData: 0 }) }, { ...Y('b', { calls: 60 }, {}, { calls: 62 }), sameMonthLastYear: undefined }, { ...Y('c', { calls: 60 }, {}, { calls: 62 }), sameMonthLastYear: T({ daysWithData: 4 }) }], SPAN);
       expect(s.totals).toMatchObject({ basis: 'month_before', beforeLabel: 'the month before' });
       expect(line(s, /Calls/)).toMatchObject({ before: 186, change: 0 });
       expect(s.totals.note).toMatch(/The time of year affects that comparison/);
@@ -132,7 +141,7 @@ describe('the monthly network summary', () => {
   it('summarises improvement on last year, and the top five movers', () => {
     const ranked = [entry('a', 'Strong rise', 60, 1), entry('b', 'Rising', 20, 2), entry('c', 'Steady', 2, 3), entry('d', 'Falling', -30, 4), entry('e', 'Rising', 12, 5), entry('f', 'Steady', 0, 6)];
     const s = buildNetworkSummary(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => shop(id)), { ranked }, [], 'm');
-    expect(s.improvement).toEqual({ rising: 3, steady: 2, falling: 1, tooEarly: 2, medianActionsChange: 7 });
+    expect(s.improvement).toEqual({ rising: 3, steady: 2, falling: 1, tooEarly: 2, unread: 0, medianActionsChange: 7 });
     expect(s.topMovers.map((m) => m.name)).toEqual(['Shop a', 'Shop b', 'Shop c', 'Shop d', 'Shop e']);
   });
 

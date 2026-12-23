@@ -157,6 +157,7 @@ export const STELLAR_PRIVACY: LegalDoc = {
     { id: 'tarkett', heading: 'What Tarkett receives', paragraphs: [
       'When your shop joins, Tarkett receives:',
     ], list: TARKETT_RECEIVES, after: [
+      'Before your shop joins, Tarkett can see how far joining has got: whether a link to join has been made for your shop, whether it has been opened and when, and, if someone tried to connect and could not, the reason (for example, that the Google account had no shop listing).',
       `Tarkett never receives ${TARKETT_NEVER.slice(0, -1).join(', ')} or ${TARKETT_NEVER[TARKETT_NEVER.length - 1]}. You accept this when you join.`,
     ] },
     { id: 'requests', heading: 'Review requests', paragraphs: [

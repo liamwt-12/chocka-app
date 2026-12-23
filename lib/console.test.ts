@@ -31,6 +31,7 @@ import { POST as loginPOST } from '@/app/api/console/login/route';
 import { GET as verifyGET, POST as verifyPOST } from '@/app/api/console/verify/route';
 import { POST as logoutPOST } from '@/app/api/console/logout/route';
 import { GET as dataGET } from '@/app/api/console/data/route';
+import { GET as monthsGET } from '@/app/api/console/months/route';
 import { POST as viewPOST } from '@/app/api/console/view/route';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createFunderSession, verifyFunderSession, hashLoginToken, FUNDER_COOKIE, consoleEnabled } from './funder-auth';
@@ -65,9 +66,10 @@ describe('flag OFF (the default): nothing is reachable', () => {
       await verifyPOST(req('/api/console/verify?token=x', { method: 'POST' })),
       await logoutPOST(req('/api/console/logout', { method: 'POST' })),
       await dataGET(req('/api/console/data', cookie)),
+      await monthsGET(req('/api/console/months', cookie)),
       await viewPOST(req('/api/console/view', { method: 'POST', body: '{"view":"league"}', ...cookie })),
     ];
-    expect(responses.map((r) => r.status)).toEqual([404, 404, 404, 404, 404, 404]);
+    expect(responses.map((r) => r.status)).toEqual([404, 404, 404, 404, 404, 404, 404]);
     expect(sent).toEqual([]);
     expect(calls).toEqual([]);
   });
@@ -206,6 +208,26 @@ describe('flag ON', () => {
     const [joined, notJoined] = body.shops;
     expect(joined).toMatchObject({ name: 'Testwell', scoreAtActivation: 61, postsLast30: 4, repliesLast30: 2, adStartDate: '2026-10-01' });
     expect(notJoined).toMatchObject({ participating: false, scoreAtActivation: null, adStartDate: null });
+  });
+
+  it('months: the same doors as the data, logged, and never a shop name', async () => {
+    const cookie = { headers: { cookie: `${FUNDER_COOKIE}=${createFunderSession(FUNDER)}` } };
+    expect((await monthsGET(req('/api/console/months'))).status).toBe(401);
+    expect((await monthsGET(req('/api/console/months', { headers: { ...cookie.headers, 'x-tenant-slug': 'chocka' } }))).status).toBe(404);
+    handlers.funder_users = () => ({ data: { id: FUNDER, tenant_id: 't', active: false }, error: null });
+    expect((await monthsGET(req('/api/console/months', cookie))).status).toBe(401);
+    expect(calls.some((c) => c.table === 'retailers' || c.table === 'console_views')).toBe(false);
+    joinedShop();
+    const res = await monthsGET(req('/api/console/months', cookie));
+    expect([res.status, await res.json()]).toEqual([200, { shops: 0, connected: 1, firstJoined: null, months: [] }]);
+    expect(calls.filter((c) => c.table === 'console_views').map((c) => c.args[0].view)).toEqual(['months']);
+    // Only the signed-in person's own programme is ever asked for.
+    const shopsAsked = calls.filter((c) => c.table === 'retailers'); expect(shopsAsked).toHaveLength(1); expect(shopsAsked[0].args.join('|')).toContain('tenant_id|t|');
+    handlers.funder_users = () => ({ data: { id: FUNDER, tenant_id: 'another', active: true }, error: null }); calls.length = 0;
+    await monthsGET(req('/api/console/months', cookie));
+    expect(calls.find((c) => c.table === 'retailers')!.args.join('|')).toContain('tenant_id|another|');
+    handlers.daily_metrics = () => ({ data: null, error: { message: 'timeout' } });
+    expect((await monthsGET(req('/api/console/months', cookie))).status).toBe(500);
   });
 
   const joinedShop = () => {
@@ -386,7 +408,7 @@ describe('console extension (Nov 2026): what Tarkett can never see', () => {
     const shop = body.shops[0];
     expect(shop).toMatchObject({ region: 'North', rep: 'Rep One', scoreAtActivation: 40, latestScore: 55, scoreMovement: 15, unanswered: 4 });
     expect(shop).toMatchObject({ rating: 4.6 });
-    expect(Array.isArray(body.trend) && body.funnel.length === 6 && Array.isArray(body.needsCall)).toBe(true);
+    expect(Array.isArray(body.trend) && body.rollout.length === 6 && Array.isArray(body.needsCall)).toBe(true);
     expect(body.needsCall.find((c: any) => c.retailerId === 'r1')?.reasons).toContain('4 reviews without a reply');
     } finally { if (was === undefined) delete process.env.TARKETT_CONSOLE_ENABLED; else process.env.TARKETT_CONSOLE_ENABLED = was; }
   });
