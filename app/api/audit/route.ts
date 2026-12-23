@@ -8,13 +8,15 @@ import { fromGooglePeriods } from '@/lib/opening-hours';
 import { decryptSecret, userTokenAad } from '@/lib/secrets';
 import { resolveAccess, MANAGER_EMBED } from '@/lib/managed-access';
 import { getSessionUserId } from '@/lib/session';
+import { getTenantForRow } from '@/lib/tenant';
+import { saveFirstScore } from '@/lib/first-score';
 
 export async function POST(request: NextRequest) {
   const userId = getSessionUserId(request);
   try {
     if (!userId) { console.error('Audit: no userId cookie'); return NextResponse.json({ error: 'Not authenticated', code: 'not_authenticated' }, { status: 401 }); }
 
-    const { data: userData } = await supaAdmin.from('users').select(`id, google_refresh_token, token_status, managed_by_user_id, ${MANAGER_EMBED}`).eq('id', userId).single();
+    const { data: userData } = await supaAdmin.from('users').select(`id, google_refresh_token, token_status, managed_by_user_id, tenants ( slug ), ${MANAGER_EMBED}`).eq('id', userId).single();
     // A managed retailer (Route 1) legitimately has no token of their own — the
     // credential belongs to the operator account managing their listing — so the
     // question is "is there access", not "is there a token on this row".
@@ -109,14 +111,27 @@ export async function POST(request: NextRequest) {
     // (Choosing a different listing clears both: app/api/listings/select.)
     const scores: Record<string, number> = { audit_score_after: audit.score };
     if (profile.audit_score === null || profile.audit_score === undefined) scores.audit_score = audit.score;
-    const { error: updateErr } = await supaAdmin.from('profiles').update(scores).eq('id', profile.id);
-    // Score history: the first measurement is the one at connection; any later one is a re-check.
-    await recordScoreSnapshot(supaAdmin, profile.id, profile.tenant_id, audit, scores.audit_score !== undefined ? 'connect' : 'manual');
-    if (updateErr) console.error('Failed to save audit scores:', updateErr);
+    let atActivation: number | null = scores.audit_score ?? profile.audit_score;
+    if (scores.audit_score !== undefined && getTenantForRow(userData as any).slug === 'stellar') {
+      // Stellar scores a shop by itself as it connects (lib/first-score.ts), so a first
+      // score may have arrived while we were reading. That one is seconds old and stays:
+      // nothing is saved over it, and no second row goes into the history.
+      const first = await saveFirstScore(supaAdmin, profile, audit);
+      if (first.error) console.error('Failed to save audit scores:', first.error);
+      if (!first.saved && !first.error) {
+        const { data: kept } = await supaAdmin.from('profiles').select('audit_score').eq('id', profile.id).maybeSingle();
+        atActivation = kept?.audit_score ?? atActivation;
+      }
+    } else {
+      const { error: updateErr } = await supaAdmin.from('profiles').update(scores).eq('id', profile.id);
+      // Score history: the first measurement is the one at connection; any later one is a re-check.
+      await recordScoreSnapshot(supaAdmin, profile.id, profile.tenant_id, audit, scores.audit_score !== undefined ? 'connect' : 'manual');
+      if (updateErr) console.error('Failed to save audit scores:', updateErr);
+    }
 
     return NextResponse.json({
       audit,
-      scoreAtActivation: scores.audit_score ?? profile.audit_score,
+      scoreAtActivation: atActivation,
       // What the score counts that we do not fix, and how the shop can.
       manual: manualGaps(audit),
       hours,
