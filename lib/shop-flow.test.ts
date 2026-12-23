@@ -137,8 +137,9 @@ describe('the rest of the shop flow', () => {
   it('the terms and the privacy notice say what the app now does', () => {
     expect(JSON.stringify(STELLAR_TERMS)).toContain('Every post then waits for your yes');
     expect(JSON.stringify(STELLAR_TERMS)).not.toMatch(/first three/);
-    // The staff view and its record do not exist yet: the notice must not describe them until they do.
-    expect(JSON.stringify(STELLAR_PRIVACY)).not.toMatch(/dashboard|each time it is opened/);
+    // The staff view, and the record of each opening, are promised here: they stand or fall together.
+    expect(JSON.stringify(STELLAR_PRIVACY)).toMatch(/dashboard.*each time it is opened/);
+    expect(src('./shop-view.ts')).toContain("from('shop_views').insert(");
     expect(src('../stellar-site/index.html')).toContain('Each one waits for the shop\'s yes');
   });
   it('no message still ties new links to one shop', () => {

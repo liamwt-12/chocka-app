@@ -4,7 +4,7 @@
  * (stellar-site/terms, stellar-site/privacy, written by
  * scripts/build-stellar-legal.ts) and the wording review document.
  *
- * Wording version 2026-12-22, dated (it replaced 2026-12-04, 2026-12-03 and
+ * Wording version 2026-12-23, dated (it replaced 2026-12-22, 2026-12-04, 2026-12-03 and
  * 2026-11-24-draft; no shop accepted any of them: TERMS_ACCEPTANCE has never been
  * on). TERMS_ACCEPTANCE stays off until the wording is signed off
  * (docs/wording-review.md lists the points to check).
@@ -14,8 +14,8 @@
  * permanent or temporary.
  */
 
-export const LEGAL_VERSION = '2026-12-22';
-export const LEGAL_UPDATED = '22 December 2026';
+export const LEGAL_VERSION = '2026-12-23';
+export const LEGAL_UPDATED = '23 December 2026';
 export const PROVIDER = 'Useful for Humans Ltd';
 
 /**
@@ -147,6 +147,9 @@ export const STELLAR_PRIVACY: LegalDoc = {
     ] },
     { id: 'use', heading: 'How we use it', paragraphs: [
       'Only to run Stellar Local for your shop: to read your listing, suggest changes, make the ones you allow, post and reply as you have chosen, keep the record that lets you undo anything, and send your monthly report. We do not sell your information and we do not use it for advertising.',
+    ] },
+    { id: 'staff-view', heading: 'When we look at your dashboard', paragraphs: [
+      'People who work on Stellar Local can look at a read-only summary of your shop\'s dashboard, to help you, fix problems and check the service is working. It shows your shop\'s name and town, when it joined and whether it is connected to Google, your score, your Google figures, your posts, the changes we have made, and how you have chosen to work, including whether you have paused. They cannot change anything from it, and we keep a record of each time it is opened.',
     ] },
     { id: 'google', heading: 'Your Google account', paragraphs: [
       'When you connect, Google asks your permission for us to manage your business listing. We cannot see your emails, photos, files or calendar. We store the access Google gives us in encrypted form, and you can remove it at any time at myaccount.google.com/permissions.',

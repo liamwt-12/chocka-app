@@ -102,6 +102,9 @@ html[data-brand="stellar"] ::selection { background: var(--sl-cream); color: var
 .sl-row { display: flex; flex-wrap: wrap; gap: var(--sl-s3); align-items: center; }
 .sl-cols3 { display: grid; gap: var(--sl-s5); }
 @media (min-width: 900px) { .sl-cols3 { grid-template-columns: repeat(3, 1fr); gap: var(--sl-s7); } }
+.sl-cols4 { display: grid; gap: var(--sl-s5); }
+@media (min-width: 600px) { .sl-cols4 { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 900px) { .sl-cols4 { grid-template-columns: repeat(4, 1fr); gap: var(--sl-s6); } }
 
 /* ── Type ───────────────────────────────────────────────────────────────── */
 .sl-eyebrow { font-size: var(--sl-t-small); font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; line-height: 1.4; }
@@ -270,6 +273,8 @@ html[data-brand="stellar"].sl-admin body * { border-radius: 0 !important; box-sh
 .sl-table th, .sl-table td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--sl-grey); }
 .sl-table thead th { border-bottom: 1px solid var(--sl-black); font-weight: 700; white-space: nowrap; vertical-align: bottom; }
 .sl-table tbody th { font-weight: 600; }
+/* Five short columns: the headings wrap so they all fit on a phone. */
+@media (max-width: 599px) { .sl-table--months th, .sl-table--months td { padding-right: 8px; } .sl-table--months thead th { white-space: normal; } .sl-table--months th:last-child, .sl-table--months td:last-child { padding-right: 0; } }
 .sl-th-btn { background: none; border: 0; padding: 0; min-height: 44px; min-width: 44px; font: inherit; font-weight: 700; color: inherit; cursor: pointer; text-align: left; }
 .sl-stat { border-top: 1px solid var(--sl-grey); padding-top: var(--sl-s3); }
 .sl-stat-n { font-size: clamp(40px, 5vw, 64px); font-weight: 300; line-height: 1.05; margin: 0; }

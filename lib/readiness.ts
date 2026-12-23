@@ -109,6 +109,7 @@ export const SCHEMA_PROBES: Array<{ migration: string; label: string; table: str
   { migration: '20261118090000_user_last_seen', label: 'When a shop last opened its dashboard', table: 'users', columns: 'last_seen_at' },
   { migration: '20261119100000_review_snapshot', label: 'Review totals per listing (network rating)', table: 'profiles', columns: 'review_rating, review_count, reviews_read, reviews_answered, review_snapshot_at' },
   { migration: '20261119090000_automation_mode', label: 'Hands-off or ask me first, and Pause', table: 'users', columns: 'automation_mode, automation_mode_chosen_at, automation_consent_at, automation_consent_version, automation_paused_at' },
+  { migration: '20261223100000_shop_views', label: 'Record of opening the read-only shop view', table: 'shop_views', columns: 'retailer_id, tenant_id, viewed_at' },
   { migration: '20261214100000_estate_list', label: 'Tarkett shop list: on/hold/off, when listed, contact name', table: 'retailers', columns: 'list_status, listed_at, contact_name' },
   { migration: '20261121090000_connection_lost_notice_marker', label: 'Connection-lost email marker', table: 'users', columns: 'connection_lost_notice_at' },
   { migration: '20261124140000_campaign_posts', label: 'Campaign briefs', table: 'campaign_briefs', columns: 'id, tenant_id, body, regions, image_path, post_on' },

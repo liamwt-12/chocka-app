@@ -17,6 +17,7 @@ import { Page, Header, Footer, Btn, Eyebrow, Notice, RoundIcon, EndMark } from '
 import { StellarHomeScore, type HomeLive } from './HomeScore';
 import { StellarThisWeek } from './ThisWeek';
 import { TermsGate } from './TermsGate';
+import { StellarFiguresHistory } from './FiguresTable';
 
 export const STELLAR_NAV = (current: 'home' | 'report' | 'settings') => [
   { label: 'Home', href: '/dashboard', current: current === 'home' },
@@ -161,8 +162,8 @@ export function StellarHome({ d, live }: { d: any; live: HomeLive | null }) {
       {figures && (
         <section className="sl-section" aria-labelledby="figs-h">
           <h2 id="figs-h" className="sl-h2">The last 28 days on Google</h2>
-          <dl className="sl-cols3" style={{ marginTop: 24 }}>
-            {[['Seen on Google', figures.views], ['Calls from your listing', figures.calls], ['Asked for directions', figures.directions]].map(([k, v]) => (
+          <dl className="sl-cols4" style={{ marginTop: 24 }}>
+            {[['Seen on Google', figures.views], ['Calls from your listing', figures.calls], ['Asked for directions', figures.directions], ['Website clicks', figures.websiteClicks]].map(([k, v]) => (
               <div key={k as string} style={{ borderTop: '1px solid #D1D3D4', paddingTop: 16 }}>
                 <dt className="sl-strong">{k}</dt>
                 <dd className="sl-num" style={{ fontSize: 'clamp(44px, 5vw, 64px)', fontWeight: 300, lineHeight: 1.1, margin: '6px 0 0' }}>{fmt(v)}</dd>
@@ -173,6 +174,8 @@ export function StellarHome({ d, live }: { d: any; live: HomeLive | null }) {
           <p style={{ marginTop: 16 }}><a className="sl-link" href="/report">See your monthly report</a></p>
         </section>
       )}
+
+      <StellarFiguresHistory />
 
       <EndMark />
     </StellarAppPage>
