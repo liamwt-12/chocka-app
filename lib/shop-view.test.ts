@@ -288,7 +288,7 @@ describe('View as shop', () => {
     const at = STELLAR_PRIVACY.sections.findIndex((s) => s.id === 'staff-view');
     expect(STELLAR_PRIVACY.sections[at + 1].id).toBe('google');
     expect(STELLAR_PRIVACY.sections[at].heading).toBe('When we look at your dashboard');
-    expect(STELLAR_PRIVACY.sections[at].paragraphs).toEqual(["People who work on Stellar Local can look at a read-only summary of your shop's dashboard, to help you, fix problems and check the service is working. It shows your score, your Google figures, your posts and the changes we have made. They cannot change anything from it, and we keep a record of each time it is opened."]);
+    expect(STELLAR_PRIVACY.sections[at].paragraphs).toEqual(["People who work on Stellar Local can look at a read-only summary of your shop's dashboard, to help you, fix problems and check the service is working. It shows your shop's name and town, when it joined and whether it is connected to Google, your score, your Google figures, your posts, the changes we have made, and how you have chosen to work, including whether you have paused. They cannot change anything from it, and we keep a record of each time it is opened."]);
   });
   it('the static privacy and terms pages say exactly what the app says', () => {
     const page = (f: string) => readFileSync(new URL(`../stellar-site/${f}/index.html`, import.meta.url), 'utf8');

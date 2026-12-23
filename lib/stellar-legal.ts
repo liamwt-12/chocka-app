@@ -149,7 +149,7 @@ export const STELLAR_PRIVACY: LegalDoc = {
       'Only to run Stellar Local for your shop: to read your listing, suggest changes, make the ones you allow, post and reply as you have chosen, keep the record that lets you undo anything, and send your monthly report. We do not sell your information and we do not use it for advertising.',
     ] },
     { id: 'staff-view', heading: 'When we look at your dashboard', paragraphs: [
-      'People who work on Stellar Local can look at a read-only summary of your shop\'s dashboard, to help you, fix problems and check the service is working. It shows your score, your Google figures, your posts and the changes we have made. They cannot change anything from it, and we keep a record of each time it is opened.',
+      'People who work on Stellar Local can look at a read-only summary of your shop\'s dashboard, to help you, fix problems and check the service is working. It shows your shop\'s name and town, when it joined and whether it is connected to Google, your score, your Google figures, your posts, the changes we have made, and how you have chosen to work, including whether you have paused. They cannot change anything from it, and we keep a record of each time it is opened.',
     ] },
     { id: 'google', heading: 'Your Google account', paragraphs: [
       'When you connect, Google asks your permission for us to manage your business listing. We cannot see your emails, photos, files or calendar. We store the access Google gives us in encrypted form, and you can remove it at any time at myaccount.google.com/permissions.',
