@@ -48,7 +48,7 @@ export interface LegalDoc { title: string; intro: string; sections: LegalSection
 /** What Tarkett receives about a shop that has joined, and what it never receives. Used in both documents. */
 export const TARKETT_RECEIVES = [
   'your shop\'s name and the details on your Google listing',
-  'your score, and how it changes over time',
+  'your score, how it changes over time, and which jobs on your listing are still to be done (for example, services not listed or reviews without a reply)',
   'what we do on your listing: posts, review replies and changes',
   'your review ratings',
   'your Google performance figures: calls, direction requests, website clicks and searches',

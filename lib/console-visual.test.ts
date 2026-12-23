@@ -2,12 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
-import { wayOf, stageOf, adPeriod, adBands, axisMonths, placeOf, bandPlace, scaleFor, smallNumbers } from './console-visual';
+import { monthOpen, whyNone, wayOf, stageOf, adPeriod, adBands, axisMonths, placeOf, bandPlace, scaleFor, smallNumbers } from './console-visual';
 import { monthByMonth, loadMonthByMonth, type TrendShop } from './console-figures';
 import { DAILY_METRICS, addDaysIso, type MetricRow } from './metrics';
 import { STELLAR_PRIVACY, STELLAR_TERMS } from './stellar-legal';
 import { Arrow, ChangeBar, ScoreBar, ScoreRing, Spark, TrendChart } from '../app/console/charts';
-import { adLabel } from '../app/console/overview';
+import Overview, { adLabel, REACHED } from '../app/console/overview';
+import { savedColours, saveColours } from './console-colours';
+import { rolloutStrip } from './console-rollout';
 import Shops, { Panel } from '../app/console/shops';
 import { couldReach } from './console-reach';
 import { scoreProfile } from './audit';
@@ -103,6 +105,11 @@ describe('the chart', () => {
   it('goes on to the month we are in, which has no point and says why', () => {
     expect([axisMonths('2026-11', '2027-02-03'), axisMonths('2025-07', '2026-12-23').length]).toEqual([['2026-11', '2026-12', '2027-01', '2027-02'], 18]);
     const out = chart(m); expect(out).toContain('cv-open'); expect(words(out)).toContain('November 2026: 60');
+    // Figures that stop in September: October and November are finished, so they are gaps.
+    expect([monthOpen('2026-12', '2026-12-23'), monthOpen('2026-11', '2026-12-23'), monthOpen('2026-11', '2026-12-05'), monthOpen('2026-11', '2026-12-04')]).toEqual([true, false, false, true]);
+    expect(['2026-09', '2026-11', '2026-12'].map((m) => whyNone(m, '2026-12-23'))).toEqual(['not held in full', 'not held in full', 'not finished yet']); expect(src('app/console/charts.tsx')).toContain('whyNone(m, today)'); expect(src('app/console/charts.tsx')).not.toContain('not finished yet');
+    const old = monthByMonth([S('a', { rows: ALL.filter((r) => r.date < '2026-10-01') })], NOW).each.a.months, stopped = draw(h(TrendChart, { months: old, figure: 'calls', name: 'Calls', today: '2026-12-23', joins: [], across: 'x', bands: [] }));
+    const wide = (html: string) => Number(html.match(/class="cv-open"[^>]* width="([\d.]+)"/)![1]); expect(old).toHaveLength(15); expect(wide(stopped)).toBeCloseTo(wide(out), 5);
     // 17 months and one unfinished: the line stops at November.
     expect(out.match(/class="cv-line cv-draw"[^>]* d="([^"]+)"/)![1].match(/[ML]/g)).toHaveLength(17);
   });
@@ -152,9 +159,12 @@ describe('dark mode, colour and the notice', () => {
   it('is the console\'s alone, with the black logo on a white strip', () => {
     expect(css).not.toContain('prefers-color-scheme'); expect(client).not.toContain('matchMedia');
     const dark = css.split('\n').filter((l) => l.includes('data-console="dark"')); expect(dark.length).toBeGreaterThan(4);
+    // Nothing dark reaches another page: every dark rule is inside the console, except the page behind it, which only the console's switch turns on.
+    for (const l of dark) for (const one of l.slice(0, l.indexOf('{')).split(',')) expect(one.trim(), l).toMatch(/^html\[data-brand="stellar"\]\[data-console="dark"\]( body| \.sl-console.*)?$/);
+    expect(dark.filter((l) => !l.includes('.sl-console')).every((l) => /\{ background: #161616 !important; \}$/.test(l))).toBe(true);
     expect(dark.some((l) => l.includes('.sl-console .sl-header { background: #FFFFFF'))).toBe(true); expect(client).toContain('className="sl-console"'); expect(client).not.toContain('tone="white"');
     // Only the console's own page sets it, and it is taken off again on the way out. Light until somebody chooses.
-    expect(client).toContain("useState('light')"); expect(client).toContain('delete document.documentElement.dataset.console');
+    expect(client).toContain("useState<Colours>('light')"); expect(client).toContain('delete document.documentElement.dataset.console');
     for (const f of ['app/layout.tsx', 'components/stellar/ui.tsx']) expect(src(f)).not.toContain('dataset.console');
   });
   it('the approved line is in the privacy notice, in the app and the static page, and not the terms', () => {
@@ -167,12 +177,12 @@ describe('dark mode, colour and the notice', () => {
 describe('what a score could reach', () => {
   const NAMES = { description: [15, 15], hours: [12, 12], services: [0, 12], categories: [0, 8], photos: [10, 10], recentPhotos: [0, 5], reviews: [4, 8], phone: [5, 5], website: [5, 5], attributes: [5, 5], serviceArea: [5, 5], posts: [0, 5], specialHours: [3, 3], googleUpdates: [0, 2] } as Record<string, number[]>;
   const snap = (o: Record<string, number[]> = {}, detail = '63/73 replied') => { const all = { ...NAMES, ...o }; return { measured_at: '2026-12-22T10:00:00Z', total: Object.values(all).reduce((n, [x]) => n + x, 0), checks: Object.entries(all).map(([key, [score, max]]) => ({ key, score, max, detail: key === 'reviews' ? detail : '' })) }; };
-  it('adds the points for jobs we can do, and no others: 64 could reach 93', () => {
-    expect(couldReach(snap(), 64)).toEqual({ score: 93, measuredOn: '2026-12-22', gains: [{ key: 'services', label: 'Services listed', points: 12 }, { key: 'categories', label: 'More categories', points: 8 }, { key: 'posts', label: 'A post in the last 30 days', points: 5 }, { key: 'reviews', label: 'A reply to every review', points: 4 }] });
+  it('adds the points for jobs we can do, and no others: 64 could reach 89, with replies kept apart', () => {
+    expect(couldReach(snap(), 64)).toEqual({ score: 89, measuredOn: '2026-12-22', replyPoints: 4, gains: [{ key: 'services', label: 'Services listed', points: 12 }, { key: 'categories', label: 'More categories', points: 8 }, { key: 'posts', label: 'A post in the last 30 days', points: 5 }] });
     // Photos, hours, website, extra details: the shop's own. Not counted.
-    expect(couldReach(snap({ photos: [0, 10], hours: [0, 12], website: [0, 5], attributes: [0, 5] }), 32)!.score).toBe(61);
-    expect(couldReach(snap({ services: [12, 12], categories: [8, 8], posts: [5, 5], reviews: [8, 8] }), 93)).toMatchObject({ score: 93, gains: [] });
-    expect(couldReach(snap({}, 'No reviews yet'), 64)!.gains.map((g) => g.key)).not.toContain('reviews');
+    expect(couldReach(snap({ photos: [0, 10], hours: [0, 12], website: [0, 5], attributes: [0, 5] }), 32)!.score).toBe(57);
+    expect(couldReach(snap({ services: [12, 12], categories: [8, 8], posts: [5, 5], reviews: [8, 8] }), 93)).toMatchObject({ score: 93, gains: [], replyPoints: 0 });
+    expect(couldReach(snap({}, 'No reviews yet'), 64)!.replyPoints).toBe(0);
   });
   it('is not worked out when the checks are missing, or are not the score on the page', () => {
     expect([couldReach(null, 64), couldReach({ ...snap(), checks: [] }, 64), couldReach(snap(), 70), couldReach(snap(), null), couldReach({ ...snap(), total: 60 }, 60), couldReach({ ...snap(), total: 60 }, 64)]).toEqual([null, null, null, null, null, null]);
@@ -180,7 +190,8 @@ describe('what a score could reach', () => {
   it('uses the names and points of the real scoring rules', () => {
     const audit = scoreProfile({ location: {}, attributes: {}, media: {}, reviews: { reviews: [{ starRating: 'FIVE' }] }, posts: {}, googleUpdated: null });
     const r = couldReach(snapshotRow('p', 't', audit, 'connect') as any, audit.score)!;
-    expect(r.gains.map((g) => [g.key, g.points]).sort()).toEqual([['categories', 8], ['description', 15], ['posts', 5], ['reviews', 8], ['services', 12]]);
+    expect(r.gains.map((g) => [g.key, g.points]).sort()).toEqual([['categories', 8], ['description', 15], ['posts', 5], ['services', 12]]);
+    expect(r.replyPoints).toBe(8);
   });
 });
 
@@ -200,8 +211,8 @@ describe('before and after', () => {
     expect(early).toContain('Its first four full weeks with us can be shown from 23 January 2027.'); expect(early).not.toContain('All since it joined');
   });
   it('could reach says it is not a forecast, and promises nothing', () => {
-    const t = opened({ reach: { score: 93, measuredOn: '2026-12-22', gains: [{ key: 'services', label: 'Services listed', points: 12 }, { key: 'reviews', label: 'A reply to every review', points: 4 }] } });
-    expect(t).toContain('Could reach With the jobs we can do for it 93 +12 Services listed +4 A reply to every review'); expect(t).toContain('It is not a forecast, and says nothing about calls or customers.'); expect(t).toContain('The shop answers any review below four stars itself.');
+    const t = opened({ reach: { score: 76, measuredOn: '2026-12-22', replyPoints: 4, gains: [{ key: 'services', label: 'Services listed', points: 12 }] } });
+    expect(t).toContain('Could reach With the jobs we can do for it 76 +12 Services listed Replies, not in the total +4 more if every review is answered. We only reply to 4 and 5 star reviews. The shop answers the rest itself.'); expect(t).toContain('It is not a forecast, and says nothing about calls or customers.'); expect(opened({ reach: { score: 64, measuredOn: '2026-12-22', replyPoints: 0, gains: [] } })).not.toContain('Replies, not');
     expect(t).not.toMatch(/will reach|expected|predict|more calls|more customers/i); expect(opened({})).toContain('Not known until the score is next measured.');
   });
 });
@@ -217,5 +228,47 @@ describe('the week at a glance, and ads', () => {
   it('says plainly that dates cannot be typed in here, and how to send them', () => {
     const none = draw(h(Ads, { shops: [] })); expect(none).toContain('id="ads"'); expect(words(none)).toContain('You cannot type these in here yet.'); expect(none).toContain('href="mailto:hello@stellarlocal.co.uk?subject='); expect(words(none)).toContain('No ad dates have been added for any connected shop.');
     const some = words(draw(h(Ads, { shops: [{ retailerId: 'a', name: 'A Shop', participating: true, adStartDate: '2026-10-01', adEndDate: null, adSpend: '£250' }] as any }))); expect(some).toContain('A Shop 1 October 2026 No end date £250');
+  });
+});
+
+describe('rules that had no test', () => {
+  const shop = (id: string, o: any = {}) => ({ retailerId: id, name: id, town: null, participating: false, linkMade: false, linkOpened: false, scoreAtActivation: null, firstPostApprovedAt: null, postWaiting: false, ...o }) as any;
+  const SHOPS = [shop('none'), shop('made', { linkMade: true }), shop('opened', { linkMade: true, linkOpened: true }), shop('in', { linkMade: true, participating: true }), shop('scored', { linkMade: true, participating: true, scoreAtActivation: 50 }), shop('posted', { linkMade: true, participating: true, scoreAtActivation: 50, firstPostApprovedAt: 'x' })];
+  const home = (o: any = {}, months: any = null, posts = true, links = true) => draw(h(Overview, { data: { shops: SHOPS, rollout: rolloutStrip(SHOPS, posts, links), linksKnown: links, figuresUnread: 0, starting: null, needsCall: [], week: whatHappened([], NOW), ...o }, months } as any));
+  const dots = (html: string) => (html.match(/<div class="cv-dots".*?<\/div>/)![0].match(/class="cv-(s|unk)[^"]*"/g) || []).map((c) => c.slice(7, -1));
+  it('ads are only shaded for shops in the total', () => {
+    const m = monthByMonth([S('a'), S('b', { adStart: '2026-10-01', rows: ALL.filter((r) => r.date !== '2026-05-05') })], NOW);
+    expect([m.shops, m.connected, m.ads]).toEqual([1, 2, []]); expect(m.each.b.ad).not.toBeNull();
+  });
+  it('the ad words claim no cause', () => {
+    expect([adLabel(1, 1), adLabel(2, 5)]).toEqual(['While ads ran', 'While ads ran for 2 of 5 shops']);
+    expect(words(home({}, monthByMonth([S('a', { adStart: '2026-10-01' })], NOW)))).toContain('The shading shows when ads ran. It does not show what they did.');
+  });
+  it('the summary arrows follow the four-week rule', () => { expect(client()).toContain('settled={s.totals.settled}'); });
+  const client = () => src('app/console/console-client.tsx');
+  it('each step lists the shops it counts', () => {
+    for (const step of rolloutStrip(SHOPS, true, true)) expect([step.key, SHOPS.filter(REACHED[step.key]).length]).toEqual([step.key, step.count]);
+    expect(SHOPS.filter(REACHED.opened).map((s) => s.name)).toEqual(['opened', 'in', 'scored', 'posted']); expect(SHOPS.filter(REACHED.score).map((s) => s.name)).toEqual(['scored', 'posted']);
+  });
+  it('dots when the links cannot be read, and an unread step cannot be pressed', () => {
+    expect(dots(home())).toEqual(['cv-s5', 'cv-s4', 'cv-s3', 'cv-s2', 'cv-s1', 'cv-s0']); expect(home()).not.toMatch(/disabled=""|cv-unsure/);
+    const html = home({}, null, true, false); expect(dots(html)).toEqual(['cv-s5', 'cv-s4', 'cv-s3', 'cv-unknown', 'cv-unknown', 'cv-unknown']);
+    expect((html.match(/<button[^>]*disabled=""[^>]*><b>n\/a<\/b>/g) || []).length).toBe(2); expect((html.match(/<b>n\/a<\/b>/g) || []).length).toBe(2);
+  });
+  it('dots when approved posts cannot be read say they may have got further', () => {
+    const blind = SHOPS.map((s) => ({ ...s, firstPostApprovedAt: null })), html = home({ shops: blind, rollout: rolloutStrip(blind, false, true) });
+    expect(dots(html)).toEqual(['cv-s4 cv-unsure', 'cv-s4 cv-unsure', 'cv-s3 cv-unsure', 'cv-s2', 'cv-s1', 'cv-s0']); expect(words(html)).toContain('Approved posts could not be read just now. A dot with a dashed ring may have got further than its shade shows.');
+  });
+  it('the colour choice is remembered, and light without one', () => {
+    const kept = new Map<string, string>(), store = () => ({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } }), broken = () => { throw new Error('no storage'); };
+    expect(savedColours(store)).toBe('light'); saveColours(store, 'dark'); expect(savedColours(store)).toBe('dark'); saveColours(store, 'light'); expect(savedColours(store)).toBe('light');
+    expect(savedColours(broken)).toBe('light'); expect(() => saveColours(broken, 'dark')).not.toThrow();
+    expect(client()).toContain('setTheme(savedColours(() => localStorage))'); expect(client()).toContain('saveColours(() => localStorage, c)');
+  });
+  it('links to the ad section look like links, and the notice says which jobs are missing', () => {
+    for (const f of ['app/console/overview.tsx', 'app/console/shops.tsx']) { expect(src(f)).toContain('className="sl-link" href="#ads"'); expect(src(f)).not.toContain('<a href="#ads"'); }
+    const line = 'your score, how it changes over time, and which jobs on your listing are still to be done (for example, services not listed or reviews without a reply)';
+    for (const doc of [STELLAR_PRIVACY, STELLAR_TERMS]) expect(doc.sections.some((s) => s.list?.includes(line))).toBe(true);
+    for (const f of ['privacy', 'terms']) expect(src(`stellar-site/${f}/index.html`)).toContain(`<li>${line}</li>`);
   });
 });

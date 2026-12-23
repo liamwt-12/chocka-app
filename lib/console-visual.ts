@@ -5,6 +5,7 @@
  * NOTHING HERE MAKES A FIGURE UP. A month that is not held in full is a gap, never a
  * nought and never a guess. An arrow says which way a figure moved, not why.
  */
+import { REPORTING_LAG_DAYS } from './metrics';
 import { movedEnough, percentOf, MIN_BASE_ACTIONS } from './year-on-year';
 import type { RolloutShop } from './console-rollout';
 
@@ -66,6 +67,15 @@ export function axisMonths(first: string, today: string): string[] {
   for (let key = first; key <= today.slice(0, 7) && out.length < 40; ) { out.push(key); m++; if (m > 12) { m = 1; y++; } key = `${y}-${String(m).padStart(2, '0')}`; }
   return out;
 }
+
+/** A month that is still running, or that Google has not finished revising. A later gap in a finished month is a gap, not "not finished". */
+export function monthOpen(month: string, today: string): boolean {
+  const end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0 + REPORTING_LAG_DAYS)).toISOString().slice(0, 10);
+  return end > today;
+}
+
+/** Why a month has no figure. */
+export const whyNone = (month: string, today: string) => (monthOpen(month, today) ? 'not finished yet' : 'not held in full');
 
 /** Where a day falls, in months from the left edge. Null when it is off the chart. */
 export function placeOf(day: string, axis: string[]): number | null {

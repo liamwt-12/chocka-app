@@ -56,7 +56,7 @@ function More({ count, children }: { count: number; children: React.ReactNode })
 }
 
 /** Which shops have reached each step: the same tests as the counts (lib/console-rollout.ts). */
-const REACHED: Record<string, (s: ConsoleShop) => boolean> = {
+export const REACHED: Record<string, (s: ConsoleShop) => boolean> = {
   list: () => true, links: (s) => s.linkMade, opened: (s) => s.linkOpened || (s.linkMade && s.participating), connected: (s) => s.participating,
   score: (s) => s.participating && s.scoreAtActivation !== null, post: (s) => s.participating && !!s.firstPostApprovedAt,
 };
@@ -66,12 +66,15 @@ function Dots({ data }: { data: ConsoleData }) {
   const dots = data.shops.map((s) => ({ s, stage: stageOf(s, data.linksKnown) })).sort((a, b) => (b.stage ?? -1) - (a.stage ?? -1));
   const chosen = data.rollout.find((r) => r.key === open), list = open ? data.shops.filter(REACHED[open]) : [];
   const connected = data.shops.filter((s) => s.participating).length;
+  // Approved posts could not be read: a connected shop has got at least as far as its shade, and may have got further.
+  const postsUnread = data.rollout.some((r) => r.key === 'post' && r.count === null), unsure = (s: ConsoleShop) => postsUnread && s.participating && !s.firstPostApprovedAt;
   return (
     <section className="sl-section">
       <h2 className="sl-h2">How far the shops have got</h2>
       <p className="sl-p sl-muted" style={{ marginTop: 8 }}>One dot for each shop on the list. Its shade is the furthest step it has reached, matched to the steps below. Press a step to see its shops.</p>
-      <div className="cv-dots" role="img" aria-label={`${num(data.shops.length)} dots, one for each shop. ${num(connected)} connected.`}>{dots.map(({ s, stage }) => <i key={s.retailerId} title={`${s.name}${s.town ? `, ${s.town}` : ''}`} className={`${stage === null ? 'cv-unknown' : `cv-s${stage}`}${open && !REACHED[open](s) ? ' cv-dim' : ''}`} />)}</div>
+      <div className="cv-dots" role="img" aria-label={`${num(data.shops.length)} dots, one for each shop. ${num(connected)} connected.`}>{dots.map(({ s, stage }) => <i key={s.retailerId} title={`${s.name}${s.town ? `, ${s.town}` : ''}`} className={`${stage === null ? 'cv-unknown' : `cv-s${stage}`}${unsure(s) ? ' cv-unsure' : ''}${open && !REACHED[open](s) ? ' cv-dim' : ''}`} />)}</div>
       {!data.linksKnown && <p className="sl-p sl-muted" style={{ marginTop: 12 }}>The links could not be read just now. A dashed dot is a shop that has not joined, at a step we cannot say.</p>}
+      {dots.some(({ s }) => unsure(s)) && <p className="sl-p sl-muted" style={{ marginTop: 12 }}>Approved posts could not be read just now. A dot with a dashed ring may have got further than its shade shows.</p>}
       <ul className="cv-stepkey">{data.rollout.map((r, i) => (
         <li key={r.key}><button type="button" className="cv-step" aria-expanded={open === r.key} aria-controls="cv-step-list" disabled={r.count === null} onClick={() => setOpen(open === r.key ? '' : r.key)}>
           <b>{r.count === null ? 'n/a' : num(r.count)}</b><span><i className={`cv-swatch cv-s${i}`} aria-hidden="true" />{r.label}</span>{r.note && <span className="sl-muted">{r.note}</span>}
@@ -128,7 +131,7 @@ function Trends({ months }: { months: MonthByMonth | 'failed' | null }) {
       <div>
         <TrendChart key={figure} months={old} figure={figure} name={name} today={months.today} joins={months.joins} across={across} bands={months.ads.map((b) => ({ ...b, label: adLabel(b.shops, months.shops) }))} />
         {smallNumbers(old.map((m) => valueOf(m, figure))) && <p className="sl-p sl-muted" style={{ marginTop: 8 }}>These are small numbers: one busy week can move the line.</p>}
-        <p className="sl-p sl-muted" style={{ marginTop: 8 }}>{last === 0 ? 'We do not hold last year in full for all of these shops yet, so there is no dashed line.' : last < old.length ? `Last year is drawn for the ${last} ${last === 1 ? 'month' : 'months'} where we hold it in full for all of these shops.` : ''} {months.ads.length ? 'The shading shows when ads ran. It does not show what they did.' : 'No ad dates have been entered for these shops. Once they are, the time the ads ran is shaded here.'} <a href="#ads">How to add ad dates</a></p>
+        <p className="sl-p sl-muted" style={{ marginTop: 8 }}>{last === 0 ? 'We do not hold last year in full for all of these shops yet, so there is no dashed line.' : last < old.length ? `Last year is drawn for the ${last} ${last === 1 ? 'month' : 'months'} where we hold it in full for all of these shops.` : ''} {months.ads.length ? 'The shading shows when ads ran. It does not show what they did.' : 'No ad dates have been entered for these shops. Once they are, the time the ads ran is shaded here.'} <a className="sl-link" href="#ads">How to add ad dates</a></p>
       </div>
     </div>
     <MonthsTable months={months} />

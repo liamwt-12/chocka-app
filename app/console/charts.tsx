@@ -6,7 +6,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Sums, MonthLine } from '@/lib/console-figures';
-import { axisMonths, bandPlace, placeOf, scaleFor, WAY_WORDS, type Way } from '@/lib/console-visual';
+import { axisMonths, bandPlace, monthOpen, placeOf, whyNone, scaleFor, WAY_WORDS, type Way } from '@/lib/console-visual';
 
 export const num = (n: number) => n.toLocaleString('en-GB');
 export type Figure = keyof Sums | 'actions';
@@ -69,7 +69,7 @@ export function TrendChart({ months, figure, name, today, joins, bands, across }
   const X = (place: number) => L + place * slot, Y = (v: number) => T + (1 - v / top) * (H - T - B);
   const pts = (of: (m: string) => number | null) => axis.map((m, i) => { const v = of(m); return v === null ? null : [X(i + 0.5), Y(v)] as [number, number]; });
   const now = pts(value), then = pts(last), every = Math.max(1, Math.ceil(64 / slot));
-  const newest = axis.indexOf(months[months.length - 1].month), open = axis.slice(newest + 1);
+  const newest = axis.indexOf(months[months.length - 1].month), open = axis.filter((k) => monthOpen(k, today));
   const shown = Math.min(at ?? newest, axis.length - 1), m = axis[shown], v = value(m), ly = last(m);
   const days = Array.from(new Set(joins)).sort(), marks = days.map((d) => placeOf(d, axis)).filter((p): p is number => p !== null), first = marks.length && placeOf(days[0], axis) !== null ? marks[0] : null;
   const drawn = bands.map((b) => ({ ...b, place: bandPlace(b, axis) })).filter((b) => b.place);
@@ -87,7 +87,7 @@ export function TrendChart({ months, figure, name, today, joins, bands, across }
         onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setAt(Math.max(0, Math.min(axis.length - 1, shown + (e.key === 'ArrowLeft' ? -1 : 1)))); } }}>
         <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`} aria-hidden="true" onPointerMove={(e) => pick(e.clientX, e.currentTarget)} onPointerDown={(e) => pick(e.clientX, e.currentTarget)} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setAt(undefined); }}>
           <defs><pattern id={hatch} width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path className="cv-hatch" d="M0 0V8" /></pattern></defs>
-          {open.length > 0 && <rect className="cv-open" x={X(newest + 1)} y={T} width={slot * open.length} height={H - T - B} />}
+          {open.length > 0 && <rect className="cv-open" x={X(axis.length - open.length)} y={T} width={slot * open.length} height={H - T - B} />}
           {drawn.map((b, i) => <g key={i}><rect className="cv-band" x={X(b.place!.from)} y={T} width={Math.max(3, (b.place!.to - b.place!.from) * slot)} height={H - T - B} /><rect fill={`url(#${hatch})`} x={X(b.place!.from)} y={T} width={Math.max(3, (b.place!.to - b.place!.from) * slot)} height={H - T - B} /></g>)}
           {ticks.map((t) => <g key={t}><path className={t ? 'cv-grid' : 'cv-axis'} d={`M${L} ${Y(t)}H${width - R}`} /><text className="cv-text" x={L - 8} y={Y(t) + 5} textAnchor="end">{num(t)}</text></g>)}
           {axis.map((k, i) => ((newest - i) % every === 0 && X(i + 0.5) - 26 >= 0 ? <text key={k} className="cv-text" x={Math.min(X(i + 0.5), width - 26)} y={H - 10} textAnchor="middle">{shortMonth(k)}</text> : null))}
@@ -101,7 +101,7 @@ export function TrendChart({ months, figure, name, today, joins, bands, across }
           {now.map((p, i) => (p && (i === shown || (!now[i - 1] && !now[i + 1])) ? <circle key={i} className="cv-end" cx={p[0]} cy={p[1]} r="5" /> : null))}
         </svg>
       </div>
-      <p className="cv-read" aria-live="polite"><span className="sl-strong">{longMonth(m)}: {v === null ? (m > months[months.length - 1].month ? 'not finished yet' : 'not held in full') : num(v)}</span>{v !== null && <span className="sl-muted">. {ly === null ? 'We do not hold the same month last year in full' : `The same month last year: ${num(ly)}`}</span>}.{inBand.length > 0 && <span className="sl-muted"> {inBand[0].label}.</span>}</p>
+      <p className="cv-read" aria-live="polite"><span className="sl-strong">{longMonth(m)}: {v === null ? whyNone(m, today) : num(v)}</span>{v !== null && <span className="sl-muted">. {ly === null ? 'We do not hold the same month last year in full' : `The same month last year: ${num(ly)}`}</span>}.{inBand.length > 0 && <span className="sl-muted"> {inBand[0].label}.</span>}</p>
       {first !== null && <figcaption className="sl-p sl-muted">{marks.length === 1 ? `Stellar joined on ${dayMonth(days[0])}. Everything before the line is from before joining.` : `The first shop joined on ${dayMonth(days[0])}, and each short line marks another. Everything before the first line is from before any of them joined.`}</figcaption>}
     </figure>
   );

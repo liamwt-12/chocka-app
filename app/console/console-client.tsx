@@ -10,6 +10,7 @@ import { Page, Header, Footer, Btn, Eyebrow, EndMark } from '@/components/stella
 import Overview from './overview';
 import Shops from './shops';
 import { Arrow, ChangeBar } from './charts';
+import { savedColours, saveColours, type Colours } from '@/lib/console-colours';
 import { movedEnough } from '@/lib/year-on-year';
 import { consoleTabs, PATHS, type View } from '@/lib/console-tabs';
 
@@ -22,21 +23,18 @@ function Shell({ view, viewer, onLogout, onView, children }: { view?: View; view
     label, href: PATHS[v], current: view === v,
     onClick: (e: React.MouseEvent) => onView?.(v, e),
   })) : undefined;
-  // Light unless this person has chosen dark here before. The device's own setting is not followed.
-  const [theme, setTheme] = useState('light');
-  useEffect(() => { try { if (localStorage.getItem(THEME) === 'dark') setTheme('dark'); } catch { /* no storage: light */ } }, []);
+  const [theme, setTheme] = useState<Colours>('light');
+  useEffect(() => { setTheme(savedColours(() => localStorage)); }, []);
   useEffect(() => { document.documentElement.dataset.console = theme; return () => { delete document.documentElement.dataset.console; }; }, [theme]);
-  const choose = (t: string) => { setTheme(t); try { localStorage.setItem(THEME, t); } catch { /* it lasts until the page is closed */ } };
+  const choose = (c: Colours) => { setTheme(c); saveColours(() => localStorage, c); };
   return (
     <div className="sl-console"><Page header={<Header logoVariant="endorsed" nav={nav} />} footer={<Footer links={[{ label: 'Privacy', href: '/privacy' }]} note={viewer ? `Signed in as ${viewer}` : undefined} />}>
-      <div className="cv-theme" role="group" aria-label="Page colours">{[['light', 'Light'], ['dark', 'Dark']].map(([t, label]) => <button key={t} type="button" aria-pressed={theme === t} onClick={() => choose(t)}>{label}</button>)}</div>
+      <div className="cv-theme" role="group" aria-label="Page colours">{([['light', 'Light'], ['dark', 'Dark']] as Array<[Colours, string]>).map(([t, label]) => <button key={t} type="button" aria-pressed={theme === t} onClick={() => choose(t)}>{label}</button>)}</div>
       {children}
       {onLogout && <p style={{ marginTop: 24 }}><button type="button" className="sl-link" onClick={onLogout}>Sign out</button></p>}
     </Page></div>
   );
 }
-
-const THEME = 'stellar-console-colours';
 
 type SortKey = 'name' | 'region' | 'rep' | 'state' | 'start' | 'now' | 'move' | 'rating' | 'actions';
 

@@ -381,8 +381,18 @@ describe('where these shops started', () => {
     Object.assign(p, { audit_score: 50, audit_score_after: 54 });
     t.score_snapshots = [{ profile_id: p.id, tenant_id: 't', measured_at: '2026-12-23T08:00:00Z', total: 54, checks: checks(4) }, { profile_id: p.id, tenant_id: 't', measured_at: '2026-12-22T08:00:00Z', total: 50, checks: checks(0) }];
     const d = await load(t), reach = d.shops.filter((s) => s.reach).map((s) => s.reach);
-    expect(reach).toEqual([{ score: 62, measuredOn: '2026-12-23', gains: [{ key: 'services', label: 'Services listed', points: 8 }] }]);
+    expect(reach).toEqual([{ score: 62, measuredOn: '2026-12-23', replyPoints: 0, gains: [{ key: 'services', label: 'Services listed', points: 8 }] }]);
     expect(JSON.stringify(d)).not.toContain('"checks"');
+  });
+  it('every score is read, past the 1,000 the database gives in one answer, or none', async () => {
+    const t = estate(), pa = t.users[0].profiles[0], at = (i: number) => new Date(Date.parse('2026-12-23T08:00:00Z') - i * 3_600_000).toISOString();
+    Object.assign(pa, { audit_score: 50, audit_score_after: null });
+    const checks = [{ key: 'services', score: 0, max: 12, detail: '' }, { key: 'photos', score: 50, max: 88, detail: '' }];
+    t.score_snapshots = [...Array.from({ length: 1176 }, (_, i) => ({ profile_id: 'someone', tenant_id: 't', measured_at: at(i), total: 40, checks: [] })), { profile_id: pa.id, tenant_id: 't', measured_at: at(1200), total: 50, checks }];
+    const d = await load(t); expect(d.shops.filter((s) => s.reach).map((s) => s.reach!.score)).toEqual([62]);
+    const capped = db(t); let pages = 0; const from = capped.from;
+    capped.from = (name: string) => { const q = from(name); if (name === 'score_snapshots') { const then = q.then; q.then = (ok: any, bad: any) => (++pages === 2 ? Promise.resolve({ data: null, error: { message: 'down' } }).then(ok, bad) : then(ok, bad)); } return q; };
+    const half = await loadConsoleData(capped, 't', NOW); expect(pages).toBe(2); expect(half.shops.some((s) => s.reach)).toBe(false); expect(half.trend.every((m: any) => !m.shops)).toBe(true); expect(half.week.partial).toBe(true);
   });
   it('arrows are grey until every shop counted was with us for all of the weeks, on every page', async () => {
     const since = (...on: string[]) => { const t = estate(); t.users.forEach((u: any, i: number) => { u.profiles[0].created_at = `${on[i] ?? on[0]}T09:00:00Z`; }); return load(t); };

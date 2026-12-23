@@ -155,6 +155,17 @@ async function readForAll(ids: string[], ask: (some: string[]) => any): Promise<
   } catch (e: any) { console.error(`[console] a count could not be read: ${String(e?.message).slice(0, 160)}`); return null; }
 }
 
+/** Every score, 1,000 at a time (the most the database gives in one answer). All of them or none: a short list would look like missing scores. */
+async function readScores(page: (from: number, to: number) => Promise<any>): Promise<{ data: any[] | null; error: any }> {
+  const data: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const got = await page(from, from + 999);
+    if (got.error) return { data: null, error: got.error };
+    data.push(...(got.data || []));
+    if (!got.data || got.data.length < 1000) return { data, error: null };
+  }
+}
+
 /** A shop's latest 200 changes, newest first. */
 const latest200 = (rows: any[]) => [...rows].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 200);
 
@@ -182,7 +193,8 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
   const months12 = lastMonths(12, now);
   const extras = Promise.all([
     // The network score by month: joined shops' measurements (score_snapshots), the last 12 months.
-    limit(() => db.from('score_snapshots').select('profile_id, measured_at, total, checks').eq('tenant_id', tenantId).gte('measured_at', `${months12[0]}T00:00:00Z`)) as Promise<any>,
+    readScores((from, to) => limit(() => db.from('score_snapshots').select('profile_id, measured_at, total, checks').eq('tenant_id', tenantId).gte('measured_at', `${months12[0]}T00:00:00Z`)
+      .order('measured_at', { ascending: false }).order('id', { ascending: true }).range(from, to)) as Promise<any>),
     (limit(() => db.from('review_request_sends').select('retailer_id').eq('tenant_id', tenantId).gte('sent_at', new Date(now.getTime() - 180 * 86_400_000).toISOString())) as Promise<any>)
       .catch((e: any) => { console.error('[console] review request totals left out:', e?.message || e); return { data: [] }; }),
     campaignsEnabled() ? listCampaignsWithEffect(db, tenantId, now) : null,

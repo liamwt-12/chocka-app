@@ -37,7 +37,7 @@ export function Panel({ shop, trend, today, months }: { shop: ConsoleShop; trend
           {!shop.reach ? <p className="sl-muted">Not known until the score is next measured.</p> : <>
             <ScoreRing score={shop.reach.score} from={shop.latestScore ?? undefined} />
             {shop.reach.gains.length === 0 ? <p>There is nothing left on the score that we can do for it.</p> : <ul className="cv-gains">{shop.reach.gains.map((g) => <li key={g.key}><b>+{g.points}</b> {g.label}</li>)}</ul>}
-            {shop.reach.gains.some((g) => g.key === 'reviews') && <p className="sl-muted">The shop answers any review below four stars itself.</p>}
+            {shop.reach.replyPoints > 0 && <div className="cv-apart"><p className="sl-strong">Replies, not in the total</p><p>+{shop.reach.replyPoints} more if every review is answered.</p><p className="sl-muted">We only reply to 4 and 5 star reviews. The shop answers the rest itself.</p></div>}
           </>}
         </section>
       </div>
@@ -49,7 +49,7 @@ export function Panel({ shop, trend, today, months }: { shop: ConsoleShop; trend
         {smallNumbers(trend.months.map((m) => valueOf(m, figure))) && <p className="sl-p sl-muted" style={{ marginTop: 8 }}>These are small numbers: one busy week can move the line.</p>}
       </>}
       <h4 className="sl-h3" style={{ marginTop: 24 }}>Ads</h4>
-      <p className="sl-p">{!shop.adStartDate ? <>No ad dates have been added for this shop. <a href="#ads">How to add them</a></> : shop.adChange ? <><span className="sl-strong">{shop.adChange.label}</span>. {shop.adChange.detail}</> : 'The change while the ads ran could not be worked out just now.'}</p>
+      <p className="sl-p">{!shop.adStartDate ? <>No ad dates have been added for this shop. <a className="sl-link" href="#ads">How to add them</a></> : shop.adChange ? <><span className="sl-strong">{shop.adChange.label}</span>. {shop.adChange.detail}</> : 'The change while the ads ran could not be worked out just now.'}</p>
       <h4 className="sl-h3" style={{ marginTop: 24 }}>What we did, last 30 days</h4>
       <p className="sl-p">{shop.changes || 'No changes to the listing'}. Posts: {shop.postsLast30 ?? 'n/a'}. Replies to reviews: {shop.repliesLast30 ?? 'n/a'}.</p>
     </div>

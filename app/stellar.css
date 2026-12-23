@@ -303,7 +303,7 @@ html[data-brand="stellar"] .sl-sent-mark { display: inline-flex; align-items: ce
    the device's setting is not followed. */
 .sl-console {
   --cv-now: #000000; --cv-last: #6b6d6e; --cv-band: #FFDFA4; --cv-hatch: #b98a2c; --cv-open: #f1f2f2; --cv-track: #e6e7e8; --cv-grid: #e7e7e7; --cv-axis: #8a8a8a;
-  --cv-1: #D1D3D4; --cv-2: #a3a5a6; --cv-3: #747677; --cv-4: #444545; --cv-5: #000000; --cv-none: #767676;
+  --cv-1: #D1D3D4; --cv-2: #8c8e8f; --cv-3: #666869; --cv-4: #3d3e3e; --cv-5: #000000; --cv-none: #767676;
 }
 .cv-chart { margin: var(--sl-s4) 0 0; }
 .cv-key { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; padding: 0; font-size: var(--sl-t-small); }
@@ -340,6 +340,7 @@ html[data-brand="stellar"] .sl-sent-mark { display: inline-flex; align-items: ce
 .cv-step:hover { border-color: var(--sl-black); } .cv-step[aria-expanded="true"], .cv-step[aria-pressed="true"] { border-color: var(--sl-black); box-shadow: inset 0 0 0 1px var(--sl-black); }
 .cv-step b { font-size: 36px; font-weight: 300; line-height: 1.1; }
 .cv-step span { display: inline-flex; align-items: center; gap: 8px; }
+.cv-dots i.cv-unsure { outline: 1.5px dashed var(--sl-black); outline-offset: 1px; }
 .cv-swatch { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--cv-none); flex: none; }
 
 .cv-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: var(--sl-s5) 0 0; }
@@ -405,6 +406,7 @@ html[data-brand="stellar"][data-console="dark"] .sl-console .sl-end { display: n
 .cv-then h5 { margin: 0; font-size: 20px; font-weight: 700; } .cv-then p { margin: 0; font-size: var(--sl-t-small); }
 .cv-four { margin: 0; } .cv-four > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; padding: 6px 0; border-top: 1px solid var(--sl-grey); }
 .cv-four dd { display: grid; }
+.cv-apart { border-top: 1px dashed var(--cv-axis); padding-top: 10px; display: grid; gap: 4px; }
 .cv-gains { list-style: none; margin: 0; padding: 0; font-size: var(--sl-t-small); } .cv-gains li { padding: 6px 0; border-top: 1px solid var(--sl-grey); } .cv-gains b { display: inline-block; min-width: 36px; }
 .cv-track { display: flex; } .cv-track .cv-reach { background: repeating-linear-gradient(135deg, var(--cv-axis) 0 2px, transparent 2px 6px); }
 .cv-ring { display: block; margin: 8px 0; } .cv-ring-reach { fill: none; stroke: var(--cv-axis); stroke-width: 10; stroke-dashoffset: 0; opacity: .55; }
