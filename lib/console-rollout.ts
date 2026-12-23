@@ -113,9 +113,11 @@ export function notJoinedCalls(shops: NotJoinedShop[]): CallEntry[] {
 export type EventKind = 'link_made' | 'opened' | 'tried' | 'connected' | 'first_score' | 'post_approved' | 'listing' | 'post' | 'reply';
 /** `shopId` is what is counted; `name` is only what is shown. Two shops can share a name. */
 export interface RolloutEvent { at: string; kind: EventKind; shopId: string; name: string; detail?: string }
-export interface WeekLine { text: string; names: string }
+export interface WeekLine { kind: EventKind; text: string; names: string }
 export interface Week {
   days: Array<{ date: string; label: string; lines: WeekLine[] }>;
+  /** How many different shops each kind of thing happened to, over the seven days. */
+  counts: Partial<Record<EventKind, number>>;
   /** Only when nothing happened: the last thing that did, in the 30 days we look back. */
   last: { label: string; line: WeekLine } | null;
   /** Something could not be read, so the list may be short. */
@@ -155,7 +157,7 @@ function lineFor(kind: EventKind, events: RolloutEvent[]): WeekLine {
   for (const e of events) { if (!byShop.has(e.shopId)) byShop.set(e.shopId, { name: e.name, details: new Set() }); if (e.detail) byShop.get(e.shopId)!.details.add(e.detail); }
   const names = Array.from(byShop.values()).sort((a, b) => a.name.localeCompare(b.name)).map(({ name, details: d }) => (d.size ? `${name} (${Array.from(d).join(', ')})` : name));
   const more = names.length - NAMES_SHOWN;
-  return { text: WORDS[kind](events.length, byShop.size), names: names.slice(0, NAMES_SHOWN).join(', ') + (more > 0 ? ` and ${more} more` : '') };
+  return { kind, text: WORDS[kind](events.length, byShop.size), names: names.slice(0, NAMES_SHOWN).join(', ') + (more > 0 ? ` and ${more} more` : '') };
 }
 
 const byKind = (events: RolloutEvent[]) => ORDER.flatMap((k) => { const of = events.filter((e) => e.kind === k); return of.length ? [lineFor(k, of)] : []; });
@@ -171,7 +173,9 @@ export function whatHappened(events: RolloutEvent[], now: Date, partial = false)
   });
   const top = past[0];
   const last = days.length || !top ? null : { label: dayLabel(top.at), line: lineFor(top.kind, past.filter((e) => e.kind === top.kind && dayOf(e.at) === dayOf(top.at))) };
-  return { days, last, partial };
+  const counts: Week['counts'] = {};
+  for (const kind of ORDER) { const n = new Set(recent.filter((e) => e.kind === kind).map((e) => e.shopId)).size; if (n) counts[kind] = n; }
+  return { days, counts, last, partial };
 }
 
 /** What to call each shop: its name, with the town when another shop on the list has the same name. */
