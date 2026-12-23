@@ -25,6 +25,13 @@ export function leftOut(shops: number, connected: number, period: string, unread
     + (unread > 0 ? ` ${isAre(unread)} left out, because ${unread === 1 ? 'its' : 'their'} figures could not be read just now.` : '');
 }
 
+/** Why there is no four-week total, when some figures could not be read. If the rest have gaps, that is said too: a refresh would not mend it. */
+export function noTotal(unread: number, connected: number): string {
+  const gaps = connected - unread;
+  if (gaps <= 0) return "Google's figures could not be read just now, so there is no total here. Refresh the page to try again.";
+  return `There is no total here. The figures for ${num(unread)} of the ${num(connected)} connected shops could not be read just now, and for the other${gaps === 1 ? '' : ` ${num(gaps)}`} we do not hold every day of these weeks.`;
+}
+
 /** Whose doing these weeks are: said until every shop counted has been with us for all of them. */
 export function startNote(f: FourWeeks): string | null {
   const not = f.joinedAfter + f.joinedDuring;
@@ -80,7 +87,7 @@ export default function Overview({ data, months }: { data: ConsoleData; /** null
       {!f && data.figuresUnread > 0 && (
         <section className="sl-section">
           <h2 className="sl-h2">The latest four weeks</h2>
-          <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Google&apos;s figures {data.figuresUnread < connected ? `for ${num(data.figuresUnread)} of the ${num(connected)} connected shops ` : ''}could not be read just now, so there is no total here. Refresh the page to try again.</p>
+          <p className="sl-p sl-muted" style={{ marginTop: 8 }}>{noTotal(data.figuresUnread, connected)}</p>
         </section>
       )}
 

@@ -193,9 +193,9 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
         <p className="sl-p sl-muted" style={{ marginTop: 12 }}>The four weeks after the ads started against the same four weeks last year (or the four weeks before, where a row says the listing has nothing from last year), set against shops with no ads measured the same way. It shows what changed, not what caused it.</p>
       </section>}
       <section className="sl-section">
-        <h2 className="sl-h2">Shops not live yet: {s.notLive.total}</h2>
+        <h2 className="sl-h2">Shops not live yet: {data.linksKnown ? s.notLive.total : 'n/a'}</h2>
         {s.notLive.total > 0 && <ul className="sl-list" style={{ marginTop: 12 }}>{s.notLive.byReason.map((r: any) => <li key={r.label} className="sl-row" style={{ justifyContent: 'space-between' }}><span>{r.label}</span><span className="sl-strong">{r.count}</span></li>)}</ul>}
-        {!data.linksKnown && <p className="sl-p sl-muted" style={{ marginTop: 12 }}>The links could not be read just now, so shops that have not joined are not in this count.</p>}
+        {!data.linksKnown && <p className="sl-p sl-muted" style={{ marginTop: 12 }}>The links could not be read just now, so shops that have not joined cannot be counted.{s.notLive.total > 0 ? ' These are only the ones we know about.' : ''}</p>}
         <p className="sl-p sl-muted" style={{ marginTop: 16 }}>Contact details, review text, anything about shops&apos; customers, review-request lists and Google logins are never shown in this console.</p>
         <EndMark />
       </section>
