@@ -15,7 +15,9 @@
  * or what happened next; none of that is here.
  */
 import { lastReportableDate, loadMetricRows, type MetricRow, type MetricsDb } from './metrics';
-import { MIN_DAYS_IN_MONTH } from './network-summary';
+
+/** A shop's month only counts as complete with at least this many days of figures. (The console asks for every day: lib/network-summary.ts, lib/console-figures.ts.) */
+export const MIN_DAYS_IN_MONTH = 20;
 
 /** Below this many views in a month, "actions per 100 views" is too noisy to show. */
 export const MIN_VIEWS_FOR_RATIO = 100;

@@ -10,7 +10,7 @@ import { Page, Header, Footer, Btn, Eyebrow, EndMark } from '@/components/stella
 import Overview from './overview';
 import { consoleTabs, PATHS, type View } from '@/lib/console-tabs';
 
-const STATE: Record<string, string> = { live: 'Live', connected_not_live: 'Connected, not live', invited: 'Invited', invite_expired: 'Link expired', not_invited: 'Not invited' };
+const STATE: Record<string, string> = { live: 'Live', connected_not_live: 'Connected, not live', invited: 'Invited', invite_expired: 'Link expired', not_invited: 'Not invited', unknown: 'Not known' };
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? 'n/a' : `${n > 0 ? '+' : ''}${n}%`);
 const num = (n: number | null | undefined) => (n === null || n === undefined ? 'n/a' : n.toLocaleString('en-GB'));
 
@@ -124,7 +124,8 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
   if (!data) return <Shell><section className="sl-section"><p className="sl-p sl-muted" aria-live="polite">One moment…</p></section></Shell>;
 
   const s = data.summary;
-  const notRanked = `No shop can be ranked yet: each needs four full weeks since joining, and figures from the same weeks last year.${data.league.earliest ? ` The earliest is ${new Date(`${data.league.earliest}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.` : ''}`;
+  const unread: number = data.figuresUnread, connected = data.shops.filter((x: any) => x.participating).length;
+  const notRanked = unread > 0 && unread === connected ? 'Google\'s figures could not be read just now, so no shop can be ranked. Refresh the page to try again.' : `No shop can be ranked yet: each needs four full weeks since joining, and figures from the same weeks last year.${data.league.earliest ? ` The earliest is ${new Date(`${data.league.earliest}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.` : ''}${unread > 0 ? ` The figures for ${unread} ${unread === 1 ? 'shop' : 'shops'} could not be read just now.` : ''}`;
   const th = (label: string, key: SortKey) => (
     <th scope="col" aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
       <button type="button" className="sl-th-btn" onClick={() => setSort({ key, dir: sort.key === key ? (sort.dir === 1 ? -1 : 1) : (key === 'name' || key === 'region' || key === 'rep' || key === 'state' ? 1 : -1) })}>{label}{sort.key === key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}</button>
@@ -174,7 +175,7 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
         <div>
           <h2 className="sl-h2">Against the same weeks last year</h2>
           <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Customer actions (calls, website clicks, direction requests) in the latest four weeks, against each shop&apos;s own figures for the same four weeks a year ago.</p>
-          <ul className="sl-list" style={{ marginTop: 12 }}>{[['Rising', s.improvement.rising], ['Steady', s.improvement.steady], ['Falling', s.improvement.falling], ['Too early, or no figures from last year', s.improvement.tooEarly]].map(([l, n]: any) => <li key={l} className="sl-row" style={{ justifyContent: 'space-between' }}><span>{l}</span><span className="sl-strong">{n} shop{n === 1 ? '' : 's'}</span></li>)}</ul>
+          <ul className="sl-list" style={{ marginTop: 12 }}>{[['Rising', s.improvement.rising], ['Steady', s.improvement.steady], ['Falling', s.improvement.falling], ['Too early, or no figures from last year', s.improvement.tooEarly], ...(s.improvement.unread ? [['Figures could not be read just now', s.improvement.unread]] : [])].map(([l, n]: any) => <li key={l} className="sl-row" style={{ justifyContent: 'space-between' }}><span>{l}</span><span className="sl-strong">{n} shop{n === 1 ? '' : 's'}</span></li>)}</ul>
           {s.improvement.medianActionsChange !== null && <p className="sl-p" style={{ marginTop: 8 }}>The middle shop is at <strong>{pct(s.improvement.medianActionsChange)}</strong>.</p>}
         </div>
         <div>
@@ -194,6 +195,7 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
       <section className="sl-section">
         <h2 className="sl-h2">Shops not live yet: {s.notLive.total}</h2>
         {s.notLive.total > 0 && <ul className="sl-list" style={{ marginTop: 12 }}>{s.notLive.byReason.map((r: any) => <li key={r.label} className="sl-row" style={{ justifyContent: 'space-between' }}><span>{r.label}</span><span className="sl-strong">{r.count}</span></li>)}</ul>}
+        {!data.linksKnown && <p className="sl-p sl-muted" style={{ marginTop: 12 }}>The links could not be read just now, so shops that have not joined are not in this count.</p>}
         <p className="sl-p sl-muted" style={{ marginTop: 16 }}>Contact details, review text, anything about shops&apos; customers, review-request lists and Google logins are never shown in this console.</p>
         <EndMark />
       </section>
@@ -278,7 +280,7 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
               <td>{x.scoreAtActivation ?? ''}</td><td>{x.latestScore ?? ''}</td>
               <td>{x.scoreMovement === null ? '' : `${x.scoreMovement > 0 ? '+' : ''}${x.scoreMovement}`}</td>
               <td>{x.rating === null ? '' : `${x.rating.toFixed(1)} (${x.reviewCount ?? 0})`}</td><td>{x.actionsChange === null ? (x.improvement || '') : pct(x.actionsChange)}</td>
-              <td>{x.linkOpenedAt ? new Date(x.linkOpenedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}</td>
+              <td>{x.linkOpenedAt ? new Date(x.linkOpenedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : data.linksKnown ? '' : 'n/a'}</td>
               {(['calls', 'directions', 'websiteClicks'] as const).map((k) => <td key={k}>{x.split ? <>{x.split[k].toLocaleString('en-GB')}{x.split.lastYear ? <><br /><span className="sl-muted">last year {x.split.lastYear[k].toLocaleString('en-GB')}</span></> : null}</> : ''}</td>)}
               <td>{x.changes || ''}</td>
               <td>{x.postsLast30 ?? ''}</td><td>{x.repliesLast30 ?? ''}</td>
@@ -288,7 +290,7 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
           ))}</tbody>
         </table></div>
         {noLink.length > 0 && <details style={{ marginTop: 24 }}>
-          <summary className="sl-link" style={{ cursor: 'pointer' }}>{noLink.length} {noLink.length === 1 ? 'shop has' : 'shops have'} no link yet</summary>
+          <summary className="sl-link" style={{ cursor: 'pointer' }}>{noLink.length} {noLink.length === 1 ? 'shop has' : 'shops have'} {data.linksKnown ? 'no link yet' : 'not joined (their links could not be read just now)'}</summary>
           <div className="sl-table-wrap"><table className="sl-table">
             <thead><tr><th scope="col">Shop</th>{hasRegion && <th scope="col">Region</th>}<th scope="col">Rep</th></tr></thead>
             <tbody>{noLink.map((x: any) => <tr key={x.retailerId}><th scope="row">{x.name}{x.town ? <span className="sl-muted">, {x.town}</span> : null}</th>{hasRegion && <td>{x.region || ''}</td>}<td>{x.rep || ''}</td></tr>)}</tbody>

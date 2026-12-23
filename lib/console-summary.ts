@@ -21,12 +21,12 @@ export function consoleSummaryEmail(d: ConsoleData, opts: { consoleUrl: string; 
   const now = trend[trend.length - 1];
   const prev = trend.length > 1 ? trend[trend.length - 2] : null;
   const headline = [
-    `${shops(s.shops.live)} live, ${n(s.shops.connectedNotLive)} connected and not live yet, ${n(s.shops.invited)} invited.`,
+    `${shops(s.shops.live)} live, ${n(s.shops.connectedNotLive)} connected and not live yet, ${s.shops.invited === null ? 'and the links could not be read' : `${n(s.shops.invited)} invited`}.`,
     now ? `Average score of joined shops: ${now.average} out of 100 across ${now.shops} shop${now.shops === 1 ? '' : 's'}${prev && prev.average !== null ? `, ${prev.average} the month before` : ''}.` : 'No joined shop has been scored yet.',
     s.reviews.rating !== null ? `Network rating: ${s.reviews.rating} from ${n(s.reviews.totalReviews || 0)} reviews across ${shops(s.reviews.ratedShops)}.` : '',
   ].filter(Boolean);
   const totals = s.totals.lines.map((l) => `${l.label}: ${n(l.thisMonth)}${l.before !== null && l.sameShopsThisMonth !== null ? ` (the same shops: ${n(l.sameShopsThisMonth)}, against ${n(l.before)} in ${s.totals.beforeLabel})` : ''}.`);
-  const movement = `Against their own start: ${s.improvement.rising} rising, ${s.improvement.steady} steady, ${s.improvement.falling} falling, ${s.improvement.tooEarly} too early to say.`;
+  const movement = `Against their own start: ${s.improvement.rising} rising, ${s.improvement.steady} steady, ${s.improvement.falling} falling, ${s.improvement.tooEarly} too early to say${s.improvement.unread ? `, ${s.improvement.unread} could not be read` : ''}.`;
   const calls = d.needsCall.slice(0, 10).map((c) => `${c.name}${c.town ? `, ${c.town}` : ''}${c.rep ? ` (${c.rep})` : ''}: ${c.reasons.join('; ')}`);
   const latest = d.campaigns?.[0];
   const campaign = latest?.result.network ? [`${latest.row.name} (${latest.row.start_date} to ${latest.row.end_date}):`, ...latest.result.network.lines.slice(0, 4), latest.result.caveat] : [];
@@ -35,7 +35,7 @@ export function consoleSummaryEmail(d: ConsoleData, opts: { consoleUrl: string; 
     ['Headline', headline],
     [`Google's figures for ${month}`, [...totals, s.totals.note].filter(Boolean)],
     ['Movement', [movement]],
-    [`Who needs a call (${d.needsCall.length})`, calls.length ? calls : ['Nobody this month.']],
+    [`Who needs a call (${d.needsCall.length})`, [...calls, ...(d.linksKnown === false ? ['The links could not be read, so shops that have not joined may be missing.'] : calls.length ? [] : ['Nobody this month.'])]],
     ...(campaign.length ? [['The latest campaign', campaign] as [string, string[]]] : []),
   ];
   const text = [

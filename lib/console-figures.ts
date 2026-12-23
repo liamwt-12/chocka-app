@@ -25,6 +25,8 @@ export interface FourWeeks {
   from: string; to: string; lastYearFrom: string; lastYearTo: string;
   /** Shops counted, of all those connected. */
   shops: number; connected: number;
+  /** Of those left out: shops whose figures could not be read just now, which is not the same as days we do not hold. */
+  unread: number;
   total: Sums;
   /** The shops that also have every day of the same weeks last year: both sums are across the same shops. */
   compared: { shops: number; now: Sums; lastYear: Sums } | null;
@@ -49,7 +51,7 @@ export function fourWeeks(shops: Array<{ joinedOn: string; rows: MetricRow[] | n
   const both = counted.filter((s) => s.lastYear);
   return {
     from: w.recentFrom, to: w.recentTo, lastYearFrom: w.lastYearFrom, lastYearTo: w.lastYearTo,
-    shops: counted.length, connected: shops.length, total: add(counted.map((s) => s.now)),
+    shops: counted.length, connected: shops.length, unread: shops.filter((s) => !s.rows).length, total: add(counted.map((s) => s.now)),
     compared: both.length ? { shops: both.length, now: add(both.map((s) => s.now)), lastYear: add(both.map((s) => s.lastYear!)) } : null,
     joinedAfter: counted.filter((s) => s.joinedOn > w.recentTo).length,
     joinedDuring: counted.filter((s) => s.joinedOn > w.recentFrom && s.joinedOn <= w.recentTo).length,

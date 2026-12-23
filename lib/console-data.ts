@@ -14,8 +14,9 @@
  * about a shop's customers, and any score for a shop that has not joined.
  */
 import { scoreTrend, lastMonths, whoNeedsACall, type TrendMonth, type CallEntry } from './console-extra';
-import { rolloutStrip, notJoinedCalls, whatHappened, listingEvents, TRIED_WORDS, LOOK_BACK_DAYS, type RolloutStep, type RolloutEvent, type Week } from './console-rollout';
+import { rolloutStrip, notJoinedCalls, whatHappened, listingEvents, shopLabels, TRIED_WORDS, LOOK_BACK_DAYS, type NotJoinedShop, type RolloutStep, type RolloutEvent, type Week } from './console-rollout';
 import { fourWeeks, firstRankable, type FourWeeks } from './console-figures';
+import { daysHeld } from './shop-figures';
 import { onConsole } from './estate-list';
 import { firstOpenedAt, summariseChanges, shopSplit, CHANGE_SUMMARY_COLUMNS, type ShopSplit } from './estate-console';
 import { campaignsEnabled, listCampaignsWithEffect } from './campaign-data';
@@ -107,6 +108,10 @@ export interface ConsoleData {
   /** The latest four weeks of Google's figures across the connected shops, or null when none has all of them. */
   starting: FourWeeks | null;
   needsCall: CallEntry[];
+  /** False when the links could not be read: nothing may then be said about who has one, or who has not joined. */
+  linksKnown: boolean;
+  /** Connected shops whose Google figures could not be read just now. */
+  figuresUnread: number;
   /** Campaigns and the figures during them (CAMPAIGNS=on only), or null. */
   campaigns: Awaited<ReturnType<typeof listCampaignsWithEffect>> | null;
   /** Campaign posts sent to shops, and how many accepted, declined or ignored each (CAMPAIGN_POSTS=on only). */
@@ -211,12 +216,15 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
   const joined: Array<{ shop: ConsoleShop; profileId: string; joinedOn: string; joinedAt: string }> = [];
   const shops: ConsoleShop[] = [];
   const leagueShops: LeagueShop[] = [];
-  const needsHelp = new Map<string, boolean>();
+  /** For the shops to ring that have not joined: what lib/shop-status.ts and the latest link say. Never sent to the page. */
+  const calling = new Map<string, Pick<NotJoinedShop, 'needsHelp' | 'since' | 'connectIssue' | 'linkStage'>>();
+  const linksKnown = !invitesError;
 
   for (const r of rows) {
     const user: PilotUser | null = r.user_id ? userById.get(r.user_id) ?? null : null;
     const shopInvites = (invites || []).filter((i: any) => i.retailer_id === r.id) as PilotInvite[];
-    const state = pilotStatus(r, user, shopInvites, now).state;
+    // Without the links, a shop that has not joined could be at any step: "not known", never "not invited".
+    const state = linksKnown || r.user_id ? pilotStatus(r, user, shopInvites, now).state : 'unknown';
     const full = shopStatus(r, user, shopInvites as StatusInvite[], now);
     const profile = (user as any)?.profiles?.[0] ?? null;
     // Taking part = connected with a listing bound. Whether it is LIVE is the
@@ -231,7 +239,7 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
       participating, joinedOn: null, scoreAtActivation: null, postsLast30: null, repliesLast30: null,
       actionsChange: null, viewsChange: null, improvement: null, adStartDate: participating ? r.ad_start_date ?? null : null,
       adSpend: participating && r.ad_spend_pence != null ? formatPounds(r.ad_spend_pence) : null, adChange: null,
-      linkOpenedAt: firstOpenedAt(shopInvites), linkMade: shopInvites.length > 0, linkOpened: shopInvites.some((i: any) => i.opened_at || i.accepted_at), statusKey: full.key, firstPostApprovedAt: null, postWaiting: false, changes: null, split: null,
+      linkOpenedAt: firstOpenedAt(shopInvites), linkMade: shopInvites.length > 0, linkOpened: shopInvites.some((i: any) => i.opened_at || i.accepted_at), statusKey: state === 'unknown' ? 'unknown' : full.key, firstPostApprovedAt: null, postWaiting: false, changes: null, split: null,
       region: r.region ?? null, rep: repById.get(r.id) ?? null,
       latestScore: null, scoreMovement: null, rating: null, reviewCount: null, unanswered: null,
       accessLost: !!(user as any) && (user as any).token_status === 'invalid',
@@ -251,7 +259,8 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
       withProfile.push({ shop, profileId: profile.id, adStart: r.ad_start_date ?? null, spend: r.ad_spend_pence ?? null });
       reviewTotals.push({ live: full.live, rating: profile.review_rating === null || profile.review_rating === undefined ? null : Number(profile.review_rating), count: profile.review_count, read: profile.reviews_read, answered: profile.reviews_answered, snapshotAt: profile.review_snapshot_at });
     }
-    needsHelp.set(r.id, full.needsHelp);
+    const link: any = shopInvites.filter((i) => i.status === 'pending').sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    calling.set(r.id, { needsHelp: full.needsHelp, since: full.since, connectIssue: r.connect_issue ?? null, linkStage: link?.accepted_at ? 'started' : link?.opened_at ? 'opened' : null });
     shops.push(shop);
   }
 
@@ -307,7 +316,9 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
     if (!rows) return;
     shop.split = shopSplit(rows, joinedOn, now);
     leagueInputs.push({ retailerId: shop.retailerId, name: shop.name, town: shop.town, activatedOn: joinedOn, rows });
-    months.push({ retailerId: shop.retailerId, joinedOn, thisMonth: totalsFor(rows, month.from, month.to), lastMonth: totalsFor(rows, before.from, before.to), sameMonthLastYear: totalsFor(rows, lastYear.from, lastYear.to) });
+    // Days held in full, not days with anything at all, so a "full month" means the same here as on the Shops tab.
+    const whole = (from: string, to: string) => ({ ...totalsFor(rows, from, to), daysWithData: daysHeld(rows, from, to) });
+    months.push({ retailerId: shop.retailerId, joinedOn, thisMonth: whole(month.from, month.to), lastMonth: whole(before.from, before.to), sameMonthLastYear: whole(lastYear.from, lastYear.to) });
   });
 
   // Change alongside the ads (lib/ad-spend.ts): each shop with an ad start
@@ -335,13 +346,14 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
 
   const dayOf = (iso: string) => Number(iso.slice(8, 10));
   const monthName = (from: string) => new Date(`${from}T12:00:00Z`).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const figuresUnread = figures.filter((x) => !x).length;
   const summary = buildNetworkSummary(shops, league, months, {
     label: monthName(month.from), from: month.from, to: month.to,
     days: dayOf(month.to), daysBefore: dayOf(before.to),
     lastYearLabel: monthName(lastYear.from), daysLastYear: lastYear.days,
     // Google's last few days arrive late. Until they are in, last month is understated.
     complete: lastReportableDate(now) >= month.to,
-  }, reviewTotals, now);
+  }, reviewTotals, now, { figures: figuresUnread, links: !linksKnown });
 
   const counts = shops.reduce((acc: Record<string, number>, s) => { acc[s.pilotState] = (acc[s.pilotState] || 0) + 1; return acc; }, {});
 
@@ -360,32 +372,34 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
   const scoreLeagueTable = scoreLeagueEnabled() ? scoreLeague(leagueShops, (snaps || []).map((x: any) => ({ profileId: x.profile_id, measuredAt: x.measured_at, total: x.total })), now) : null;
 
   // What happened: from the dates we hold. A shop's first score is its first measurement, so one that joined before the year of scores read above is left out.
-  const nameOf = new Map(shops.map((x) => [x.retailerId, x.name]));
-  const events: RolloutEvent[] = (invites || []).filter((i: any) => i.created_at && nameOf.has(i.retailer_id)).map((i: any) => ({ at: i.created_at, kind: 'link_made', name: nameOf.get(i.retailer_id)! }));
+  const labels = shopLabels(shops);
+  const who = (id: string) => ({ shopId: id, name: labels.get(id)! });
+  const events: RolloutEvent[] = (invites || []).filter((i: any) => i.created_at && labels.has(i.retailer_id)).map((i: any) => ({ at: i.created_at, kind: 'link_made', ...who(i.retailer_id) }));
   for (const r of rows) {
     const shop = shops.find((x) => x.retailerId === r.id)!;
-    if (shop.linkOpenedAt) events.push({ at: shop.linkOpenedAt, kind: 'opened', name: shop.name });
-    if (!shop.participating && r.connect_issue && r.connect_issue_at) events.push({ at: r.connect_issue_at, kind: 'tried', name: shop.name, detail: TRIED_WORDS[r.connect_issue] });
+    if (shop.linkOpenedAt) events.push({ at: shop.linkOpenedAt, kind: 'opened', ...who(r.id) });
+    if (!shop.participating && r.connect_issue && r.connect_issue_at) events.push({ at: r.connect_issue_at, kind: 'tried', ...who(r.id), detail: TRIED_WORDS[r.connect_issue] });
   }
   joined.forEach(({ shop, profileId, joinedAt }) => {
-    events.push({ at: joinedAt, kind: 'connected', name: shop.name });
+    const me = who(shop.retailerId);
+    events.push({ at: joinedAt, kind: 'connected', ...me });
     const first = (snaps || []).filter((x: any) => x.profile_id === profileId).sort((a: any, b: any) => Date.parse(a.measured_at) - Date.parse(b.measured_at))[0];
-    if (first && joinedAt.slice(0, 10) >= months12[0]) events.push({ at: first.measured_at, kind: 'first_score', name: shop.name, detail: String(first.total) });
-    if (shop.firstPostApprovedAt) events.push({ at: shop.firstPostApprovedAt, kind: 'post_approved', name: shop.name });
-    events.push(...listingEvents(shop.name, changesBy?.get(profileId) || []));
-    for (const x of postsBy?.get(profileId) || []) if (x.published_at) events.push({ at: x.published_at, kind: 'post', name: shop.name });
-    for (const x of repliesBy?.get(profileId) || []) if (x.published_at) events.push({ at: x.published_at, kind: 'reply', name: shop.name });
+    if (first && joinedAt.slice(0, 10) >= months12[0]) events.push({ at: first.measured_at, kind: 'first_score', ...me, detail: String(first.total) });
+    if (shop.firstPostApprovedAt) events.push({ at: shop.firstPostApprovedAt, kind: 'post_approved', ...me });
+    events.push(...listingEvents(me, changesBy?.get(profileId) || []));
+    for (const x of postsBy?.get(profileId) || []) if (x.published_at) events.push({ at: x.published_at, kind: 'post', ...me });
+    for (const x of repliesBy?.get(profileId) || []) if (x.published_at) events.push({ at: x.published_at, kind: 'reply', ...me });
   });
-  const week = whatHappened(events, now, !!invitesError || !!snapsError || !postRows || !replyRows || !changeRows || !approvedRows);
-  const rollout = rolloutStrip(shops, !!approvedRows && !!waitingRows);
+  const week = whatHappened(events, now, !linksKnown || !!snapsError || !postRows || !replyRows || !changeRows || !approvedRows);
+  const rollout = rolloutStrip(shops, !!approvedRows && !!waitingRows, linksKnown);
   const starting = fourWeeks(joined.map((x, i) => ({ joinedOn: x.joinedOn, rows: figures[i] })), now);
   const earliest = league.ranked.length ? null : joined.map((x) => firstRankable(x.joinedOn)).filter((d) => d > isoDate(now)).sort()[0] ?? null;
 
   // Each shop once: one that has not finished joining is in the second list, with what to say.
-  const notJoined = notJoinedCalls(shops.map((x) => ({ ...x, needsHelp: !!needsHelp.get(x.retailerId) })));
+  const notJoined = notJoinedCalls(shops.map((x) => ({ ...x, ...calling.get(x.retailerId)! })));
   const listed = new Set(notJoined.map((x) => x.retailerId));
   const needsCall = [...whoNeedsACall(shops.filter((x) => !listed.has(x.retailerId) && (x.participating || x.accessLost || x.held)), now), ...notJoined];
-  return { generatedAt: now.toISOString(), counts, shops, league: { ...league, earliest }, summary, trend, scoreLeague: scoreLeagueTable, reviewRequests: reviewRequestTotals, rollout, week, starting, needsCall, campaigns, briefs };
+  return { generatedAt: now.toISOString(), counts, shops, league: { ...league, earliest }, summary, trend, scoreLeague: scoreLeagueTable, reviewRequests: reviewRequestTotals, rollout, week, starting, needsCall, linksKnown, figuresUnread, campaigns, briefs };
 }
 
 /** Fields a console response must never contain, checked in tests. */

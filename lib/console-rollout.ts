@@ -9,6 +9,8 @@
  */
 import { changeWords } from './estate-console';
 import type { CallEntry } from './console-extra';
+import { issueWhy } from './shop-status';
+import { HELP, type HelpReason } from './connect-help';
 
 export interface RolloutShop {
   retailerId: string; name: string; town: string | null; rep: string | null;
@@ -20,14 +22,14 @@ export interface RolloutShop {
 }
 export interface RolloutStep { key: string; label: string; count: number | null; note: string | null }
 
-/** Six counts of shops, each one a step further on. `postsKnown` false: the posts could not be read, which is not the same as none. */
-export function rolloutStrip(shops: RolloutShop[], postsKnown = true): RolloutStep[] {
+/** Six counts of shops, each one a step further on. `postsKnown` or `linksKnown` false: they could not be read, which is not the same as none. */
+export function rolloutStrip(shops: RolloutShop[], postsKnown = true, linksKnown = true): RolloutStep[] {
   const n = (test: (s: RolloutShop) => boolean) => shops.filter(test).length;
   const waiting = n((s) => s.participating && s.postWaiting && !s.firstPostApprovedAt);
   return [
     { key: 'list', label: 'On the list', count: shops.length, note: null },
-    { key: 'links', label: 'Links made', count: n((s) => s.linkMade), note: null },
-    { key: 'opened', label: 'Opened', count: n((s) => s.linkOpened || (s.linkMade && s.participating)), note: null },
+    { key: 'links', label: 'Links made', count: linksKnown ? n((s) => s.linkMade) : null, note: null },
+    { key: 'opened', label: 'Opened', count: linksKnown ? n((s) => s.linkOpened || (s.linkMade && s.participating)) : null, note: null },
     { key: 'connected', label: 'Connected', count: n((s) => s.participating), note: null },
     { key: 'score', label: 'First score', count: n((s) => s.participating && s.scoreAtActivation !== null), note: null },
     { key: 'post', label: 'First post approved', count: postsKnown ? n((s) => s.participating && !!s.firstPostApprovedAt) : null, note: postsKnown && waiting ? `${waiting} waiting for the shop` : null },
@@ -37,29 +39,68 @@ export function rolloutStrip(shops: RolloutShop[], postsKnown = true): RolloutSt
 // ── Shops to ring that have not joined ───────────────────────────────────────
 
 const TRIED = ['cancelled', 'unticked', 'no_listing', 'wrong_account', 'google_error', 'started', 'no_listing_chosen'];
+const GROUP_ORDER: Array<CallEntry['group']> = ['tried', 'bounced', 'opened', 'not_opened'];
+const NEW_LINK = 'Ask Stellar Local for a new link.';
 /** Where the operator's own wording names buttons Tarkett does not have. */
 const SAY: Record<string, string> = {
   no_listing_chosen: 'Ask whether they saw their shop in the list. If not, they used the wrong Google account: tell Stellar Local, who can set it up to try again.',
+  bounced: 'Find the right contact for the shop, then tell Stellar Local, who can make a new link.',
   not_opened: 'Check that it reached the right person.',
-  link_expired: 'Ask Stellar Local for a new link.',
 };
 
-/** Tried and could not connect, then links nobody has used. A link gets a few days before it is worth a call (lib/shop-status.ts QUIET_DAYS). */
-export function notJoinedCalls(shops: Array<RolloutShop & { needsHelp: boolean }>): CallEntry[] {
+export interface NotJoinedShop extends RolloutShop {
+  needsHelp: boolean;
+  /** When it got into this state: for a link that ran out, the day it did. */
+  since: string | null;
+  /** Why it could not connect, if it tried (retailers.connect_issue). */
+  connectIssue: string | null;
+  /** How far the shop got with its latest link. */
+  linkStage: 'started' | 'opened' | null;
+}
+
+const shortDay = (iso: string | null) => (iso ? ` on ${new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' })}` : '');
+
+/**
+ * A link that ran out keeps the story of what the shop did with it. Without that,
+ * Tarkett passes on a new link and the shop meets the same problem again.
+ */
+function ranOut(s: NotJoinedShop): Pick<CallEntry, 'group' | 'say'> & { why: string } {
+  const ended = `The link then ran out${shortDay(s.since)}`;
+  const issue = issueWhy(s.connectIssue);
+  if (issue) return { group: 'tried', why: `${issue} ${ended}`, say: `${NEW_LINK} ${HELP[s.connectIssue as HelpReason].supportAction.replace(/the same link( again)?/g, 'the new link')}` };
+  if (s.linkStage === 'started') return { group: 'tried', why: `Pressed "Connect" and did not come back from Google. ${ended}`, say: `${NEW_LINK} Ask where they got stuck: usually it is a forgotten Google password, or not knowing which Google account to use.` };
+  if (s.linkStage === 'opened') return { group: 'opened', why: `Opened the link and did not press "Connect". ${ended}`, say: `${NEW_LINK} Then ring: say it takes two minutes and that they stay the owner of their listing.` };
+  return { group: 'not_opened', why: `The link ran out${shortDay(s.since)} without being used`, say: NEW_LINK };
+}
+
+function callFor(s: NotJoinedShop, note: { why: string; action: string }): Pick<CallEntry, 'group' | 'say'> & { why: string } | null {
+  const say = SAY[s.statusKey] ?? note.action;
+  if (TRIED.includes(s.statusKey)) return { group: 'tried', why: note.why, say };
+  if (s.statusKey === 'link_expired') return ranOut(s);
+  if (s.statusKey === 'bounced') return { group: 'bounced', why: `The invitation bounced or went to the wrong person. We were told${shortDay(s.since)}`, say };
+  if (s.statusKey === 'opened' || s.statusKey === 'not_opened') return { group: s.statusKey, why: note.why, say };
+  return null;
+}
+
+/**
+ * Every shop with a link that has not joined and needs a person, by what went wrong.
+ * How long each quiet state is left first is decided in lib/shop-status.ts (QUIET_DAYS).
+ */
+export function notJoinedCalls(shops: NotJoinedShop[]): CallEntry[] {
   const out: CallEntry[] = [];
   for (const s of shops) {
     if (s.participating || !s.needsHelp || !s.statusNote) continue;
-    const group = TRIED.includes(s.statusKey) ? 'tried' : ['not_opened', 'link_expired'].includes(s.statusKey) ? 'not_opened' : null;
-    if (!group) continue;
-    out.push({ retailerId: s.retailerId, name: s.name, town: s.town, rep: s.rep, group, reasons: [s.statusNote.why.replace(/\.$/, '')], say: SAY[s.statusKey] ?? s.statusNote.action });
+    const c = callFor(s, s.statusNote);
+    if (c) out.push({ retailerId: s.retailerId, name: s.name, town: s.town, rep: s.rep, group: c.group, reasons: [c.why.replace(/\.$/, '')], say: c.say });
   }
-  return out.sort((a, b) => (a.group === b.group ? a.name.localeCompare(b.name) : a.group === 'tried' ? -1 : 1));
+  return out.sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name));
 }
 
 // ── What happened this week ──────────────────────────────────────────────────
 
 export type EventKind = 'link_made' | 'opened' | 'tried' | 'connected' | 'first_score' | 'post_approved' | 'listing' | 'post' | 'reply';
-export interface RolloutEvent { at: string; kind: EventKind; name: string; detail?: string }
+/** `shopId` is what is counted; `name` is only what is shown. Two shops can share a name. */
+export interface RolloutEvent { at: string; kind: EventKind; shopId: string; name: string; detail?: string }
 export interface WeekLine { text: string; names: string }
 export interface Week {
   days: Array<{ date: string; label: string; lines: WeekLine[] }>;
@@ -98,11 +139,11 @@ const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZ
 const dayLabel = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' });
 
 function lineFor(kind: EventKind, events: RolloutEvent[]): WeekLine {
-  const details = new Map<string, Set<string>>();
-  for (const e of events) { if (!details.has(e.name)) details.set(e.name, new Set()); if (e.detail) details.get(e.name)!.add(e.detail); }
-  const names = Array.from(details.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([name, d]) => (d.size ? `${name} (${Array.from(d).join(', ')})` : name));
+  const byShop = new Map<string, { name: string; details: Set<string> }>();
+  for (const e of events) { if (!byShop.has(e.shopId)) byShop.set(e.shopId, { name: e.name, details: new Set() }); if (e.detail) byShop.get(e.shopId)!.details.add(e.detail); }
+  const names = Array.from(byShop.values()).sort((a, b) => a.name.localeCompare(b.name)).map(({ name, details: d }) => (d.size ? `${name} (${Array.from(d).join(', ')})` : name));
   const more = names.length - NAMES_SHOWN;
-  return { text: WORDS[kind](events.length, details.size), names: names.slice(0, NAMES_SHOWN).join(', ') + (more > 0 ? ` and ${more} more` : '') };
+  return { text: WORDS[kind](events.length, byShop.size), names: names.slice(0, NAMES_SHOWN).join(', ') + (more > 0 ? ` and ${more} more` : '') };
 }
 
 const byKind = (events: RolloutEvent[]) => ORDER.flatMap((k) => { const of = events.filter((e) => e.kind === k); return of.length ? [lineFor(k, of)] : []; });
@@ -121,7 +162,15 @@ export function whatHappened(events: RolloutEvent[], now: Date, partial = false)
   return { days, last, partial };
 }
 
+/** What to call each shop: its name, with the town when another shop on the list has the same name. */
+export function shopLabels(shops: Array<{ retailerId: string; name: string; town: string | null }>): Map<string, string> {
+  const key = (name: string) => name.trim().toLowerCase();
+  const uses = new Map<string, number>();
+  for (const s of shops) uses.set(key(s.name), (uses.get(key(s.name)) || 0) + 1);
+  return new Map(shops.map((s) => [s.retailerId, uses.get(key(s.name))! > 1 && s.town ? `${s.name} in ${s.town}` : s.name]));
+}
+
 /** One event for each change we made to a listing: which fields, never what they say. */
-export function listingEvents(name: string, rows: Array<{ action: string; target: string | null; created_at: string }>): RolloutEvent[] {
-  return rows.flatMap((r) => changeWords(r).map((w) => ({ at: r.created_at, kind: 'listing' as const, name, detail: w.toLowerCase() })));
+export function listingEvents(shop: { shopId: string; name: string }, rows: Array<{ action: string; target: string | null; created_at: string }>): RolloutEvent[] {
+  return rows.flatMap((r) => changeWords(r).map((w) => ({ at: r.created_at, kind: 'listing' as const, ...shop, detail: w.toLowerCase() })));
 }

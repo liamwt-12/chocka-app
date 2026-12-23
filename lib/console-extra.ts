@@ -34,7 +34,7 @@ export function lastMonths(n: number, now: Date = new Date()): string[] {
 }
 
 export interface CallShop { retailerId: string; name: string; town: string | null; rep: string | null; pilotState: string; quiet: boolean; accessLost: boolean; held: string | null; joinedOn: string | null; scoreAtActivation: number | null; latestScore: number | null; unanswered: number | null }
-export interface CallEntry { retailerId: string; name: string; town: string | null; rep: string | null; reasons: string[]; /** Joined shops, those that tried and could not, and links nobody has used. */ group: 'connected' | 'tried' | 'not_opened'; /** What to say, where there is one thing to say. */ say?: string }
+export interface CallEntry { retailerId: string; name: string; town: string | null; rep: string | null; reasons: string[]; /** Joined shops, then those that have not: tried and could not, invitation not delivered, opened and stopped, link never opened. */ group: 'connected' | 'tried' | 'bounced' | 'opened' | 'not_opened'; /** What to say, where there is one thing to say. */ say?: string }
 
 /** Shops worth a call, and why, in plain words. A shop with several reasons is listed once. */
 export function whoNeedsACall(shops: CallShop[], now: Date = new Date()): CallEntry[] {

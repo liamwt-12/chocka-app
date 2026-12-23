@@ -221,6 +221,11 @@ describe('flag ON', () => {
     const res = await monthsGET(req('/api/console/months', cookie));
     expect([res.status, await res.json()]).toEqual([200, { shops: 0, connected: 1, firstJoined: null, months: [] }]);
     expect(calls.filter((c) => c.table === 'console_views').map((c) => c.args[0].view)).toEqual(['months']);
+    // Only the signed-in person's own programme is ever asked for.
+    const shopsAsked = calls.filter((c) => c.table === 'retailers'); expect(shopsAsked).toHaveLength(1); expect(shopsAsked[0].args.join('|')).toContain('tenant_id|t|');
+    handlers.funder_users = () => ({ data: { id: FUNDER, tenant_id: 'another', active: true }, error: null }); calls.length = 0;
+    await monthsGET(req('/api/console/months', cookie));
+    expect(calls.find((c) => c.table === 'retailers')!.args.join('|')).toContain('tenant_id|another|');
     handlers.daily_metrics = () => ({ data: null, error: { message: 'timeout' } });
     expect((await monthsGET(req('/api/console/months', cookie))).status).toBe(500);
   });

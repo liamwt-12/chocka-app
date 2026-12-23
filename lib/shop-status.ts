@@ -248,6 +248,9 @@ export function shopStatus(
     action: 'Check the invitation went to the right person, then send it again or ring. If the email came back, press Email bounced.', buttons: ['bounced'] };
 }
 
+/** Why a shop that tried could not connect, from the reason stored on its record. Empty for none, or one we do not know. */
+export const issueWhy = (issue: string | null | undefined): string => (issue && ISSUE_KEYS[issue] ? whyFor(ISSUE_KEYS[issue]) : '');
+
 function whyFor(key: StatusKey): string {
   switch (key) {
     case 'cancelled': return 'Pressed Cancel on Google\'s permission screen.';

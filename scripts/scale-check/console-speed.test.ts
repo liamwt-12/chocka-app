@@ -67,7 +67,7 @@ describe('the console loads quickly', () => {
     await seedConsole(20);
     const { data } = await timed();
     const month = previousMonth(now);
-    let calls = 0, checked = 0;
+    let calls = 0, checked = 0, gaps = 0;
     data.shops.filter((s) => s.participating).forEach((s) => {
       const p = sim.tables.profiles.find((x) => x.user_id === sim.tables.retailers.find((r) => r.id === s.retailerId).user_id);
       const rows = sim.tables.daily_metrics.filter((r) => r.profile_id === p.id);
@@ -78,12 +78,14 @@ describe('the console loads quickly', () => {
         expect(s.split).toMatchObject({ calls: recent.calls, directions: recent.directions, websiteClicks: recent.websiteClicks });
         if (s.split.lastYear) expect(s.split.lastYear).toEqual({ calls: ly.calls, directions: ly.directions, websiteClicks: ly.websiteClicks });
       }
-      calls += totalsFor(rows, month.from, month.to).calls;
+      // Only shops with every day of the month are in its total.
+      const m = totalsFor(rows, month.from, month.to);
+      if (m.daysWithData === Number(month.to.slice(8))) calls += m.calls; else gaps++;
       expect(s.postsLast30).toBe(sim.tables.scheduled_posts.filter((x) => x.profile_id === p.id && x.published_at >= new Date(SIM_START - 30 * 86_400_000).toISOString()).length);
     });
     expect(checked).toBeGreaterThan(10);
     const line = data.summary.totals.lines.find((l) => /call/i.test(l.label))!;
-    expect(line.thisMonth).toBe(calls);
+    expect(line.thisMonth).toBe(calls); expect(gaps).toBeGreaterThan(0);
   }, 60_000);
 
   it('one shop whose figures cannot be read leaves only that shop blank', async () => {

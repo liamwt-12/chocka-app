@@ -58,6 +58,13 @@ describe('the monthly network summary', () => {
     expect(MIN_SHOPS_FOR_TOTALS).toBe(3); // still the rule for review requests
   });
 
+  it('one day short is not a full month, in this month or the one before', () => {
+    const at = (now: number, before: number) => buildNetworkSummary([], { ranked: [] }, [M('a', { calls: 30, daysWithData: now }, { calls: 31, daysWithData: before })], NOV).totals;
+    expect(at(30, 31)).toMatchObject({ shopsCounted: 1, shopsCompared: 1 });
+    expect(at(30, 30)).toMatchObject({ shopsCounted: 1, shopsCompared: 0, basis: null });
+    expect(at(29, 31)).toMatchObject({ shopsCounted: 0, lines: [] });
+  });
+
   it('a month from before the shops joined is said to be where they started, not a result', () => {
     const span = { ...NOV, from: '2026-11-01', to: '2026-11-30' };
     const at = (...dates: string[]) => buildNetworkSummary([], { ranked: [] }, dates.map((d, i) => ({ ...M(`s${i}`, { calls: 30 }, { calls: 31 }), joinedOn: d })), span).totals.note;
@@ -70,7 +77,7 @@ describe('the monthly network summary', () => {
   it('holds the comparison until Google\'s late days are in, and gives no percentage on a small base', () => {
     const three = [M('a', { calls: 3 }, { calls: 2 }), M('b', { calls: 3 }, { calls: 2 }), M('c', { calls: 3 }, { calls: 2 })];
     const early = buildNetworkSummary([], { ranked: [] }, three, { ...NOV, complete: false });
-    expect(line(early, /Calls/)).toMatchObject({ thisMonth: 9, before: null, change: null });
+    expect(early.totals).toMatchObject({ lines: [], shopsCounted: 0 }); // the Shops tab does not give the month yet either
     expect(early.totals.note).toMatch(/not all in yet/);
     expect(line(buildNetworkSummary([], { ranked: [] }, three, NOV), /Calls/)).toMatchObject({ before: 6, change: null });
     expect(buildNetworkSummary([], { ranked: [] }, [], NOV).totals.note).toMatch(/No shop has a full month/);
@@ -134,7 +141,7 @@ describe('the monthly network summary', () => {
   it('summarises improvement on last year, and the top five movers', () => {
     const ranked = [entry('a', 'Strong rise', 60, 1), entry('b', 'Rising', 20, 2), entry('c', 'Steady', 2, 3), entry('d', 'Falling', -30, 4), entry('e', 'Rising', 12, 5), entry('f', 'Steady', 0, 6)];
     const s = buildNetworkSummary(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => shop(id)), { ranked }, [], 'm');
-    expect(s.improvement).toEqual({ rising: 3, steady: 2, falling: 1, tooEarly: 2, medianActionsChange: 7 });
+    expect(s.improvement).toEqual({ rising: 3, steady: 2, falling: 1, tooEarly: 2, unread: 0, medianActionsChange: 7 });
     expect(s.topMovers.map((m) => m.name)).toEqual(['Shop a', 'Shop b', 'Shop c', 'Shop d', 'Shop e']);
   });
 

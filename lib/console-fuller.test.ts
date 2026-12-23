@@ -2,12 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
-import { rolloutStrip, notJoinedCalls, whatHappened, listingEvents, type RolloutEvent } from './console-rollout';
+import { rolloutStrip, notJoinedCalls, whatHappened, listingEvents, shopLabels, type RolloutEvent } from './console-rollout';
 import { fourWeeks, monthByMonth, wholeMonths, firstRankable, loadMonthByMonth } from './console-figures';
 import { loadConsoleData } from './console-data';
 import { DAILY_METRICS, addDaysIso, type MetricRow } from './metrics';
+import { buildNetworkSummary } from './network-summary';
+import { consoleSummaryEmail } from './console-summary';
 import { STELLAR_PRIVACY, STELLAR_TERMS } from './stellar-legal';
-import Overview, { acrossShops, startNote } from '../app/console/overview';
+import Overview, { acrossShops, leftOut, startNote } from '../app/console/overview';
 
 const NOW = new Date('2026-12-23T10:00:00Z'); // four weeks: 21 Nov to 18 Dec 2026; last year: 22 Nov to 19 Dec 2025
 const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
@@ -98,9 +100,9 @@ describe('who needs a call', () => {
     expect(t).not.toMatch(/Gorse|Fir Floors|Test Shop/);
   });
   it('never names a button only an operator has', () => {
-    const base = { retailerId: 'x', name: 'X', town: null, rep: null, linkMade: true, linkOpened: false, participating: false, scoreAtActivation: null, firstPostApprovedAt: null, postWaiting: false, needsHelp: true, statusNote: { why: 'Why.', action: 'Press Reset connection.' } };
-    for (const statusKey of ['no_listing_chosen', 'not_opened', 'link_expired']) { const [c] = notJoinedCalls([{ ...base, statusKey }]); expect(c.say).not.toMatch(/press/i); }
-    for (const statusKey of ['bounced', 'opened', 'not_invited', 'live']) expect(notJoinedCalls([{ ...base, statusKey }])).toEqual([]);
+    const base = { retailerId: 'x', name: 'X', town: null, rep: null, linkMade: true, linkOpened: false, participating: false, scoreAtActivation: null, firstPostApprovedAt: null, postWaiting: false, needsHelp: true, since: null, connectIssue: null, linkStage: null, statusNote: { why: 'Why.', action: 'Press Reset connection.' } };
+    for (const statusKey of ['no_listing_chosen', 'not_opened', 'link_expired', 'bounced']) { const [c] = notJoinedCalls([{ ...base, statusKey }]); expect(c.say).not.toMatch(/press/i); }
+    for (const statusKey of ['not_invited', 'live']) expect(notJoinedCalls([{ ...base, statusKey }])).toEqual([]);
     expect(notJoinedCalls([{ ...base, statusKey: 'not_opened', needsHelp: false }])).toEqual([]);
     expect(notJoinedCalls([{ ...base, statusKey: 'no_listing', participating: true }])).toEqual([]);
   });
@@ -109,6 +111,151 @@ describe('who needs a call', () => {
     t.users.push({ id: 'uc', token_status: 'invalid', profiles: [] });
     const d = await load(t);
     expect(d.needsCall.filter((c) => c.name === 'Cedar Floors').map((c) => c.group)).toEqual(['tried']);
+  });
+});
+
+describe('who needs a call: every shop with a link that has stopped', () => {
+  const call = async (change: (t: any) => void, now = NOW) => { const t = estate(); change(t); const d = await load(t, [], now); return { d, t: text(page(d)), of: (n: string) => d.needsCall.filter((c) => c.name.startsWith(n)) }; };
+  it('opened the link and stopped: on the list from day three, with what to say', async () => {
+    const opened = (at: string) => call((t) => { t.retailer_invites[3].opened_at = at; });
+    const three = await opened('2026-12-20T09:00:00Z');
+    expect(three.of('Dogwood')).toMatchObject([{ group: 'opened', reasons: ['Opened the invitation 3 days ago and has not pressed "Connect"'], say: expect.stringMatching(/two minutes/) }]);
+    expect(three.t).toContain('Opened the link and stopped');
+    expect((await opened('2026-12-21T09:00:00Z')).of('Dogwood')).toEqual([]);
+  });
+  it('invitation not delivered: straight away, with no operator button and never "sent"', async () => {
+    const x = await call((t) => { t.retailers[3].invite_bounced_at = '2026-12-23T08:00:00Z'; });
+    expect(x.of('Dogwood')).toMatchObject([{ group: 'bounced', reasons: ['The invitation bounced or went to the wrong person. We were told on 23 December'] }]);
+    expect(x.t).toContain('Invitation not delivered'); expect(x.t).not.toMatch(/press Delivered|press New|\bsent\b/i);
+  });
+  it('one such shop is never "Nobody right now"', async () => {
+    const x = await call((t) => { t.retailers = [t.retailers[3]]; t.retailer_invites = [invite('d', '2026-12-17T12:00:00Z', { opened_at: '2026-12-18T09:00:00Z' })]; });
+    expect(x.d.needsCall).toHaveLength(1); expect(x.t).not.toContain('Nobody right now');
+  });
+  it('a shop that tried and could not keeps its reason when the link runs out', async () => {
+    const later = new Date('2027-01-22T10:00:00Z');
+    const x = await call(() => {}, later);
+    const [cedar] = x.of('Cedar');
+    expect(cedar.group).toBe('tried');
+    expect(cedar.reasons).toEqual(['Signed in with a Google account that does not look after any shop on Google Maps. The link then ran out on 20 January']);
+    expect(cedar.say).toMatch(/^Ask Stellar Local for a new link\. Ask who set the shop up on Google Maps\. That person should open the new link/);
+    for (const issue of ['cancelled', 'unticked', 'no_listing', 'wrong_account', 'google_error']) {
+      const [c] = (await call((t) => { t.retailers[2].connect_issue = issue; }, later)).of('Cedar');
+      expect(c.group).toBe('tried'); expect(c.say).toContain('the new link'); expect(c.say).not.toContain('same link');
+    }
+    // One that never tried is still "not used".
+    expect(x.of('Dogwood')).toMatchObject([{ group: 'not_opened', reasons: ['The link ran out on 20 January without being used'] }]);
+  });
+  it('one that pressed Connect, or only opened it, keeps that too when the link runs out', async () => {
+    const at = (o: any) => call((t) => { Object.assign(t.retailer_invites[3], o); }, new Date('2027-01-22T10:00:00Z'));
+    expect((await at({ opened_at: '2026-12-18T09:00:00Z', accepted_at: '2026-12-18T09:05:00Z' })).of('Dogwood')[0]).toMatchObject({ group: 'tried', reasons: [expect.stringMatching(/did not come back from Google\. The link then ran out on 20 January/)] });
+    expect((await at({ opened_at: '2026-12-18T09:00:00Z' })).of('Dogwood')[0]).toMatchObject({ group: 'opened', reasons: [expect.stringMatching(/^Opened the link and did not press "Connect"\. The link then ran out/)] });
+  });
+  it('the order is by what went wrong, connected shops first', async () => {
+    const x = await call((t) => { t.retailer_invites[3].opened_at = '2026-12-18T09:00:00Z'; t.retailers[5].invite_bounced_at = '2026-12-20T09:00:00Z'; t.retailer_invites.push(invite('f', '2026-12-17T12:00:00Z')); });
+    expect(x.d.needsCall.map((c) => c.group)).toEqual(['connected', 'connected', 'tried', 'bounced', 'opened', 'not_opened']);
+  });
+});
+
+describe('when the links could not be read', () => {
+  it('says so: "n/a", no "no link yet", no "Nobody right now", and no "not invited"', async () => {
+    const d = await load(estate(), ['retailer_invites']);
+    expect(d.linksKnown).toBe(false);
+    expect(d.rollout.map((s) => s.count)).toEqual([7, null, null, 2, 2, 0]);
+    const t = text(page({ ...d, needsCall: [] }));
+    expect(t).toContain('The links could not be read just now, so shops that have not joined may be missing here.');
+    expect(t).not.toMatch(/no link yet|Nobody right now/);
+    expect(d.shops.map((s) => s.pilotState)).toEqual(['live', 'live', 'unknown', 'unknown', 'unknown', 'unknown', 'unknown']);
+    expect(d.summary.shops).toMatchObject({ invited: null, notInvited: null });
+    const mail = consoleSummaryEmail(d, { consoleUrl: 'https://x.example', logoUrl: 'https://x.example/l.png' }).text;
+    expect(mail).toContain('the links could not be read'); expect(mail).toContain('shops that have not joined may be missing');
+  });
+  it('when they can be read, none of that is said', async () => {
+    const d = await load();
+    expect(d.linksKnown).toBe(true); expect(text(page(d))).not.toContain('could not be read');
+    expect(text(page({ ...d, needsCall: [] }))).toContain('Nobody right now.');
+  });
+  it('a failed read of the links alone, or of the scores alone, is said in "What happened this week"', async () => {
+    for (const f of ['retailer_invites', 'score_snapshots', 'change_log', 'review_replies', 'scheduled_posts']) expect((await load(estate(), [f])).week.partial).toBe(true);
+    expect((await load()).week.partial).toBe(false);
+  });
+});
+
+describe('two shops with the same name', () => {
+  it('are two shops, told apart by town, in every line', async () => {
+    const t = estate(); Object.assign(t.retailers[0], { town: 'Leeds' }); Object.assign(t.retailers[1], { name: 'ALDER FLOORS', town: 'York' });
+    const d = await load(t);
+    const lines = d.week.days.find((x) => x.label === '22 December')!.lines;
+    expect(lines.find((l) => /connected/.test(l.text))).toEqual({ text: '2 shops connected', names: 'Alder Floors in Leeds, ALDER FLOORS in York' });
+    expect(lines.find((l) => /first score/.test(l.text))!.names).toBe('ALDER FLOORS in York (64)');
+  });
+  it('are still two when we hold no town, and a name used once has no town added', () => {
+    const e = (shopId: string): RolloutEvent => ({ at: '2026-12-22T10:00:00Z', kind: 'connected', shopId, name: 'A' });
+    expect(whatHappened([e('1'), e('2'), e('2')], NOW).days[0].lines[0]).toEqual({ text: '2 shops connected', names: 'A, A' });
+    const s = (retailerId: string, name: string, town: string | null) => ({ retailerId, name, town });
+    expect(Array.from(shopLabels([s('1', 'A', 'Leeds'), s('2', 'A', null), s('3', 'B', 'York')]).values())).toEqual(['A in Leeds', 'A', 'B']);
+  });
+});
+
+describe('the Monthly summary agrees with the Shops tab', () => {
+  const without = (p: string, gone: (r: any) => boolean) => { const t = estate(); t.daily_metrics = t.daily_metrics.filter((r: any) => !(r.profile_id === p && gone(r))); return t; };
+  it('a full month is every day: one day, or one figure of one day, missing leaves the shop out of both', async () => {
+    for (const gone of [(r: any) => r.date === '2026-11-10', (r: any) => r.date === '2026-11-10' && r.metric === 'CALL_CLICKS']) {
+      const t = without('pb', gone);
+      const s = (await load(t)).summary, m = await loadMonthByMonth(db(t), 't', NOW);
+      expect(s.totals.shopsCounted).toBe(1); expect(m.shops).toBe(1);
+      expect(s.totals.lines.find((l) => /Calls/.test(l.label))!.thisMonth).toBe(m.months[0].calls);
+      expect(s.totals.note).toMatch(/^Across the 1 connected shop with a full month of figures\./);
+    }
+    const s = (await load()).summary; expect([s.totals.shopsCounted, s.totals.shopsCompared, s.totals.lines[1].thisMonth, s.totals.lines[1].before]).toEqual([2, 2, 60, 60]);
+  });
+  it('last year must be whole too', async () => {
+    const s = (await load(without('pb', (r) => r.date === '2025-11-10'))).summary;
+    expect([s.totals.shopsCounted, s.totals.shopsCompared, s.totals.basis]).toEqual([2, 1, 'last_year']);
+  });
+  it('neither gives a month Google has not finished', async () => {
+    const early = new Date('2026-12-04T10:00:00Z');
+    const s = (await load(estate(), [], early)).summary;
+    expect(s.totals).toMatchObject({ lines: [], shopsCounted: 0 }); expect(s.totals.note).toContain('last few days of November 2026 are not all in yet');
+    expect((await loadMonthByMonth(db(estate()), 't', early)).months[0].month).toBe('2026-10');
+  });
+  it('says the month is from before the shops joined, from the dates we hold', async () => {
+    expect((await load()).summary.totals.note).toContain('November 2026 is from before they joined, so it shows where they started.');
+  });
+});
+
+describe('when Google figures could not be read', () => {
+  /** The figures of these shops fail; everything else reads. */
+  const failing = async (...ids: string[]) => {
+    const good = db(estate());
+    const flaky = { from: (t: string) => { const q = good.from(t); if (t !== 'daily_metrics') return q; const eq = q.eq; let bad = false; q.eq = (c: string, v: any) => { if (c === 'profile_id' && ids.includes(v)) bad = true; return eq(c, v); }; const then = q.then; q.then = (ok: any, no: any) => (bad ? Promise.resolve({ data: null, error: { message: 'down' } }).then(ok, no) : then(ok, no)); return q; } };
+    const d = await loadConsoleData(flaky, 't', NOW); return { d, t: text(page(d)) };
+  };
+  it('one shop: left out for the right reason, on both tabs', async () => {
+    const { d, t } = await failing('pb');
+    expect([d.figuresUnread, d.starting!.unread, d.starting!.shops]).toEqual([1, 1, 1]);
+    expect(t).toContain('1 is left out, because its figures could not be read just now.'); expect(t).not.toContain('we do not hold every day');
+    expect(d.summary.totals.note).toContain("Google's figures for 1 connected shop could not be read just now, so it is not in this total.");
+    expect(d.summary.improvement).toMatchObject({ unread: 1, tooEarly: 1 });
+  });
+  it('every shop: the section says so, and the summary does not say "no full month yet"', async () => {
+    const { d, t } = await failing('pa', 'pb');
+    expect(d.starting).toBeNull();
+    expect(t).toContain("The latest four weeks Google's figures could not be read just now, so there is no total here.");
+    expect(d.summary.totals.note).toBe("Google's figures could not be read just now, so there is no total.");
+  });
+  it('one unreadable and one with a gap are given their own reasons', () => {
+    expect(leftOut(1, 3, 'these weeks', 1)).toBe(' 1 is left out, because we do not hold every day of these weeks. 1 is left out, because its figures could not be read just now.');
+    expect(leftOut(1, 3, 'these weeks', 2)).toBe(' 2 are left out, because their figures could not be read just now.');
+    expect(leftOut(3, 3, 'these weeks')).toBe('');
+    const n = (months: any[], figures: number) => buildNetworkSummary([], { ranked: [] }, months, { label: 'November 2026', days: 30, daysBefore: 31, complete: true }, [], NOW, { figures }).totals.note;
+    const thin: any = { retailerId: 'x', thisMonth: { views: 1, calls: 1, websiteClicks: 1, directions: 1, daysWithData: 29 }, lastMonth: { daysWithData: 0 } };
+    expect(n([thin], 1)).toMatch(/^No shop we could read has a full month of figures yet\. Google's figures for 1 connected shop could not be read/);
+    expect(n([thin], 0)).toMatch(/^No shop has a full month of figures yet\.$/);
+  });
+  it('the ranking message gives that reason too', () => {
+    const c = src('app/console/console-client.tsx');
+    expect(c).toContain("unread > 0 && unread === connected ? 'Google\\'s figures could not be read just now, so no shop can be ranked.");
   });
 });
 
@@ -137,7 +284,7 @@ describe('what happened this week', () => {
     expect(text(page(d))).toContain('Nothing new in the last seven days. The last thing was on 23 December: 1 first score : Alder Floors (55).');
   });
   it('looks back 30 days and no further, and never claims a quiet week when something could not be read', () => {
-    const e = (at: string): RolloutEvent => ({ at, kind: 'post', name: 'A' });
+    const e = (at: string): RolloutEvent => ({ at, kind: 'post', shopId: 'a', name: 'A' });
     expect(whatHappened([e('2026-11-20T10:00:00Z'), e('2026-12-24T10:00:00Z')], NOW)).toEqual({ days: [], last: null, partial: false });
     expect(whatHappened([e('2026-12-16T10:00:00Z')], NOW).days).toHaveLength(1);
     expect(whatHappened([e('2026-12-16T09:59:59Z')], NOW)).toMatchObject({ days: [], last: { label: '16 December' } });
@@ -149,10 +296,10 @@ describe('what happened this week', () => {
     expect(t).toContain('Some of this could not be read just now'); expect(t).not.toContain('Nothing new');
   });
   it('dates are London dates, long lists are cut short, and a shop is named once', () => {
-    const w = whatHappened(Array.from({ length: 9 }, (_, i) => ({ at: '2026-12-20T10:00:00Z', kind: 'link_made' as const, name: `S${i}` })), NOW);
+    const w = whatHappened(Array.from({ length: 9 }, (_, i) => ({ at: '2026-12-20T10:00:00Z', kind: 'link_made' as const, shopId: `s${i}`, name: `S${i}` })), NOW);
     expect(w.days[0].lines[0]).toEqual({ text: '9 links made', names: 'S0, S1, S2, S3, S4, S5 and 3 more' });
-    expect(whatHappened([{ at: '2026-07-01T23:30:00Z', kind: 'connected', name: 'A' }], new Date('2026-07-03T10:00:00Z')).days[0].label).toBe('2 July');
-    const two = listingEvents('A', [{ action: 'update_location', target: 'regularHours,profile', created_at: '2026-12-20T10:00:00Z' }, { action: 'add_media', target: null, created_at: '2026-12-20T11:00:00Z' }]);
+    expect(whatHappened([{ at: '2026-07-01T23:30:00Z', kind: 'connected', shopId: 'a', name: 'A' }], new Date('2026-07-03T10:00:00Z')).days[0].label).toBe('2 July');
+    const two = listingEvents({ shopId: 'a', name: 'A' }, [{ action: 'update_location', target: 'regularHours,profile', created_at: '2026-12-20T10:00:00Z' }, { action: 'add_media', target: null, created_at: '2026-12-20T11:00:00Z' }]);
     expect(whatHappened(two, NOW).days[0].lines).toEqual([{ text: '1 listing updated', names: 'A (photo, opening hours, description)' }]);
   });
 });
@@ -161,7 +308,7 @@ describe('where these shops started', () => {
   const S = (joinedOn: string, rows: MetricRow[] | null = ALL) => ({ joinedOn, rows });
   it('adds up the connected shops with no minimum, against the same weeks last year', async () => {
     const d = await load();
-    expect(d.starting).toEqual({ from: '2026-11-21', to: '2026-12-18', lastYearFrom: '2025-11-22', lastYearTo: '2025-12-19', shops: 2, connected: 2, total: { views: 224, calls: 56, directions: 56, websiteClicks: 56 }, compared: { shops: 2, now: { views: 224, calls: 56, directions: 56, websiteClicks: 56 }, lastYear: { views: 224, calls: 56, directions: 56, websiteClicks: 56 } }, joinedAfter: 2, joinedDuring: 0 });
+    expect(d.starting).toEqual({ from: '2026-11-21', to: '2026-12-18', lastYearFrom: '2025-11-22', lastYearTo: '2025-12-19', shops: 2, connected: 2, unread: 0, total: { views: 224, calls: 56, directions: 56, websiteClicks: 56 }, compared: { shops: 2, now: { views: 224, calls: 56, directions: 56, websiteClicks: 56 }, lastYear: { views: 224, calls: 56, directions: 56, websiteClicks: 56 } }, joinedAfter: 2, joinedDuring: 0 });
     const t = text(page(d));
     expect(t).toContain('Where these shops started These weeks are from before the shops joined. 21 November to 18 December 2026, across the 2 connected shops, against the same four weeks last year (22 November to 19 December 2025).');
     expect(t).not.toMatch(/network/i); expect(t).not.toContain('%');
