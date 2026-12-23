@@ -65,9 +65,10 @@ describe('month on month and year on year', () => {
 describe('network totals', () => {
   const f = monthFigures(month('2026-11', busy), '2026-11', now);
   const thin = monthFigures(month('2026-11', busy, 10), '2026-11', now);
-  it('add up complete months only, and only from three shops up', () => {
-    expect(networkMonth([f, f])).toBeNull();
-    expect(networkMonth([f, f, thin])).toBeNull();
+  it('add up complete months only, from one shop up, and none is null', () => {
+    expect(networkMonth([])).toBeNull();
+    expect(networkMonth([thin])).toBeNull();
+    expect(networkMonth([f, thin])).toMatchObject({ shops: 1, totals: { calls: f.calls } });
     const n = networkMonth([f, f, f, thin])!;
     expect(n.shops).toBe(3); expect(n.totals.views).toBe(3600); expect(n.totals.calls).toBe(90);
     expect(n.totals.actionsPer100Views).toBe(10); expect(n.totals.searchSharePct).toBe(63);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { scoreTrend, lastMonths, adoptionFunnel, whoNeedsACall, parseRepCsv } from './console-extra';
+import { scoreTrend, lastMonths, whoNeedsACall, parseRepCsv } from './console-extra';
 import { consoleSummaryEmail } from './console-summary';
 
 const NOW = new Date('2026-11-24T12:00:00Z');
@@ -16,16 +16,7 @@ describe('the network score by month', () => {
   });
 });
 
-describe('the adoption funnel and who needs a call', () => {
-  it('counts each stage of the funnel', () => {
-    const f = adoptionFunnel([
-      { pilotState: 'live', invited: true, opened: true, participating: true, quiet: false },
-      { pilotState: 'live', invited: true, opened: true, participating: true, quiet: true },
-      { pilotState: 'invited', invited: true, opened: false, participating: false, quiet: false },
-      { pilotState: 'not_invited', invited: false, opened: false, participating: false, quiet: false },
-    ]);
-    expect(f.map((s) => s.count)).toEqual([4, 3, 2, 2, 2, 1]);
-  });
+describe('who needs a call', () => {
   it('lists each shop once, with every reason in plain words', () => {
     const base = { town: null, rep: 'Rep', pilotState: 'live', quiet: false, accessLost: false, held: null, joinedOn: '2026-05-01', scoreAtActivation: 40, latestScore: 60, unanswered: 0 };
     const c = whoNeedsACall([

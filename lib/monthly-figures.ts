@@ -11,12 +11,11 @@
  * Honest by construction: a month counts as complete only once Google's reporting lag
  * has passed and it has at least MIN_DAYS_IN_MONTH days of figures; comparisons are
  * made only between complete months; a ratio needs at least MIN_VIEWS_FOR_RATIO views;
- * network totals need at least MIN_SHOPS_FOR_TOTALS shops, so a total is never one
- * shop's own figures. Google does not tell us where visitors came from, who called,
+ * totals across shops always carry how many shops they are across. Google does not tell us where visitors came from, who called,
  * or what happened next; none of that is here.
  */
 import { lastReportableDate, loadMetricRows, type MetricRow, type MetricsDb } from './metrics';
-import { MIN_DAYS_IN_MONTH, MIN_SHOPS_FOR_TOTALS } from './network-summary';
+import { MIN_DAYS_IN_MONTH } from './network-summary';
 
 /** Below this many views in a month, "actions per 100 views" is too noisy to show. */
 export const MIN_VIEWS_FOR_RATIO = 100;
@@ -115,10 +114,10 @@ export function monthlySeries(rows: MetricRow[], months: string[], now: Date = n
 
 export interface NetworkMonth { month: string; label: string; shops: number; totals: Omit<MonthFigures, 'month' | 'label' | 'daysWithData' | 'complete'> }
 
-/** One month added up across shops: complete months only, and only from MIN_SHOPS_FOR_TOTALS shops up. */
-export function networkMonth(perShop: MonthFigures[], minShops: number = MIN_SHOPS_FOR_TOTALS): NetworkMonth | null {
+/** One month added up across shops: complete months only, or null when no shop has one. */
+export function networkMonth(perShop: MonthFigures[]): NetworkMonth | null {
   const ok = perShop.filter((f) => f.complete);
-  if (ok.length < minShops) return null;
+  if (!ok.length) return null;
   const add = (pick: (f: MonthFigures) => number) => ok.reduce((n, f) => n + pick(f), 0);
   const search = { mobile: add((f) => f.search.mobile), desktop: add((f) => f.search.desktop), total: add((f) => f.search.total) };
   const maps = { mobile: add((f) => f.maps.mobile), desktop: add((f) => f.maps.desktop), total: add((f) => f.maps.total) };

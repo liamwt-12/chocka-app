@@ -34,9 +34,11 @@ export const MIN_DAYS_IN_MONTH = 20;
 /** For the month-on-month comparison a shop needs all but this many days of BOTH months. */
 export const DAYS_SHORT_ALLOWED = 2;
 /**
- * No total is shown from fewer shops than this: a "network total" of one or two
- * shops is those shops' own figures. The same margin applies to the shops left
- * out of a comparison, so one shop's figures cannot be had by subtraction.
+ * Review requests only: no total from fewer shops than this, because they are about
+ * shops' customers and no single shop's numbers are shown anywhere. Google's figures
+ * have NO minimum since December 2026: the Shops table on the same console already gives
+ * each shop's own, so the rule hid the sum while showing the parts. They always say how
+ * many shops they are across instead.
  */
 export const MIN_SHOPS_FOR_TOTALS = 3;
 
@@ -72,9 +74,9 @@ export interface NetworkSummary {
   notLive: { total: number; byReason: Array<{ label: string; count: number }> };
 }
 
-export interface ShopMonth { retailerId: string; thisMonth: MetricTotals; lastMonth: MetricTotals; /** The same calendar month a year earlier. Absent means no figures. */ sameMonthLastYear?: MetricTotals }
+export interface ShopMonth { retailerId: string; /** When the shop joined, so a month from before that is said to be. */ joinedOn?: string; thisMonth: MetricTotals; lastMonth: MetricTotals; /** The same calendar month a year earlier. Absent means no figures. */ sameMonthLastYear?: MetricTotals }
 /** The months being compared, and whether Google's figures for the latest one are all in yet. */
-export interface MonthSpan { label: string; days: number; daysBefore: number; complete: boolean; /** The same month a year earlier: its name and length. */ lastYearLabel?: string; daysLastYear?: number }
+export interface MonthSpan { label: string; /** Its first and last day. */ from?: string; to?: string; days: number; daysBefore: number; complete: boolean; /** The same month a year earlier: its name and length. */ lastYearLabel?: string; daysLastYear?: number }
 
 const figures = (t: MetricTotals): MonthFigures => ({ views: t.views, calls: t.calls, websiteClicks: t.websiteClicks, directions: t.directions });
 
@@ -90,20 +92,15 @@ export function buildNetworkSummary(
   const monthLabel = m.label;
   const count = (state: string) => shops.filter((s) => s.pilotState === state).length;
 
-  // Totals: every shop with a full month of figures, and never from fewer than
-  // three shops. The comparison uses only shops with (nearly) every day of
-  // BOTH months, so a shop that joined part-way cannot make the network look
-  // as if it grew; and it is per day, so a short month against a long one is
-  // not a fall. It is with the same month last year when at least three shops
-  // have that, and with the month before only when they do not.
+  // Totals: every shop with a full month of figures. The comparison uses only
+  // shops with (nearly) every day of BOTH months, so a shop that joined part-way
+  // cannot make the total look as if it grew; and it is per day, so a short month
+  // against a long one is not a fall. It is with the same month last year when any
+  // shop has that, and with the month before only when none does.
   const counted = months.filter((x) => x.thisMonth.daysWithData >= MIN_DAYS_IN_MONTH);
-  const showTotals = counted.length >= MIN_SHOPS_FOR_TOTALS;
   const fullNow = (x: ShopMonth) => x.thisMonth.daysWithData >= m.days - DAYS_SHORT_ALLOWED;
   const daysLastYear = m.daysLastYear ?? m.days;
-  const comparableSet = (list: ShopMonth[]) => {
-    const leftOut = counted.length - list.length;
-    return m.complete && list.length >= MIN_SHOPS_FOR_TOTALS && (leftOut === 0 || leftOut >= MIN_SHOPS_FOR_TOTALS);
-  };
+  const comparableSet = (list: ShopMonth[]) => m.complete && list.length > 0;
   // "Has last year" means real figures: a month of noughts from before a listing existed would otherwise
   // make a newer shop look like growth, the very thing comparing the same shops is meant to prevent.
   const withLastYear = counted.filter((x) => fullNow(x) && !!x.sameMonthLastYear && hasFigures(x.sameMonthLastYear, daysLastYear - DAYS_SHORT_ALLOWED));
@@ -115,20 +112,25 @@ export function buildNetworkSummary(
   const beforeLabel = basis === 'last_year' ? (m.lastYearLabel ?? 'the same month last year') : basis === 'month_before' ? 'the month before' : null;
   const sum = (list: ShopMonth[], pick: (x: ShopMonth) => MetricTotals, key: keyof MonthFigures) => list.reduce((t, x) => t + figures(pick(x))[key], 0);
   const LINES: Array<[keyof MonthFigures, string]> = [['views', 'Times shops were seen on Google'], ['calls', 'Calls from listings'], ['websiteClicks', 'Website clicks'], ['directions', 'Direction requests']];
-  const lines: NetworkLine[] = !showTotals ? [] : LINES.map(([key, label]) => {
+  const lines: NetworkLine[] = !counted.length ? [] : LINES.map(([key, label]) => {
     const now = sum(counted, (x) => x.thisMonth, key);
     if (!both.length) return { label, thisMonth: now, sameShopsThisMonth: null, before: null, change: null };
     const sameNow = sum(both, (x) => x.thisMonth, key), before = sum(both, earlier, key);
     const change = before < MIN_BASE_FOR_PERCENT ? null : Math.round(((sameNow / m.days) / (before / earlierDays) - 1) * 100);
     return { label, thisMonth: now, sameShopsThisMonth: sameNow, before, change };
   });
-  const sameShops = both.length === counted.length ? `From ${counted.length} shops.` : `From ${counted.length} shops. The comparison uses the ${both.length} that have both months in full, so shops that joined part-way do not look like growth.`;
-  const note = !counted.length ? 'No shop has a full month of figures yet.'
-    : !showTotals ? `Only ${counted.length} shop${counted.length === 1 ? ' has' : 's have'} a full month of figures so far. Totals are shown from ${MIN_SHOPS_FOR_TOTALS} shops, so that a total is never one shop's own figures.`
-    : !m.complete ? `From ${counted.length} shops. Google's figures for the last few days of the month are not all in yet, so there is no comparison until they are.`
-    : basis === 'last_year' ? `${sameShops} Compared with ${beforeLabel} for the same shops, per day, so the time of year is not counted as a change.`
-    : basis === 'month_before' ? `${sameShops} ${withLastYear.length >= MIN_SHOPS_FOR_TOTALS ? 'Comparing with the same month last year would leave out only one or two shops, whose figures could then be worked out' : 'Too few shops have figures from the same month last year'}, so this is compared with the month before, per day. The time of year affects that comparison.`
-    : `From ${counted.length} shops with a full month of figures. No comparison yet: too few shops have a second full month to compare with.`;
+  const n = counted.length;
+  const across = `Across the ${n} connected shop${n === 1 ? '' : 's'} with a full month of figures.`;
+  const sameShops = both.length === n ? across : `${across} The comparison uses the ${both.length} that ${both.length === 1 ? 'has' : 'have'} both months in full, so shops that joined part-way do not look like growth.`;
+  // A month from before a shop joined is where it started, not what we did.
+  const after = counted.filter((x) => x.joinedOn && m.to && x.joinedOn > m.to).length;
+  const notWhole = counted.filter((x) => x.joinedOn && m.from && x.joinedOn > m.from).length;
+  const started = !notWhole ? '' : after === n ? ` ${m.label} is from before ${n === 1 ? 'it' : 'they'} joined, so it shows where ${n === 1 ? 'it' : 'they'} started.` : ` ${notWhole} of ${n} joined during or after ${m.label}, so part of this is from before they joined.`;
+  const note = !n ? 'No shop has a full month of figures yet.'
+    : `${!m.complete ? across : both.length ? sameShops : across}${started} ${!m.complete ? 'Google\'s figures for the last few days of the month are not all in yet, so there is no comparison until they are.'
+    : basis === 'last_year' ? `Compared with ${beforeLabel} for the same shops, per day, so the time of year is not counted as a change.`
+    : basis === 'month_before' ? 'No shop has figures from the same month last year, so this is compared with the month before, per day. The time of year affects that comparison.'
+    : 'No comparison yet: no shop has a second full month to compare with.'}`;
 
   const bands = league.ranked.map((e) => e.band as string);
   const changes = league.ranked.map((e) => e.actionsChange).filter((n): n is number => typeof n === 'number').sort((a, b) => a - b);

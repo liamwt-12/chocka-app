@@ -28,6 +28,12 @@ const FIELD_WORDS: Record<string, string> = {
   moreHours: 'Extra hours', serviceItems: 'Services', websiteUri: 'Website', phoneNumbers: 'Phone number',
   categories: 'Categories', title: 'Name', storefrontAddress: 'Address', attributes: 'Features', openInfo: 'Opening date',
 };
+/** The fields one change touched, in plain words: "Holiday hours", "Photo". Never what they say. */
+export function changeWords(r: { action: string; target: string | null }): string[] {
+  if (r.action === 'add_media') return ['Photo'];
+  if (r.action !== 'update_location') return [];
+  return Array.from(new Set(String(r.target || '').split(',').map((x) => x.trim().split('.').pop() || '').filter(Boolean).map((f) => FIELD_WORDS[f] || 'Listing details')));
+}
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' });
 
 /**
@@ -40,9 +46,7 @@ export function summariseChanges(rows: Array<{ action: string; target: string | 
   let photos = 0;
   for (const r of rows) {
     if (r.action === 'add_media') { photos++; continue; }
-    if (r.action !== 'update_location') continue;
-    for (const f of String(r.target || '').split(',').map((x) => x.trim().split('.').pop() || '').filter(Boolean)) {
-      const word = FIELD_WORDS[f] || 'Listing details';
+    for (const word of changeWords(r)) {
       if (!latest.has(word) || latest.get(word)! < r.created_at) latest.set(word, r.created_at);
     }
   }

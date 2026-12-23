@@ -9,6 +9,7 @@ import { sim, dbProxy, SIM_START, DAY } from './harness';
 import { LATENCY } from './sim';
 import { seedConsole } from './console-seed';
 import { loadConsoleData, CONSOLE_READS_AT_ONCE } from '@/lib/console-data';
+import { loadMonthByMonth } from '@/lib/console-figures';
 import { leagueWindows } from '@/lib/league';
 import { totalsFor, previousMonth, addDaysIso } from '@/lib/metrics';
 
@@ -35,6 +36,15 @@ describe('the console loads quickly', () => {
     expect(data.shops.filter((s) => s.participating)).toHaveLength(98);
     expect(trips).toBeLessThanOrEqual(12);
     expect(reads).toBeLessThanOrEqual(98 * 4 + 20);
+  }, 60_000);
+
+  it('twelve months for all 98: read apart from the page, four one-page reads a shop, at most the limit at once', async () => {
+    await seedConsole(98);
+    sim.count.calls.db = 0; const t0 = sim.clock.now;
+    const m = await loadMonthByMonth(dbProxy as any, 'tenant-stellar', now, CONSOLE_READS_AT_ONCE);
+    expect(m.connected).toBe(98);
+    expect(sim.count.calls.db).toBeLessThanOrEqual(98 * 4 + 2);
+    expect(Math.round((sim.clock.now - t0) / LATENCY.db)).toBeLessThanOrEqual(2 + Math.ceil((98 * 4) / CONSOLE_READS_AT_ONCE));
   }, 60_000);
 
   it('never asks more than the limit at once', async () => {
@@ -132,7 +142,8 @@ describe('the console loads quickly', () => {
     const { data } = await timed(watching);
     expect(data.shops).toHaveLength(130);
     expect(data.shops.filter((s) => s.postsLast30 !== 1).map((s) => s.name)).toEqual([]);
-    expect(asked.sort((a, b) => a - b)).toEqual([30, 100]);
+    // Three questions about posts: those that went up, those a shop has approved, and those waiting.
+    expect(asked.sort((a, b) => a - b)).toEqual([30, 30, 30, 100, 100, 100]);
   }, 60_000);
 
   it('sums up only a shop\'s latest 200 changes', async () => {
