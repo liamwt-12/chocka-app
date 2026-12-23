@@ -8,6 +8,7 @@ import CampaignPanel from '@/components/admin/CampaignPanel';
 import { needsHelpCsv } from '@/lib/needs-help-csv';
 import { linkCandidates, onAdminList, perRepCsvs, allLinksCsv, repFileName, NO_REP, type ListStatus } from '@/lib/estate-list';
 import VoiceFields, { draftFromVoice, EMPTY_DRAFT, type VoiceDraft } from '@/components/VoiceFields';
+import type { FirstScore } from '@/lib/first-score';
 
 // Pilot admin: add a retailer, generate invite links (never sends), see who is live.
 // Behind ADMIN_PASSWORD, like /admin. Links are shown once: only their hash is stored.
@@ -27,6 +28,18 @@ const STATE_LABEL: Record<string, [string, string, string]> = {
   invite_expired: ['Link expired', C.red, C.redL],
   not_invited: ['Not invited', C.soft, '#F5F3EF'],
 };
+
+/** What came of a first score, in words. */
+function firstScoreWords(r: FirstScore): string {
+  switch (r.status) {
+    case 'dry_run': return `Dry run: nothing has been saved. The score would be ${r.score}. If you save it, this is what would be written:`;
+    case 'saved': return `Saved: ${r.score}.${r.historySaved ? '' : ' The score history row could not be saved.'}`;
+    case 'different': return `Not saved: the score now comes out as ${r.score}. Do the dry run again.`;
+    case 'already_scored': return 'This shop already has a score, so nothing was done.';
+    case 'failed': return `Not scored, and nothing saved: ${r.why}`;
+    default: return 'This shop has no connected Stellar listing to score.';
+  }
+}
 
 type Help = { key: string; label: string; live: boolean; needsHelp: boolean; severity: number; why: string; action: string; since: string | null; buttons: string[] };
 type Change = { id: string; when: string; what: string; before: string; after: string; source: string; status: string; undone: boolean; canUndo: boolean; whyNot: string | null };
@@ -200,6 +213,15 @@ export default function PilotAdminPage() {
   const [changesFor, setChangesFor] = useState<Row | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
   const [changesNote, setChangesNote] = useState('');
+  // A connected shop's first score: always a dry run first, then written only if the person says so.
+  const [scoreFor, setScoreFor] = useState<{ row: Row; result: FirstScore } | null>(null);
+  const askFirstScore = async (r: Row, expected?: number) => {
+    if (expected !== undefined && !window.confirm(`Save ${expected} as the first score for ${r.name}?\n\nThis writes to our records only. Nothing on Google is changed.`)) return;
+    setBusy(true); setMsg('');
+    try { setScoreFor({ row: r, result: (await call({ action: 'first_score', retailerId: r.id, ...(expected === undefined ? {} : { write: true, expected }) })).firstScore }); }
+    catch (e: any) { setScoreFor(null); setMsg(e.message); }
+    setBusy(false);
+  };
   const openChanges = async (r: Row) => {
     setBusy(true); setMsg(''); setChangesNote('');
     try { const d = await call({ action: 'changes', retailerId: r.id }); setChanges(d.changes); setChangesNote(d.note || ''); setChangesFor(r); }
@@ -384,6 +406,23 @@ export default function PilotAdminPage() {
                   : <span style={{ color: C.red }}>{m.error}</span>}
               </div>
             ))}
+          </div>
+        )}
+
+        {scoreFor && (
+          <div style={card}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+              <strong style={{ fontSize: 15 }}>First score for {scoreFor.row.name}</strong>
+              <button onClick={() => setScoreFor(null)} style={{ ...btn, background: '#888' }}>Close</button>
+            </div>
+            <p style={{ fontSize: 14 }}>{firstScoreWords(scoreFor.result)}</p>
+            {scoreFor.result.status === 'dry_run' && (
+              <>
+                <ul style={{ fontSize: 13, color: C.mid }}>{scoreFor.result.audit.items.map((i) => <li key={i.key}>{i.label}: {i.score} of {i.maxScore} ({i.detail})</li>)}</ul>
+                <pre style={{ fontSize: 12, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{`profiles: ${JSON.stringify(scoreFor.result.wouldWrite.profile)}\nscore_snapshots, one new row: ${JSON.stringify(scoreFor.result.wouldWrite.history, null, 1)}`}</pre>
+                <button disabled={busy} onClick={() => { if (scoreFor.result.status === 'dry_run') askFirstScore(scoreFor.row, scoreFor.result.score); }} style={btn}>Save this score</button>
+              </>
+            )}
           </div>
         )}
 
@@ -688,7 +727,7 @@ export default function PilotAdminPage() {
                           </button>
                         </td>
                       )}
-                      <td style={{ padding: 6, whiteSpace: 'nowrap' }}>{r.state === 'invited' && <button onClick={() => revoke(r.id)} disabled={busy} style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Revoke</button>}{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => openChanges(r)} disabled={busy} title="What we have changed on this shop's listing, with an Undo for each" style={{ ...btn, background: 'transparent', color: C.text, padding: '2px 6px', textDecoration: 'underline' }}>Changes</button>}<label title="A test or internal shop: left out of the monthly count of live shops, and hidden from the Tarkett console, its campaign figures and campaign posts" style={{ fontSize: 12, color: C.mid, display: 'block', whiteSpace: 'nowrap' }}><input type="checkbox" checked={r.excludedFromCount} disabled={busy} onChange={(e) => act({ action: 'set_excluded', retailerId: r.id, excluded: e.target.checked }, e.target.checked ? `${r.name} will be left out of the monthly count and hidden from the console.` : `${r.name} will be counted and shown in the console.`)} /> test shop</label>{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => resetShop(r)} disabled={busy} title="Remove the connected account and let the shop start again with its link" style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Reset</button>}</td>
+                      <td style={{ padding: 6, whiteSpace: 'nowrap' }}>{r.state === 'invited' && <button onClick={() => revoke(r.id)} disabled={busy} style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Revoke</button>}{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => openChanges(r)} disabled={busy} title="What we have changed on this shop's listing, with an Undo for each" style={{ ...btn, background: 'transparent', color: C.text, padding: '2px 6px', textDecoration: 'underline' }}>Changes</button>}{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => askFirstScore(r)} disabled={busy} title="For a connected shop with no score yet. Shows what it would be; saves nothing." style={{ ...btn, background: 'transparent', color: C.text, padding: '2px 6px', textDecoration: 'underline' }}>First score (dry run)</button>}<label title="A test or internal shop: left out of the monthly count of live shops, and hidden from the Tarkett console, its campaign figures and campaign posts" style={{ fontSize: 12, color: C.mid, display: 'block', whiteSpace: 'nowrap' }}><input type="checkbox" checked={r.excludedFromCount} disabled={busy} onChange={(e) => act({ action: 'set_excluded', retailerId: r.id, excluded: e.target.checked }, e.target.checked ? `${r.name} will be left out of the monthly count and hidden from the console.` : `${r.name} will be counted and shown in the console.`)} /> test shop</label>{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => resetShop(r)} disabled={busy} title="Remove the connected account and let the shop start again with its link" style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Reset</button>}</td>
                     </tr>
                   );
                 })}

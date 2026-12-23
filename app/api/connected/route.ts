@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getSessionUserId } from '@/lib/session';
 import { shopConnectionMessage } from '@/lib/ownership';
+import { firstScore } from '@/lib/first-score';
 
 /**
  * What the "you're connected" page shows: which shop, and anything the shop
@@ -36,4 +37,18 @@ export async function GET(request: NextRequest) {
     console.error('[connected]', String(e?.message).slice(0, 200));
     return NextResponse.json({ error: 'Could not load' }, { status: 500 });
   }
+}
+
+/**
+ * Make a newly connected Stellar shop's first score (lib/first-score.ts). Asked
+ * for by the "you're connected" page, which does not wait for it. The answer is
+ * the same however it went: the outcome is for our log, not for the shop.
+ */
+export async function POST(request: NextRequest) {
+  const userId = getSessionUserId(request);
+  if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
+  const r = await firstScore(supabaseAdmin, userId, { write: true, justConnected: true });
+  if (r.status === 'failed') console.warn(`[first-score] user ${userId}: not scored, the shop is connected all the same: ${r.why}`);
+  else console.log(`[first-score] user ${userId}: ${r.status}${'score' in r ? ` ${r.score}` : ''}`);
+  return NextResponse.json({ ok: true });
 }

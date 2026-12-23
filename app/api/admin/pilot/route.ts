@@ -20,6 +20,7 @@ import { describeMode, handsOffEnabled } from '@/lib/automation-mode';
 import { emailPreview, EMAIL_PREVIEWS } from '@/lib/email-previews';
 import { loadBulkCards, cardsPdfFor } from '@/lib/review-card-data';
 import { inviteScoreForRetailer } from '@/lib/retailer-score';
+import { firstScore } from '@/lib/first-score';
 import {
   verifyAdminAuth, validateNewRetailer, pilotStatus, mintInvites, parseAdStartDate,
   PILOT_TENANT_SLUG, MANUAL_SOURCE, type PilotInvite, type PilotUser,
@@ -41,6 +42,7 @@ import { inviteLinksOpen, listStatusOf, parseListStatus, validateContact } from 
  * POST { action: 'statement', month }                    live shops for a month, by name, with cap and credit
  * POST { action: 'changes', retailerId }                 what we have changed on a shop's listing
  * POST { action: 'undo_change', retailerId, changeId }   put one change back
+ * POST { action: 'first_score', retailerId, write?, expected? }  what a shop's first score would be; writes only with write: true and the score that was shown
  * POST { action: 'confirm_listing', retailerId }         a person confirms a "check listing" shop connected the right listing
  * POST { action: 'mark_bounced', retailerId, bounced }   the invitation bounced or went to the wrong person (we never see this ourselves)
  * POST { action: 'set_note', retailerId, note }          a short note from whoever is helping
@@ -306,6 +308,19 @@ export async function POST(request: NextRequest) {
         const result = await undoChange(supabaseAdmin, row.id, { confirm: true, allowLaterEdits: body.evenIfChangedSince === true });
         console.log(`[admin/pilot] undo of change ${row.id}: ${result.ok ? 'done' : `not done (${result.detail || result.message})`}`);
         return NextResponse.json({ undo: result });
+      }
+
+      case 'first_score': {
+        // For a connected shop with no score (lib/first-score.ts). A dry run unless write is
+        // exactly true, and then only if the score is still the one the person was shown.
+        if (typeof body.retailerId !== 'string') return NextResponse.json({ error: 'Which shop?' }, { status: 400 });
+        const write = body.write === true;
+        if (write && typeof body.expected !== 'number') return NextResponse.json({ error: 'Do the dry run first, then send the score it showed.' }, { status: 400 });
+        const { data: shop } = await supabaseAdmin.from('retailers').select('user_id').eq('id', body.retailerId).eq('tenant_id', tenantRow.id).maybeSingle();
+        if (!shop?.user_id) return NextResponse.json({ error: 'This shop is not connected.' }, { status: 400 });
+        const r = await firstScore(supabaseAdmin, shop.user_id, { write, ...(write ? { expected: body.expected } : {}) });
+        console.log(`[admin/pilot] first score, ${write ? 'write' : 'dry run'}, retailer ${body.retailerId}: ${r.status}${'score' in r ? ` ${r.score}` : ''}${'why' in r ? ` (${r.why})` : ''}`);
+        return NextResponse.json({ firstScore: r });
       }
 
       case 'confirm_listing': {
