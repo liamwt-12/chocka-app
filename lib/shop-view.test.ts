@@ -24,13 +24,14 @@ vi.mock('./supabase', () => ({
         const count = counted ? hit.length : null;
         for (const [c, up] of [...order].reverse()) hit = [...hit].sort((a, b) => (a[c] < b[c] ? -1 : a[c] > b[c] ? 1 : 0) * (up ? 1 : -1));
         hit = range ? hit.slice(range[0], range[1] + 1) : hit.slice(0, Math.min(max, 1000));
-        const wanted = cols.replace(/\([^)]*\)/g, '').split(',').map((c) => c.trim());
+        const wanted = cols.replace(/ ?\([^)]*\)/g, '').split(',').map((c) => c.trim().split(':')[0].trim());
         const data = hit.map((r) => (cols === '*' ? { ...r } : Object.fromEntries(wanted.map((c) => [c, r[c] ?? null]))));
         return { data: one ? data[0] ?? null : data, count, error: null };
       };
       const q: any = {
         select: (c = '', o?: any) => { cols = c; db.cols.push(`${table}: ${c}`); counted = !!o?.count; return q; },
         eq: (c: string, v: any) => { tests.push((r) => r[c] === v); return q; },
+        neq: (c: string, v: any) => { tests.push((r) => r[c] !== v); return q; },
         gte: (c: string, v: any) => { tests.push((r) => r[c] >= v); return q; },
         lte: (c: string, v: any) => { tests.push((r) => r[c] <= v); return q; },
         order: (c: string, o?: any) => { order.push([c, o?.ascending !== false]); return q; },
@@ -51,8 +52,9 @@ import { loadMetricRows, addDaysIso, DAILY_METRICS } from './metrics';
 import { supabaseAdmin } from './supabase';
 import { createSessionValue, SESSION_COOKIE } from './session';
 import { StellarFiguresTable } from '../components/stellar/FiguresTable';
-import ShopViewPage from '../components/admin/ShopViewPage';
-import { STELLAR_PRIVACY } from './stellar-legal';
+import ShopViewPage, { workingWords } from '../components/admin/ShopViewPage';
+import { docBody, sitePage } from '../scripts/build-stellar-legal';
+import { STELLAR_PRIVACY, STELLAR_TERMS } from './stellar-legal';
 
 const NOW = new Date('2026-12-23T10:00:00Z');
 const U = '11111111-1111-4111-8111-111111111111', U2 = '22222222-2222-4222-8222-222222222222';
@@ -100,20 +102,33 @@ describe('the months a shop sees', () => {
     expect(db.writes).toEqual([]);
   });
   it('reach 18 once the history is that long, and never more', async () => {
-    db.tables.daily_metrics = Array.from({ length: 800 }, (_, i) => ({ profile_id: 'p1', date: addDaysIso('2026-12-21', -i), metric: 'CALL_CLICKS', value: 1 }));
+    db.tables.daily_metrics = Array.from({ length: 800 }, (_, i) => addDaysIso('2026-12-21', -i)).flatMap((date) => DAILY_METRICS.map((metric) => ({ profile_id: 'p1', date, metric, value: 1 })));
     const { months } = await (await mine()).json();
     expect([months.length, months[17].month]).toEqual([18, '2025-06']);
   });
   it('last month waits until Google has finished with it', () => {
     const rows = history('p1').map((r) => ({ ...r }));
-    const more = Array.from({ length: 10 }, (_, i) => ({ date: addDaysIso('2026-12-22', i), metric: 'CALL_CLICKS', value: 1 }));
+    const more = Array.from({ length: 10 }, (_, i) => addDaysIso('2026-12-22', i)).flatMap((date) => DAILY_METRICS.map((metric) => ({ date, metric, value: 1 })));
     expect(shopMonths([...rows, ...more], new Date('2027-01-04T10:00:00Z'))[0].month).toBe('2026-11');
     expect(shopMonths([...rows, ...more], new Date('2027-01-06T10:00:00Z'))[0].month).toBe('2026-12');
   });
-  it('a month we hold too little of is left out, not shown as nought', () => {
-    const rows = history('p1').filter((r) => !(r.date >= '2026-03-01' && r.date <= '2026-03-20'));
-    expect(shopMonths(rows, NOW).map((m) => m.month)).not.toContain('2026-03');
+  it('a month with one day missing, or one figure missing on one day, is left out, not shown as nought', () => {
+    const all = history('p1');
+    for (const rows of [all.filter((r) => r.date !== '2026-03-31'), all.filter((r) => !(r.date === '2026-03-01' && r.metric === 'WEBSITE_CLICKS'))]) {
+      const months = shopMonths(rows, NOW).map((m) => m.month);
+      expect(months).not.toContain('2026-03');
+      expect(months).toHaveLength(16);
+    }
+    // A figure the table does not show does not matter.
+    expect(shopMonths(all.filter((r) => r.metric !== 'BUSINESS_BOOKINGS'), NOW)).toHaveLength(17);
     expect(shopMonths([], NOW)).toEqual([]);
+  });
+  it('a shop connecting on 2 January does not see July with 22 of its 31 days', () => {
+    const at = new Date('2027-01-02T10:00:00Z');
+    const rows = Array.from({ length: 541 }, (_, i) => addDaysIso('2027-01-01', -i)).flatMap((date) => DAILY_METRICS.map((metric) => ({ date, metric, value: 10 })));
+    expect(rows.filter((r) => r.date.startsWith('2025-07') && r.metric === 'CALL_CLICKS')).toHaveLength(22);
+    const months = shopMonths(rows, at);
+    expect([months.at(-1)!.month, months.length]).toEqual(['2025-08', 16]);
   });
   it('the reads side by side give every day once, the same as one long read', async () => {
     const key = (r: any) => `${r.date} ${r.metric} ${r.value}`;
@@ -144,7 +159,9 @@ describe('View as shop', () => {
     expect(status).toBe(200);
     expect(db.writes).toEqual([{ table: 'shop_views', op: 'insert', row: { retailer_id: 'r1', tenant_id: 't-stellar', viewed_at: NOW.toISOString() } }]);
     const at = db.asked.indexOf('insert shop_views');
-    for (const t of ['users', 'profiles', 'scheduled_posts', 'change_log', 'score_snapshots', 'daily_metrics']) expect(db.asked.indexOf(`select ${t}`)).toBeGreaterThan(at);
+    // Before the line: which shop, and whose brand the account is. Nothing else.
+    expect(db.cols.slice(0, 3)).toEqual(['tenants: id', 'retailers: id, name, user_id, connection_status, listing_confirmed_at', 'users: id, tenants ( slug )']);
+    for (const t of ['profiles', 'scheduled_posts', 'change_log', 'score_snapshots', 'daily_metrics']) expect(db.asked.indexOf(`select ${t}`)).toBeGreaterThan(at);
     expect(body.view.opened).toEqual({ count: 1, recent: [NOW.toISOString()] });
     expect((await view()).body.view.opened.count).toBe(2);
   });
@@ -158,11 +175,78 @@ describe('View as shop', () => {
     const { view: v } = (await view()).body;
     expect(v.shop).toEqual({ name: 'Testwell', city: 'Leeds', connected: true, joinedOn: '2026-12-01T09:00:00Z' });
     expect(v.score).toMatchObject({ now: 62, start: 55, measuredAt: '2026-12-20T09:00:00Z', checks: [{ key: 'photos', score: 10, max: 10 }] });
-    expect(v.last28).toEqual({ from: '2026-11-21', to: '2026-12-18', views: 112, calls: 28, directions: 28, websiteClicks: 56 });
+    expect(v.last28).toEqual({ from: '2026-11-21', to: '2026-12-18', views: 112, calls: 28, directions: 28, websiteClicks: 56, missing: 0 });
     expect(v.months).toEqual((await (await mine()).json()).months);
     expect(v.posts).toEqual([{ content: 'New oak ranges in.', when: '2026-12-10T09:05:00Z', state: 'Published' }]);
     expect(v.changes).toEqual([{ when: '2026-12-12T09:00:00Z', what: 'Reply to a review', undone: false }, { when: '2026-12-11T09:00:00Z', what: 'Opening hours', undone: true }]);
-    expect(v.working).toMatchObject({ posts: true, replies: false, paused: false });
+    expect(v.working).toMatchObject({ posts: true, replies: false, stopped: null });
+  });
+  it('refuses a Stellar shop with a Chocka account behind it, or one with no brand, and records nothing', async () => {
+    for (const tenants of [{ slug: 'chocka' }, null]) {
+      db.tables.users[0].tenants = tenants;
+      const { status, body } = await view();
+      expect([status, Object.keys(body)]).toEqual([403, ['error']]);
+    }
+    expect(db.writes).toEqual([]);
+    expect(db.asked).not.toContain('select profiles');
+  });
+  it('another shop\'s score, changes and openings never appear', async () => {
+    db.tables.score_snapshots.push({ profile_id: 'p2', measured_at: '2026-12-22T09:00:00Z', total: 99, checks: [{ key: 'other', label: 'Other shop check', score: 1, max: 1, detail: '' }] });
+    db.tables.change_log.push({ id: 'c9', profile_id: 'p2', created_at: '2026-12-22T09:00:00Z', action: 'add_media', target: 'x', source: 'admin-photos', status: 'applied' });
+    db.tables.shop_views = [{ retailer_id: 'r3', tenant_id: 't-chocka', viewed_at: '2026-12-22T09:00:00Z' }];
+    const { body } = await view();
+    expect(body.view.score.checks.map((c: any) => c.key)).toEqual(['photos']);
+    expect(body.view.changes.map((c: any) => c.what)).toEqual(['Reply to a review', 'Opening hours']);
+    expect(body.view.opened).toEqual({ count: 1, recent: [NOW.toISOString()] });
+  });
+  it('older changes still show when the newest twenty failed or were undoings', async () => {
+    for (let i = 0; i < 25; i++) db.tables.change_log.push({ id: `x${i}`, profile_id: 'p1', created_at: `2026-12-20T09:00:${10 + i}Z`, action: 'add_media', target: 'x', source: i % 2 ? 'revert' : 'admin-photos', status: i % 2 ? 'applied' : 'failed' });
+    expect((await view()).body.view.changes.map((c: any) => c.what)).toEqual(['Reply to a review', 'Opening hours']);
+  });
+  it('never says posts are on while nothing is going out, and says why', async () => {
+    const shop = db.tables.retailers[0], user = db.tables.users[0];
+    const words = async () => { const { view: v } = (await view()).body; const html = renderToStaticMarkup(h(ShopViewPage, { view: v, onBack: () => {} })); expect(html).toContain(workingWords(v.working).replace(/'/g, '&#x27;')); return { text: workingWords(v.working), connected: v.shop.connected, html }; };
+    expect((await words()).text).toBe('Ask me first. Posts: on. Replies: off.');
+    const cases: Array<[() => void, () => void, string]> = [
+      [() => { shop.connection_status = 'waiting_google'; }, () => { shop.connection_status = 'connected'; }, 'Google has not verified the listing yet'],
+      [() => { shop.connection_status = 'check_listing'; }, () => { shop.listing_confirmed_at = '2026-12-02T09:00:00Z'; }, 'nobody has confirmed it'],
+      [() => { user.automation_paused_at = '2026-12-02T09:00:00Z'; }, () => { user.automation_paused_at = null; }, 'the shop has pressed Pause'],
+      [() => { user.token_status = 'invalid'; }, () => { user.token_status = 'valid'; }, 'the shop is not connected to Google'],
+    ];
+    for (const [stop, start, why] of cases) {
+      stop();
+      const w = await words();
+      expect(w.text).toContain('Nothing is going out at the moment'); expect(w.text).toContain(why); expect(w.text).not.toMatch(/Posts: on/i);
+      start();
+      expect((await words()).text).toBe('Ask me first. Posts: on. Replies: off.');
+    }
+    Object.assign(user, { auto_post_enabled: false });
+    expect((await words()).text).toBe('Ask me first. Posts and replies are both off.');
+  });
+  it('says whether the shop is connected: its own permission, or the operator\'s for a shop we connected', async () => {
+    const user = db.tables.users[0];
+    const connected = async () => { const { view: v } = (await view()).body; expect(renderToStaticMarkup(h(ShopViewPage, { view: v, onBack: () => {} }))).toContain(v.shop.connected ? ', Connected to Google' : ', Not connected to Google'); return v.shop.connected; };
+    expect(await connected()).toBe(true);
+    for (const status of ['invalid', 'offboarded', null]) { user.token_status = status; expect(await connected()).toBe(false); }
+    Object.assign(user, { managed_by_user_id: 'op', manager: { token_status: 'valid' } });
+    expect(await connected()).toBe(true);
+    user.manager = [{ token_status: 'invalid' }];
+    expect(await connected()).toBe(false);
+  });
+  it('says when some of the last 28 days are missing, and nothing when none are', async () => {
+    const text = async () => { const { view: v } = (await view()).body; return { v, html: renderToStaticMarkup(h(ShopViewPage, { view: v, onBack: () => {} })) }; };
+    expect((await text()).html).not.toContain('missing');
+    db.tables.daily_metrics = history('p1').filter((r) => r.date <= '2026-11-24');
+    const some = await text();
+    expect(some.v.last28).toMatchObject({ calls: 4, missing: 24 });
+    expect(some.html).toContain('24 of these 28 days are missing, so the real totals may be higher.');
+    db.tables.daily_metrics = history('p1').filter((r) => r.date <= '2026-11-20');
+    expect((await text()).html).toContain('No figures stored for the last four weeks.');
+  });
+  it('a shop that has not finished connecting has nothing to show', async () => {
+    db.tables.profiles = [];
+    const { status, body } = await view();
+    expect([status, body.view]).toEqual([400, undefined]);
   });
   it('leaves out names, contact details, and the words of reviews and replies', async () => {
     const { body } = await view();
@@ -205,6 +289,41 @@ describe('View as shop', () => {
     expect(STELLAR_PRIVACY.sections[at + 1].id).toBe('google');
     expect(STELLAR_PRIVACY.sections[at].heading).toBe('When we look at your dashboard');
     expect(STELLAR_PRIVACY.sections[at].paragraphs).toEqual(["People who work on Stellar Local can look at a read-only summary of your shop's dashboard, to help you, fix problems and check the service is working. It shows your score, your Google figures, your posts and the changes we have made. They cannot change anything from it, and we keep a record of each time it is opened."]);
-    expect(readFileSync(new URL('../stellar-site/privacy/index.html', import.meta.url), 'utf8')).toContain('When we look at your dashboard');
+  });
+  it('the static privacy and terms pages say exactly what the app says', () => {
+    const page = (f: string) => readFileSync(new URL(`../stellar-site/${f}/index.html`, import.meta.url), 'utf8');
+    expect(page('privacy')).toBe(sitePage(STELLAR_PRIVACY.title, docBody(STELLAR_PRIVACY), 'How Stellar Local handles information.'));
+    expect(page('terms')).toBe(sitePage(STELLAR_TERMS.title, docBody(STELLAR_TERMS), 'The terms for retailers using Stellar Local.'));
+  });
+});
+
+describe('the table behind the record', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/20261223100000_shop_views.sql', import.meta.url), 'utf8').replace(/--.*$/gm, '');
+  it('has row security on, public access removed, and goes when the shop is erased', () => {
+    expect(sql).toContain('alter table public.shop_views enable row level security;');
+    expect(sql).toContain('revoke all on table public.shop_views from anon, authenticated;');
+    expect(sql).toMatch(/retailer_id\s+uuid not null references public\.retailers\(id\) on delete cascade/);
+    expect(sql).not.toMatch(/create policy|\bgrant\b/i);
+  });
+  it('only adds: it touches no other table and holds which shop and when, nothing more', () => {
+    expect(sql).not.toMatch(/\balter table public\.(?!shop_views)|\bdrop\b|\bupdate\b|\binsert\b|\bdelete\s+from|\btruncate\b/i);
+    const inside = sql.slice(sql.indexOf('shop_views (') + 12, sql.indexOf('\n);'));
+    expect(inside.trim().split('\n').map((l) => l.trim().split(/\s+/)[0])).toEqual(['id', 'retailer_id', 'tenant_id', 'viewed_at']);
+  });
+});
+
+describe('the table on Home', () => {
+  const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  it('is there, once', () => { expect(src('../components/stellar/Home.tsx').match(/<StellarFiguresHistory \/>/g)).toHaveLength(1); });
+  it('a failed answer or no connection leaves no table and no error', async () => {
+    const code = src('../components/stellar/FiguresTable.tsx');
+    const line = code.split('\n').find((l) => l.includes("fetch('/api/figures')"))!;
+    const chain = line.slice(line.indexOf('fetch('), line.indexOf('; }, []'));
+    const run = async (answer: () => Promise<any>) => { const set: any[] = []; await new Function('fetch', 'setMonths', `return ${chain}`)(answer, (m: any) => set.push(m)); return set; };
+    expect(await run(async () => ({ ok: true, json: async () => ({ months: [1] }) }))).toEqual([[1]]);
+    expect(await run(async () => ({ ok: false, json: async () => { throw new Error('html'); } }))).toEqual([[]]);
+    expect(await run(async () => ({ ok: true, json: async () => ({}) }))).toEqual([[]]);
+    expect(await run(async () => { throw new Error('offline'); })).toEqual([]);
+    expect(code).toContain('if (!months.length) return null;');
   });
 });

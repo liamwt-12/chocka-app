@@ -59,7 +59,7 @@ ${body}
 `;
 }
 
-function docBody(doc: LegalDoc): string {
+export function docBody(doc: LegalDoc): string {
   const s = doc.sections.map((x) => [
     `    <h2 id="${x.id}">${esc(x.heading)}</h2>`,
     ...(x.paragraphs || []).map((p) => `    <p>${link(p)}</p>`),

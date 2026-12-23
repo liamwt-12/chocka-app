@@ -10,7 +10,13 @@ import { StellarFiguresTable } from '@/components/stellar/FiguresTable';
 
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' }) : '');
 const time = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
-const yes = (on: boolean) => (on ? 'On' : 'Off');
+/** What is happening, never just the switches: a switch that is on does nothing while everything is held. */
+export function workingWords(w: ShopView['working']): string {
+  const chosen = [w.posts && 'posts', w.replies && 'replies'].filter(Boolean).join(' and ');
+  if (!chosen) return `${w.label}. Posts and replies are both off.${w.stopped ? ` Also, ${w.stopped}.` : ''}`;
+  if (w.stopped) return `${w.label}. Nothing is going out at the moment: ${w.stopped}. The shop has chosen ${chosen}, which will start again when that is sorted out.`;
+  return `${w.label}. Posts: ${w.posts ? 'on' : 'off'}. Replies: ${w.replies ? 'on' : 'off'}.`;
+}
 
 export default function ShopViewPage({ view: v, onBack }: { view: ShopView; onBack: () => void }) {
   const f = v.last28;
@@ -25,8 +31,8 @@ export default function ShopViewPage({ view: v, onBack }: { view: ShopView; onBa
         <section className="sl-section">
           <h1 className="sl-h1">{v.shop.name}</h1>
           <p className="sl-p sl-muted" style={{ marginTop: 8 }}>{[v.shop.city, v.shop.connected ? 'Connected to Google' : 'Not connected to Google', v.shop.joinedOn && `joined ${day(v.shop.joinedOn)}`].filter(Boolean).join(', ')}</p>
-          <p className="sl-p sl-muted" style={{ marginTop: 8 }}>What we last stored, not Google live, so it can differ a little from what the shop sees. Names, contact details and the words of reviews and replies are left out.</p>
-          <p className="sl-p sl-muted" style={{ marginTop: 8 }}>This opening has been recorded. Opened {v.opened.count} time{v.opened.count === 1 ? '' : 's'} in all: {v.opened.recent.map(time).join('; ')}.</p>
+          <p className="sl-p sl-muted" style={{ marginTop: 8 }}>What we last stored, not Google live, so it can differ a little from what the shop sees. The owner&apos;s name and contact details, reviewers&apos; names, and the words of reviews and replies are left out. Posts are shown as written.</p>
+          <p className="sl-p sl-muted" style={{ marginTop: 8 }}>This opening has been recorded. {v.opened.count} on record for this shop, newest first: {v.opened.recent.map(time).join('; ')}. One that failed to load still counts.</p>
         </section>
 
         <StellarHomeScore live={v.score.now === null ? null : { now: v.score.now, start: v.score.start }} />
@@ -44,14 +50,14 @@ export default function ShopViewPage({ view: v, onBack }: { view: ShopView; onBa
         <section className="sl-section">
           <h2 className="sl-h2">Google figures</h2>
           {f
-            ? <p className="sl-p" style={{ marginTop: 8 }}>{day(f.from)} to {day(f.to)}: seen {f.views.toLocaleString('en-GB')} times, {f.calls} calls, {f.directions} asked for directions, {f.websiteClicks} website clicks.</p>
+            ? <p className="sl-p" style={{ marginTop: 8 }}>{day(f.from)} to {day(f.to)}: seen {f.views.toLocaleString('en-GB')} times, {f.calls} calls, {f.directions} asked for directions, {f.websiteClicks} website clicks.{f.missing > 0 ? ` ${f.missing} of these 28 days ${f.missing === 1 ? 'is' : 'are'} missing, so the real totals may be higher.` : ''}</p>
             : <p className="sl-p" style={{ marginTop: 8 }}>No figures stored for the last four weeks.</p>}
           {v.months.length > 0 && <StellarFiguresTable months={v.months} />}
         </section>
 
         <section className="sl-section">
           <h2 className="sl-h2">What is switched on</h2>
-          <p className="sl-p" style={{ marginTop: 8 }}>{v.working.label}. Posts: {yes(v.working.posts)}. Replies: {yes(v.working.replies)}.{v.working.paused ? ' Paused by the shop.' : ''}</p>
+          <p className="sl-p" style={{ marginTop: 8 }}>{workingWords(v.working)}</p>
         </section>
 
         <section className="sl-section">
