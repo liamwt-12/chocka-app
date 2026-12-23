@@ -15,6 +15,7 @@
  */
 import { scoreTrend, lastMonths, whoNeedsACall, type TrendMonth, type CallEntry } from './console-extra';
 import { rolloutStrip, notJoinedCalls, whatHappened, listingEvents, shopLabels, TRIED_WORDS, LOOK_BACK_DAYS, type NotJoinedShop, type RolloutStep, type RolloutEvent, type Week } from './console-rollout';
+import { couldReach, type Reach } from './console-reach';
 import { fourWeeks, firstRankable, type FourWeeks, type Sums } from './console-figures';
 import { daysHeld } from './shop-figures';
 import { onConsole } from './estate-list';
@@ -72,7 +73,12 @@ export interface ConsoleShop {
   actionsChange: number | null;
   viewsChange: number | null;
   improvement: string | null;
+  /** From the checks stored with the latest score (lib/console-reach.ts). Never a forecast. */
+  reach: Reach | null;
+  /** The day this shop's first four full weeks with us can be shown. */
+  weeksReadyOn: string | null;
   adStartDate: string | null;
+  adEndDate: string | null;
   /** What has been spent on ads for this shop, as text ("£250"). Never sent to the shop. */
   adSpend: string | null;
   /** Change alongside the ads, in words and a percentage. No raw counts. */
@@ -176,7 +182,7 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
   const months12 = lastMonths(12, now);
   const extras = Promise.all([
     // The network score by month: joined shops' measurements (score_snapshots), the last 12 months.
-    limit(() => db.from('score_snapshots').select('profile_id, measured_at, total').eq('tenant_id', tenantId).gte('measured_at', `${months12[0]}T00:00:00Z`)) as Promise<any>,
+    limit(() => db.from('score_snapshots').select('profile_id, measured_at, total, checks').eq('tenant_id', tenantId).gte('measured_at', `${months12[0]}T00:00:00Z`)) as Promise<any>,
     (limit(() => db.from('review_request_sends').select('retailer_id').eq('tenant_id', tenantId).gte('sent_at', new Date(now.getTime() - 180 * 86_400_000).toISOString())) as Promise<any>)
       .catch((e: any) => { console.error('[console] review request totals left out:', e?.message || e); return { data: [] }; }),
     campaignsEnabled() ? listCampaignsWithEffect(db, tenantId, now) : null,
@@ -186,7 +192,7 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
 
   const { data: retailers, error } = await db
     .from('retailers')
-    .select(`${LEAGUE_RETAILER_COLUMNS}, region, ad_start_date, ad_spend_pence, list_status, exclude_from_count`)
+    .select(`${LEAGUE_RETAILER_COLUMNS}, region, ad_start_date, ad_end_date, ad_spend_pence, list_status, exclude_from_count`)
     .eq('tenant_id', tenantId)
     .order('name');
   if (error) throw error;
@@ -239,9 +245,9 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
       quiet: full.quiet,
       connection: r.connection_status ? ADMIN_LABELS[r.connection_status as ConnectionStatus] ?? r.connection_status : null,
       participating, joinedOn: null, scoreAtActivation: null, postsLast30: null, repliesLast30: null,
-      actionsChange: null, viewsChange: null, improvement: null, adStartDate: participating ? r.ad_start_date ?? null : null,
+      actionsChange: null, viewsChange: null, improvement: null, adStartDate: participating ? r.ad_start_date ?? null : null, adEndDate: participating ? r.ad_end_date ?? null : null,
       adSpend: participating && r.ad_spend_pence != null ? formatPounds(r.ad_spend_pence) : null, adChange: null,
-      linkOpenedAt: firstOpenedAt(shopInvites), linkMade: shopInvites.length > 0, linkOpened: shopInvites.some((i: any) => i.opened_at || i.accepted_at), statusKey: state === 'unknown' ? 'unknown' : full.key, firstPostApprovedAt: null, postWaiting: false, changes: null, split: null, weeks: null,
+      linkOpenedAt: firstOpenedAt(shopInvites), linkMade: shopInvites.length > 0, linkOpened: shopInvites.some((i: any) => i.opened_at || i.accepted_at), statusKey: state === 'unknown' ? 'unknown' : full.key, firstPostApprovedAt: null, postWaiting: false, changes: null, split: null, weeks: null, reach: null, weeksReadyOn: null,
       region: r.region ?? null, rep: repById.get(r.id) ?? null,
       latestScore: null, scoreMovement: null, rating: null, reviewCount: null, unanswered: null,
       accessLost: !!(user as any) && (user as any).token_status === 'invalid',
@@ -387,7 +393,9 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
   joined.forEach(({ shop, profileId, joinedAt }) => {
     const me = who(shop.retailerId);
     events.push({ at: joinedAt, kind: 'connected', ...me });
-    const first = (snaps || []).filter((x: any) => x.profile_id === profileId).sort((a: any, b: any) => Date.parse(a.measured_at) - Date.parse(b.measured_at))[0];
+    const measured = (snaps || []).filter((x: any) => x.profile_id === profileId).sort((a: any, b: any) => Date.parse(a.measured_at) - Date.parse(b.measured_at)), first = measured[0];
+    shop.reach = couldReach(measured[measured.length - 1], shop.latestScore);
+    shop.weeksReadyOn = firstRankable(joinedAt.slice(0, 10));
     if (first && joinedAt.slice(0, 10) >= months12[0]) events.push({ at: first.measured_at, kind: 'first_score', ...me, detail: String(first.total) });
     if (shop.firstPostApprovedAt) events.push({ at: shop.firstPostApprovedAt, kind: 'post_approved', ...me });
     events.push(...listingEvents(me, changesBy?.get(profileId) || []));

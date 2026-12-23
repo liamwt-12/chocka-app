@@ -107,22 +107,23 @@ export function TrendChart({ months, figure, name, today, joins, bands, across }
   );
 }
 
-/** A score out of 100 as a bar, with the number. */
-export function ScoreBar({ score }: { score: number | null }) {
+/** A score out of 100 as a bar, with the number. The striped part is what it could reach, when that is known. */
+export function ScoreBar({ score, reach = null }: { score: number | null; reach?: number | null }) {
   if (score === null) return <span className="sl-muted">No score yet</span>;
-  return <span className="cv-score"><span className="cv-track" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, score))}%` }} /></span><span><b>{score}</b><span className="sl-muted"> of 100</span></span></span>;
+  const more = reach !== null && reach > score ? reach : null;
+  return <span className="cv-score"><span className="cv-track" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, score))}%` }} />{more && <i className="cv-reach" style={{ width: `${Math.min(100, more) - score}%` }} />}</span><span><b>{score}</b><span className="sl-muted"> of 100{more ? `, could reach ${more}` : ''}</span></span></span>;
 }
 
-export function ScoreRing({ score, start }: { score: number; start: number | null }) {
-  const r = 52, round = 2 * Math.PI * r;
+/** A score as a ring. `from`: the part already there, so the rest is drawn as stripes. */
+export function ScoreRing({ score, from }: { score: number; from?: number }) {
+  const r = 46, round = 2 * Math.PI * r, part = (n: number) => (Math.max(0, Math.min(100, n)) / 100) * round;
   return (
-    <figure className="cv-ring">
-      <svg viewBox="0 0 128 128" width="128" height="128" role="img" aria-label={`Score ${score} out of 100`}>
-        <circle className="cv-ring-track" cx="64" cy="64" r={r} /><circle className="cv-ring-fill" cx="64" cy="64" r={r} strokeDasharray={`${(Math.max(0, Math.min(100, score)) / 100) * round} ${round}`} transform="rotate(-90 64 64)" />
-        <text x="64" y="76" textAnchor="middle" className="cv-ring-n">{score}</text>
-      </svg>
-      <figcaption>Score out of 100{start !== null && start !== score ? `. ${start} at joining` : ''}</figcaption>
-    </figure>
+    <svg className="cv-ring" viewBox="0 0 112 112" width="112" height="112" role="img" aria-label={`${score} out of 100`}>
+      <circle className="cv-ring-track" cx="56" cy="56" r={r} />
+      {from !== undefined && <circle className="cv-ring-reach" cx="56" cy="56" r={r} strokeDasharray={`${part(score)} ${round}`} transform="rotate(-90 56 56)" />}
+      <circle className="cv-ring-fill" cx="56" cy="56" r={r} strokeDasharray={`${part(from ?? score)} ${round}`} transform="rotate(-90 56 56)" />
+      <text x="56" y="69" textAnchor="middle" className="cv-ring-n">{score}</text>
+    </svg>
   );
 }
 

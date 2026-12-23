@@ -8,7 +8,13 @@ import { DAILY_METRICS, addDaysIso, type MetricRow } from './metrics';
 import { STELLAR_PRIVACY, STELLAR_TERMS } from './stellar-legal';
 import { Arrow, ChangeBar, ScoreBar, ScoreRing, Spark, TrendChart } from '../app/console/charts';
 import { adLabel } from '../app/console/overview';
-import Shops from '../app/console/shops';
+import Shops, { Panel } from '../app/console/shops';
+import { couldReach } from './console-reach';
+import { scoreProfile } from './audit';
+import { snapshotRow } from './score-snapshots';
+import { whatHappened } from './console-rollout';
+import { weeksBefore } from './console-figures';
+import { Ads, WeekShort } from '../app/console/overview';
 
 const NOW = new Date('2026-12-23T10:00:00Z');
 const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
@@ -64,7 +70,9 @@ describe('the months', () => {
     const m = await loadMonthByMonth(db as any, 't', NOW);
     expect(m.ads).toEqual([{ from: '2026-10-01', to: '2026-11-15', shops: 1 }]); expect(m.each.r.ad).toEqual({ from: '2026-10-01', to: '2026-11-15', running: false });
     expect(asked[0][1].select[0]).toContain('ad_start_date, ad_end_date');
-    const from = asked.filter(([t]) => t === 'daily_metrics').map(([, f]) => f.gtedate[1]).sort(); expect(from).toHaveLength(6); expect(from[0]).toBe('2025-06-01');
+    const from = asked.filter(([t]) => t === 'daily_metrics').map(([, f]) => f.gtedate[1]).sort(); expect(from).toHaveLength(7); expect(from[0]).toBe('2025-06-01');
+    // It joined after the last whole month, so the days just before it joined are read too.
+    expect(from[6]).toBe('2026-12-01'); expect(m.each.r.before).toMatchObject({ from: '2026-11-21', to: '2026-12-18' });
   });
 });
 
@@ -124,7 +132,8 @@ describe('the chart', () => {
 describe('scores, changes and shop rows', () => {
   it('a score always has its number, and none is not nought', () => {
     expect(words(draw(h(ScoreBar, { score: 64 })))).toContain('64 of 100'); expect(draw(h(ScoreBar, { score: null }))).toContain('No score yet');
-    expect(draw(h(ScoreRing, { score: 64, start: 55 }))).toContain('55 at joining'); expect(draw(h(ScoreRing, { score: 64, start: 64 }))).not.toContain('at joining');
+    expect(draw(h(ScoreRing, { score: 64 }))).toContain('aria-label="64 out of 100"'); expect(draw(h(ScoreRing, { score: 64 }))).not.toContain('cv-ring-reach'); expect(draw(h(ScoreRing, { score: 93, from: 64 }))).toContain('cv-ring-reach');
+    expect(words(draw(h(ScoreBar, { score: 64, reach: 93 })))).toContain('64 of 100, could reach 93'); for (const reach of [64, 50, null]) expect(draw(h(ScoreBar, { score: 64, reach }))).not.toContain('reach');
     expect(draw(h(ChangeBar, { change: -20, most: 40 }))).toMatch(/cv-change-down" style="width:25%;left:25%/);
     // Everyone within 2%: the bars stay small. A full bar is never less than 25%.
     expect(draw(h(ChangeBar, { change: 2, most: 2 }))).toContain('width:4%');
@@ -139,15 +148,74 @@ describe('scores, changes and shop rows', () => {
 });
 
 describe('dark mode, colour and the notice', () => {
-  const css = src('app/stellar.css');
+  const css = src('app/stellar.css'), client = src('app/console/console-client.tsx');
   it('is the console\'s alone, with the black logo on a white strip', () => {
-    const dark = css.slice(css.indexOf('@media (prefers-color-scheme: dark)')); expect(css.split('prefers-color-scheme').length).toBe(2);
-    expect(dark).toMatch(/\.sl-console \.sl-header \{ background: #FFFFFF/); expect(src('app/console/console-client.tsx')).toContain('className="sl-console"'); expect(src('app/console/console-client.tsx')).not.toContain('tone="white"');
-    for (const line of dark.slice(0, dark.indexOf('@media (forced')).split('\n').filter((l) => /^\s+[.h].*\{/.test(l))) expect(line).toContain('.sl-console');
+    expect(css).not.toContain('prefers-color-scheme'); expect(client).not.toContain('matchMedia');
+    const dark = css.split('\n').filter((l) => l.includes('data-console="dark"')); expect(dark.length).toBeGreaterThan(4);
+    expect(dark.some((l) => l.includes('.sl-console .sl-header { background: #FFFFFF'))).toBe(true); expect(client).toContain('className="sl-console"'); expect(client).not.toContain('tone="white"');
+    // Only the console's own page sets it, and it is taken off again on the way out. Light until somebody chooses.
+    expect(client).toContain("useState('light')"); expect(client).toContain('delete document.documentElement.dataset.console');
+    for (const f of ['app/layout.tsx', 'components/stellar/ui.tsx']) expect(src(f)).not.toContain('dataset.console');
   });
   it('the approved line is in the privacy notice, in the app and the static page, and not the terms', () => {
     const line = 'Your Google performance figures include up to 18 months from before you joined Stellar Local.';
     const after = STELLAR_PRIVACY.sections.find((s) => s.id === 'tarkett')!.after!; expect(after[0]).toBe(line);
     expect(src('stellar-site/privacy/index.html')).toContain(`<p>${line}</p>`); expect(JSON.stringify(STELLAR_TERMS)).not.toContain(line); expect(src('stellar-site/terms/index.html')).not.toContain(line);
+  });
+});
+
+describe('what a score could reach', () => {
+  const NAMES = { description: [15, 15], hours: [12, 12], services: [0, 12], categories: [0, 8], photos: [10, 10], recentPhotos: [0, 5], reviews: [4, 8], phone: [5, 5], website: [5, 5], attributes: [5, 5], serviceArea: [5, 5], posts: [0, 5], specialHours: [3, 3], googleUpdates: [0, 2] } as Record<string, number[]>;
+  const snap = (o: Record<string, number[]> = {}, detail = '63/73 replied') => { const all = { ...NAMES, ...o }; return { measured_at: '2026-12-22T10:00:00Z', total: Object.values(all).reduce((n, [x]) => n + x, 0), checks: Object.entries(all).map(([key, [score, max]]) => ({ key, score, max, detail: key === 'reviews' ? detail : '' })) }; };
+  it('adds the points for jobs we can do, and no others: 64 could reach 93', () => {
+    expect(couldReach(snap(), 64)).toEqual({ score: 93, measuredOn: '2026-12-22', gains: [{ key: 'services', label: 'Services listed', points: 12 }, { key: 'categories', label: 'More categories', points: 8 }, { key: 'posts', label: 'A post in the last 30 days', points: 5 }, { key: 'reviews', label: 'A reply to every review', points: 4 }] });
+    // Photos, hours, website, extra details: the shop's own. Not counted.
+    expect(couldReach(snap({ photos: [0, 10], hours: [0, 12], website: [0, 5], attributes: [0, 5] }), 32)!.score).toBe(61);
+    expect(couldReach(snap({ services: [12, 12], categories: [8, 8], posts: [5, 5], reviews: [8, 8] }), 93)).toMatchObject({ score: 93, gains: [] });
+    expect(couldReach(snap({}, 'No reviews yet'), 64)!.gains.map((g) => g.key)).not.toContain('reviews');
+  });
+  it('is not worked out when the checks are missing, or are not the score on the page', () => {
+    expect([couldReach(null, 64), couldReach({ ...snap(), checks: [] }, 64), couldReach(snap(), 70), couldReach(snap(), null), couldReach({ ...snap(), total: 60 }, 60), couldReach({ ...snap(), total: 60 }, 64)]).toEqual([null, null, null, null, null, null]);
+  });
+  it('uses the names and points of the real scoring rules', () => {
+    const audit = scoreProfile({ location: {}, attributes: {}, media: {}, reviews: { reviews: [{ starRating: 'FIVE' }] }, posts: {}, googleUpdated: null });
+    const r = couldReach(snapshotRow('p', 't', audit, 'connect') as any, audit.score)!;
+    expect(r.gains.map((g) => [g.key, g.points]).sort()).toEqual([['categories', 8], ['description', 15], ['posts', 5], ['reviews', 8], ['services', 12]]);
+  });
+});
+
+describe('before and after', () => {
+  it('before is the four weeks up to the day before joining, held in full, and only days Google has finished', () => {
+    expect(weeksBefore(ALL, '2026-06-10', NOW)).toMatchObject({ from: '2026-05-13', to: '2026-06-09', calls: 28 });
+    expect(weeksBefore(ALL, '2026-12-22', NOW)).toMatchObject({ from: '2026-11-21', to: '2026-12-18' });
+    expect(weeksBefore(ALL.filter((r) => r.date !== '2026-05-20'), '2026-06-10', NOW)).toBeNull();
+  });
+  const opened = (o: any, joinedOn = '2026-06-10') => { const s: any = { retailerId: 'r0', name: 'Shop', town: null, pilotState: 'live', statusNote: null, rep: null, participating: true, joinedOn, scoreAtActivation: 55, latestScore: 64, reach: null, weeks: null, weeksReadyOn: null, improvement: null, ...o };
+    return words(draw(h(Panel, { shop: s, trend: monthByMonth([S('r0', { joinedOn })], NOW).each.r0, today: '2026-12-23', months: monthByMonth([], NOW) }))); };
+  const sums = { views: 100, calls: 20, directions: 20, websiteClicks: 20 };
+  it('shows now only from weeks wholly since joining, and warns about the season', () => {
+    const t = opened({ weeks: { now: sums, lastYear: { ...sums, calls: 10 }, settled: true } });
+    expect(t).toContain('Four weeks before it joined 13 May 2026 to 9 June 2026'); expect(t).toContain('All since it joined'); expect(t).toContain('Up on last year (10)'); expect(t).toContain('the season alone can make them differ');
+    const early = opened({ weeks: { now: sums, lastYear: null, settled: false }, weeksReadyOn: '2027-01-23' }, '2026-12-22');
+    expect(early).toContain('Its first four full weeks with us can be shown from 23 January 2027.'); expect(early).not.toContain('All since it joined');
+  });
+  it('could reach says it is not a forecast, and promises nothing', () => {
+    const t = opened({ reach: { score: 93, measuredOn: '2026-12-22', gains: [{ key: 'services', label: 'Services listed', points: 12 }, { key: 'reviews', label: 'A reply to every review', points: 4 }] } });
+    expect(t).toContain('Could reach With the jobs we can do for it 93 +12 Services listed +4 A reply to every review'); expect(t).toContain('It is not a forecast, and says nothing about calls or customers.'); expect(t).toContain('The shop answers any review below four stars itself.');
+    expect(t).not.toMatch(/will reach|expected|predict|more calls|more customers/i); expect(opened({})).toContain('Not known until the score is next measured.');
+  });
+});
+
+describe('the week at a glance, and ads', () => {
+  const ev = (kind: any, shopId: string, at = '2026-12-22T10:00:00Z') => ({ kind, shopId, name: shopId, at });
+  it('five counts of shops, each once, and the list on tap', () => {
+    const w = whatHappened([ev('connected', 'a'), ev('connected', 'b'), ev('listing', 'a'), ev('listing', 'a', '2026-12-21T10:00:00Z'), ev('opened', 'a', '2026-12-01T10:00:00Z')] as any, NOW);
+    expect(w.counts).toEqual({ connected: 2, listing: 1 });
+    const html = draw(h(WeekShort, { week: w })); expect(words(html)).toContain('0 Links made 0 Links opened 2 Connected 0 First scores 1 Listing changed Show which shops'); expect(html.indexOf('<details')).toBeLessThan(html.indexOf('22 December')); expect(html).not.toContain('<details open');
+    expect(words(draw(h(WeekShort, { week: { ...w, partial: true } })))).toContain('n/a Links made n/a Links opened 2 Connected');
+  });
+  it('says plainly that dates cannot be typed in here, and how to send them', () => {
+    const none = draw(h(Ads, { shops: [] })); expect(none).toContain('id="ads"'); expect(words(none)).toContain('You cannot type these in here yet.'); expect(none).toContain('href="mailto:hello@stellarlocal.co.uk?subject='); expect(words(none)).toContain('No ad dates have been added for any connected shop.');
+    const some = words(draw(h(Ads, { shops: [{ retailerId: 'a', name: 'A Shop', participating: true, adStartDate: '2026-10-01', adEndDate: null, adSpend: '£250' }] as any }))); expect(some).toContain('A Shop 1 October 2026 No end date £250');
   });
 });

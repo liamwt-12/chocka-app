@@ -66,7 +66,9 @@ export const CONSOLE_MONTHS = 12;
 export const MOST_MONTHS = 18;
 /** `lastYear`: the same month a year earlier, for the same shops. Null unless every one of them has it. */
 export interface MonthLine extends Sums { month: string; label: string; lastYear: Sums | null }
-export interface ShopTrend { joinedOn: string; ad: AdPeriod | null; /** Oldest first. A month not held in full is left out, never nought. */ months: MonthLine[] }
+/** The last four weeks before a shop joined. */
+export interface BeforeWeeks extends Sums { from: string; to: string }
+export interface ShopTrend { joinedOn: string; before: BeforeWeeks | null; ad: AdPeriod | null; /** Oldest first. A month not held in full is left out, never nought. */ months: MonthLine[] }
 export interface MonthByMonth {
   shops: number; connected: number;
   /** When the first of the shops counted joined, and when each did. */
@@ -99,6 +101,11 @@ function heldMonths(rows: MetricRow[], now: Date): (month: string) => Sums | nul
     return known.get(month)!;
   };
 }
+/** The four weeks up to the day before a shop joined, or up to the last day Google has finished with if that is sooner. Null unless every day is held. */
+export function weeksBefore(rows: MetricRow[], joinedOn: string, now: Date): BeforeWeeks | null {
+  const to = [addDaysIso(joinedOn, -1), lastReportableDate(now)].sort()[0], from = addDaysIso(to, -27);
+  return daysHeld(rows, from, to) === 28 ? { from, to, ...pick(totalsFor(rows, from, to)) } : null;
+}
 /** Noughts from before a listing existed are not "last year" (lib/year-on-year.ts). */
 const real = (s: Sums | null) => (s && s.views + s.calls + s.directions + s.websiteClicks > 0 ? s : null);
 
@@ -122,7 +129,7 @@ export function monthByMonth(shops: TrendShop[], now: Date): MonthByMonth {
     firstJoined: whole.map((s) => s.joinedOn).sort()[0] ?? null, joins: whole.map((s) => s.joinedOn).sort(),
     months: whole.length ? longest.slice(-n).map((m) => line(whole, m)).reverse() : [],
     ads: adBands(whole.flatMap((s) => (s.ad ? [s.ad] : []))),
-    each: Object.fromEntries(all.map((s) => [s.retailerId, { joinedOn: s.joinedOn, ad: s.ad, months: longest.filter((m) => s.held(m)).map((m) => line([s], m)) }])),
+    each: Object.fromEntries(all.map((s) => [s.retailerId, { joinedOn: s.joinedOn, before: weeksBefore(s.rows, s.joinedOn, now), ad: s.ad, months: longest.filter((m) => s.held(m)).map((m) => line([s], m)) }])),
   };
 }
 
@@ -143,8 +150,10 @@ export async function loadMonthByMonth(db: { from(table: string): any }, tenantI
     const joinedOn = isoDate(new Date(p.created_at));
     // Nothing is stored from before Google's own history began, so it is not asked for.
     const earliest = addDaysIso(joinedOn, -(HISTORY_DAYS + 7));
+    // A shop that has only just joined: the days before it did are later than the last whole month.
+    const lastMonth = spans[spans.length - 1].to, soon = joinedOn > addDaysIso(lastMonth, 1) ? [{ from: addDaysIso(lastMonth, 1), to: lastReportableDate(now) }] : [];
     return { retailerId: r.id, joinedOn, adStart: r.ad_start_date ?? null, adEnd: r.ad_end_date ?? null,
-      rows: (await Promise.all(spans.filter((x) => x.to >= earliest).map((x) => limit(() => loadMetricRows(db, p.id, x.from, x.to))))).flat() };
+      rows: (await Promise.all([...spans.filter((x) => x.to >= earliest), ...soon.filter((x) => x.to >= x.from)].map((x) => limit(() => loadMetricRows(db, p.id, x.from, x.to))))).flat() };
   }));
   return monthByMonth(shops, now);
 }

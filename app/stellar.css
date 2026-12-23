@@ -298,11 +298,12 @@ html[data-brand="stellar"] .sl-sent { border-top: 4px solid var(--sl-black); pad
 html[data-brand="stellar"] .sl-sent-mark { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border: 2px solid var(--sl-black); border-radius: 50%; font-size: 28px; line-height: 1; margin: 0 0 16px; }
 
 /* ── The console's pictures, and its dark mode. Console only (.sl-console). ──
-   One blue, for this year's figures. Grey dashes for last year, cream with a hatch for ads.
-   Dots go light to dark in the same blue. Checked for colour-blind readers in both modes. */
+   Stellar's own black, greys and cream: black for this year, grey dashes for last year, cream with
+   a hatch for ads. Dots go light to dark in grey. Light unless the person picks dark on the page:
+   the device's setting is not followed. */
 .sl-console {
-  --cv-now: #257de0; --cv-last: #666666; --cv-band: #FFDFA4; --cv-hatch: #b98a2c; --cv-open: #f1f2f2; --cv-track: #d9e8fb; --cv-grid: #e7e7e7; --cv-axis: #8a8a8a;
-  --cv-1: #84b9f3; --cv-2: #338ced; --cv-3: #2370cd; --cv-4: #1757ac; --cv-5: #0e3d7e; --cv-none: #767676;
+  --cv-now: #000000; --cv-last: #6b6d6e; --cv-band: #FFDFA4; --cv-hatch: #b98a2c; --cv-open: #f1f2f2; --cv-track: #e6e7e8; --cv-grid: #e7e7e7; --cv-axis: #8a8a8a;
+  --cv-1: #D1D3D4; --cv-2: #a3a5a6; --cv-3: #747677; --cv-4: #444545; --cv-5: #000000; --cv-none: #767676;
 }
 .cv-chart { margin: var(--sl-s4) 0 0; }
 .cv-key { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; padding: 0; font-size: var(--sl-t-small); }
@@ -365,33 +366,46 @@ html[data-brand="stellar"] .sl-sent-mark { display: inline-flex; align-items: ce
 .cv-chev svg, .cv-icon { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
 .cv-mini { display: flex; align-items: center; gap: 12px; font-size: var(--sl-t-small); } .cv-mini .cv-spark { width: 160px; flex: none; }
 .cv-panel { padding: 0 0 var(--sl-s6); }
-.cv-panel-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sl-s4); } .cv-panel-top > * { min-width: 0; }
-@media (min-width: 800px) { .cv-panel-top { grid-template-columns: 160px minmax(0, 1fr); align-items: start; } }
-.cv-panel .cv-tiles { margin-top: 0; }
-.cv-ring { margin: 0; font-size: var(--sl-t-small); }
-.cv-ring-track { fill: none; stroke: var(--cv-track); stroke-width: 12; } .cv-ring-fill { fill: none; stroke: var(--cv-now); stroke-width: 12; }
-.cv-ring-n { font: 300 40px/1 var(--sl-font); fill: var(--sl-black); }
+.cv-ring-track { fill: none; stroke: var(--cv-track); stroke-width: 10; } .cv-ring-fill { fill: none; stroke: var(--cv-now); stroke-width: 10; }
+.cv-ring-n { font: 300 36px/1 var(--sl-font); fill: var(--sl-black); }
 .cv-score { display: grid; gap: 4px; font-size: var(--sl-t-small); }
-.cv-track { display: block; height: 10px; background: var(--cv-track); } .cv-track i { display: block; height: 100%; background: var(--cv-now); }
+.cv-track { height: 10px; background: var(--cv-track); } .cv-track i { display: block; height: 100%; background: var(--cv-now); }
 .cv-change { display: block; position: relative; height: 10px; min-width: 120px; margin-top: 6px; background: linear-gradient(var(--cv-axis), var(--cv-axis)) center / 1px 100% no-repeat; }
 .cv-change i { position: absolute; top: 0; bottom: 0; background: var(--cv-now); } .cv-change .cv-change-down { background: var(--cv-last); }
 .cv-item { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; }
 .cv-more > summary { list-style: none; } .cv-more > summary::-webkit-details-marker { display: none; }
 .cv-more[open] > summary .cv-when-shut, .cv-more:not([open]) > summary .cv-when-open { display: none; }
 
-@media (prefers-color-scheme: dark) {
-  html[data-brand="stellar"]:has(.sl-console), html[data-brand="stellar"]:has(.sl-console) body { background: #161616 !important; }
-  .sl-console {
-    color-scheme: dark;
-    --sl-black: #F2F2F2; --sl-white: #161616; --sl-charcoal: #C6C6C6; --sl-grey: #4A4A4A; --sl-error: #FF9A8F;
-    --sl-ink: #F2F2F2; --sl-paper: #161616; --sl-muted: #C6C6C6; --sl-focus: 3px solid #F2F2F2;
-    --cv-now: #338ced; --cv-last: #a8a8a8; --cv-band: #4d3d1c; --cv-hatch: #b98a2c; --cv-open: #242424; --cv-track: #18324f; --cv-grid: #303030; --cv-axis: #7a7a7a;
-    --cv-1: #1f5fae; --cv-2: #2f7fdc; --cv-3: #6aabf1; --cv-4: #9dc8f7; --cv-5: #dcebfd; --cv-none: #8f8f8f;
-  }
-  /* The logo stays Tarkett's own black file, on a white strip: never the recoloured one. */
-  .sl-console .sl-header { background: #FFFFFF; color: #000000; border-bottom-color: #FFFFFF; --sl-ink: #000000; --sl-black: #000000; --sl-white: #FFFFFF; --sl-focus: 3px solid #000000; }
-  html[data-brand="stellar"] .sl-console .sl-header :focus-visible { outline: 3px solid #000000; }
-  html[data-brand="stellar"] .sl-console :focus-visible { outline-color: #F2F2F2; }
-  .sl-console .sl-end { display: none; }
+html[data-brand="stellar"][data-console="dark"], html[data-brand="stellar"][data-console="dark"] body { background: #161616 !important; }
+html[data-brand="stellar"][data-console="dark"] .sl-console {
+  color-scheme: dark;
+  --sl-black: #F2F2F2; --sl-white: #161616; --sl-charcoal: #C6C6C6; --sl-grey: #4A4A4A; --sl-error: #FF9A8F;
+  --sl-ink: #F2F2F2; --sl-paper: #161616; --sl-muted: #C6C6C6; --sl-focus: 3px solid #F2F2F2;
+  --cv-now: #F2F2F2; --cv-last: #9a9a9a; --cv-band: #4d3d1c; --cv-hatch: #b98a2c; --cv-open: #242424; --cv-track: #3a3a3a; --cv-grid: #303030; --cv-axis: #7a7a7a;
+  --cv-1: #4a4a4a; --cv-2: #747474; --cv-3: #9d9d9d; --cv-4: #c8c8c8; --cv-5: #FFFFFF; --cv-none: #8f8f8f;
 }
+/* The logo stays Tarkett's own black file, on a white strip: never the recoloured one. */
+html[data-brand="stellar"][data-console="dark"] .sl-console .sl-header { background: #FFFFFF; color: #000000; border-bottom-color: #FFFFFF; --sl-ink: #000000; --sl-black: #000000; --sl-white: #FFFFFF; --sl-focus: 3px solid #000000; }
+html[data-brand="stellar"][data-console="dark"] .sl-console :focus-visible { outline-color: #F2F2F2; }
+html[data-brand="stellar"][data-console="dark"] .sl-console .sl-header :focus-visible { outline: 3px solid #000000; }
+html[data-brand="stellar"][data-console="dark"] .sl-console .sl-end { display: none; }
+
+.cv-theme { display: flex; justify-content: flex-end; padding-top: 16px; }
+.cv-theme + .sl-section { border-top: 0; padding-top: 24px; }
+.cv-theme button { min-height: 44px; min-width: 72px; padding: 0 16px; border: 1px solid var(--sl-black); background: transparent; color: inherit; font: inherit; font-size: var(--sl-t-small); cursor: pointer; }
+.cv-theme button + button { border-left: 0; } .cv-theme button[aria-pressed="true"] { background: var(--sl-black); color: var(--sl-white); font-weight: 700; }
+
+.cv-week { list-style: none; margin: var(--sl-s4) 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 900px) { .cv-week { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.cv-week li { display: grid; grid-template-columns: 24px auto minmax(0, 1fr); align-items: center; gap: 10px; border: 1px solid var(--sl-grey); padding: 12px; font-size: var(--sl-t-small); }
+.cv-week b { font-size: 28px; font-weight: 300; line-height: 1; } .cv-week-none { color: var(--sl-muted); }
+
+.cv-then { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+@media (min-width: 900px) { .cv-then { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.cv-then h5 { margin: 0; font-size: 20px; font-weight: 700; } .cv-then p { margin: 0; font-size: var(--sl-t-small); }
+.cv-four { margin: 0; } .cv-four > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; padding: 6px 0; border-top: 1px solid var(--sl-grey); }
+.cv-four dd { display: grid; }
+.cv-gains { list-style: none; margin: 0; padding: 0; font-size: var(--sl-t-small); } .cv-gains li { padding: 6px 0; border-top: 1px solid var(--sl-grey); } .cv-gains b { display: inline-block; min-width: 36px; }
+.cv-track { display: flex; } .cv-track .cv-reach { background: repeating-linear-gradient(135deg, var(--cv-axis) 0 2px, transparent 2px 6px); }
+.cv-ring { display: block; margin: 8px 0; } .cv-ring-reach { fill: none; stroke: var(--cv-axis); stroke-width: 10; stroke-dashoffset: 0; opacity: .55; }
 @media (forced-colors: active) { .cv-line, .cv-join, .cv-end { stroke: CanvasText; } .cv-dots i, .cv-swatch, .cv-track i { forced-color-adjust: none; } }

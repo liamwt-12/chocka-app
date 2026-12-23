@@ -116,6 +116,8 @@ export interface RolloutEvent { at: string; kind: EventKind; shopId: string; nam
 export interface WeekLine { kind: EventKind; text: string; names: string }
 export interface Week {
   days: Array<{ date: string; label: string; lines: WeekLine[] }>;
+  /** How many different shops each kind of thing happened to, over the seven days. */
+  counts: Partial<Record<EventKind, number>>;
   /** Only when nothing happened: the last thing that did, in the 30 days we look back. */
   last: { label: string; line: WeekLine } | null;
   /** Something could not be read, so the list may be short. */
@@ -171,7 +173,9 @@ export function whatHappened(events: RolloutEvent[], now: Date, partial = false)
   });
   const top = past[0];
   const last = days.length || !top ? null : { label: dayLabel(top.at), line: lineFor(top.kind, past.filter((e) => e.kind === top.kind && dayOf(e.at) === dayOf(top.at))) };
-  return { days, last, partial };
+  const counts: Week['counts'] = {};
+  for (const kind of ORDER) { const n = new Set(recent.filter((e) => e.kind === kind).map((e) => e.shopId)).size; if (n) counts[kind] = n; }
+  return { days, counts, last, partial };
 }
 
 /** What to call each shop: its name, with the town when another shop on the list has the same name. */

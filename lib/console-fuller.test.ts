@@ -312,11 +312,11 @@ describe('what happened this week', () => {
   it('on a quiet week it says so, with the last thing and its date', async () => {
     const d = await load(estate(), [], new Date('2027-01-03T10:00:00Z'));
     expect(d.week.days).toEqual([]);
-    expect(text(page(d))).toContain('Nothing new in the last seven days. The last thing was on 23 December: 1 first score : Alder Floors (55).');
+    expect(text(page(d))).toContain('Nothing new. The last thing was on 23 December: 1 first score : Alder Floors (55).');
   });
   it('looks back 30 days and no further, and never claims a quiet week when something could not be read', () => {
     const e = (at: string): RolloutEvent => ({ at, kind: 'post', shopId: 'a', name: 'A' });
-    expect(whatHappened([e('2026-11-20T10:00:00Z'), e('2026-12-24T10:00:00Z')], NOW)).toEqual({ days: [], last: null, partial: false });
+    expect(whatHappened([e('2026-11-20T10:00:00Z'), e('2026-12-24T10:00:00Z')], NOW)).toEqual({ days: [], counts: {}, last: null, partial: false });
     expect(whatHappened([e('2026-12-16T10:00:00Z')], NOW).days).toHaveLength(1);
     expect(whatHappened([e('2026-12-16T09:59:59Z')], NOW)).toMatchObject({ days: [], last: { label: '16 December' } });
   });
@@ -376,6 +376,14 @@ describe('where these shops started', () => {
     expect(text(page({ ...d, starting: null }))).toContain('The latest four weeks There is no total here. We do not hold every day of these weeks for any connected shop yet.');
     expect(noTotal(0, 0)).toBe('No shop is connected yet. This fills when the first one is.'); expect(noTotal(0, 2)).not.toMatch(/Refresh|could not be read/);
   });
+  it('what a shop could reach comes from its latest score, not its first', async () => {
+    const t = estate(), p = t.users[0].profiles[0], checks = (services: number) => [{ key: 'services', score: services, max: 12, detail: '' }, { key: 'photos', score: 50, max: 88, detail: '' }];
+    Object.assign(p, { audit_score: 50, audit_score_after: 54 });
+    t.score_snapshots = [{ profile_id: p.id, tenant_id: 't', measured_at: '2026-12-23T08:00:00Z', total: 54, checks: checks(4) }, { profile_id: p.id, tenant_id: 't', measured_at: '2026-12-22T08:00:00Z', total: 50, checks: checks(0) }];
+    const d = await load(t), reach = d.shops.filter((s) => s.reach).map((s) => s.reach);
+    expect(reach).toEqual([{ score: 62, measuredOn: '2026-12-23', gains: [{ key: 'services', label: 'Services listed', points: 8 }] }]);
+    expect(JSON.stringify(d)).not.toContain('"checks"');
+  });
   it('arrows are grey until every shop counted was with us for all of the weeks, on every page', async () => {
     const since = (...on: string[]) => { const t = estate(); t.users.forEach((u: any, i: number) => { u.profiles[0].created_at = `${on[i] ?? on[0]}T09:00:00Z`; }); return load(t); };
     const blue = (d: any) => [page(d).includes('cv-arrow--settled'), d.summary.totals.settled, d.shops.filter((x: any) => x.weeks?.settled).length];
@@ -404,7 +412,7 @@ describe('twelve months, month by month', () => {
     const m = monthByMonth([{ retailerId: 'a', joinedOn: '2026-05-05', rows: ALL }, { retailerId: 'b', joinedOn: '2026-12-22', rows: ALL.filter((r) => r.date !== '2026-03-31') }], NOW);
     expect([m.shops, m.connected, m.firstJoined]).toEqual([1, 2, '2026-05-05']);
     expect(m.months.every((x) => x.calls <= 31)).toBe(true);
-    const t = text(renderToStaticMarkup(h(Overview, { data: { rollout: [], needsCall: [], shops: [], linksKnown: true, week: { days: [], last: null, partial: false }, starting: null } as any, months: m })));
+    const t = text(renderToStaticMarkup(h(Overview, { data: { rollout: [], needsCall: [], shops: [], linksKnown: true, week: { days: [], counts: {}, last: null, partial: false }, starting: null } as any, months: m })));
     expect(t).toContain('across 1 of the 2 connected shops'); expect(t).toContain('1 is left out, because we do not hold every day of these months.'); expect(t).toContain('Months from before a shop joined are included.');
     expect(monthByMonth([], NOW)).toEqual({ shops: 0, connected: 0, firstJoined: null, joins: [], months: [], ads: [], each: {}, today: '2026-12-23' });
   });

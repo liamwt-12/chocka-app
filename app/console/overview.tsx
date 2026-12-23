@@ -10,7 +10,7 @@ import { smallNumbers, stageOf, wayOf } from '@/lib/console-visual';
 import type { ConsoleData, ConsoleShop } from '@/lib/console-data';
 import type { CallEntry } from '@/lib/console-extra';
 import type { FourWeeks, MonthByMonth } from '@/lib/console-figures';
-import type { Week, WeekLine } from '@/lib/console-rollout';
+import type { EventKind, Week, WeekLine } from '@/lib/console-rollout';
 
 const day = (d: string, year = false) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' });
 
@@ -128,7 +128,7 @@ function Trends({ months }: { months: MonthByMonth | 'failed' | null }) {
       <div>
         <TrendChart key={figure} months={old} figure={figure} name={name} today={months.today} joins={months.joins} across={across} bands={months.ads.map((b) => ({ ...b, label: adLabel(b.shops, months.shops) }))} />
         {smallNumbers(old.map((m) => valueOf(m, figure))) && <p className="sl-p sl-muted" style={{ marginTop: 8 }}>These are small numbers: one busy week can move the line.</p>}
-        <p className="sl-p sl-muted" style={{ marginTop: 8 }}>{last === 0 ? 'We do not hold last year in full for all of these shops yet, so there is no dashed line.' : last < old.length ? `Last year is drawn for the ${last} ${last === 1 ? 'month' : 'months'} where we hold it in full for all of these shops.` : ''} {months.ads.length ? 'The shading shows when ads ran. It does not show what they did.' : 'No ad dates have been entered for these shops. Once they are, the time the ads ran is shaded here.'}</p>
+        <p className="sl-p sl-muted" style={{ marginTop: 8 }}>{last === 0 ? 'We do not hold last year in full for all of these shops yet, so there is no dashed line.' : last < old.length ? `Last year is drawn for the ${last} ${last === 1 ? 'month' : 'months'} where we hold it in full for all of these shops.` : ''} {months.ads.length ? 'The shading shows when ads ran. It does not show what they did.' : 'No ad dates have been entered for these shops. Once they are, the time the ads ran is shaded here.'} <a href="#ads">How to add ad dates</a></p>
       </div>
     </div>
     <MonthsTable months={months} />
@@ -140,12 +140,51 @@ function Call({ c }: { c: CallEntry }) {
   return <li className="cv-item"><Icon kind={c.group} /><div><span className="sl-strong">{c.name}{c.town ? `, ${c.town}` : ''}</span>{c.rep ? <span className="sl-muted"> (rep: {c.rep})</span> : null}<br />{c.reasons.join('. ')}.{c.say ? <><br />{c.say}</> : null}</div></li>;
 }
 
+/** The five things worth a glance. Everything else that happened is in the list, on tap. */
+const GLANCE: Array<[EventKind, string, string]> = [['link_made', 'Links made', 'Link made'], ['opened', 'Links opened', 'Link opened'], ['connected', 'Connected', 'Connected'], ['first_score', 'First scores', 'First score'], ['listing', 'Listings changed', 'Listing changed']];
+
+export function WeekShort({ week }: { week: Week }) {
+  return (
+    <section className="sl-section">
+      <h2 className="sl-h2">What happened this week</h2>
+      <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Shops, in the last seven days.{week.partial ? ' Some of this could not be read just now, so it may not be everything.' : ''}</p>
+      {/* Nothing is a nought when something could not be read: it might be untrue. */}
+      <ul className="cv-week">{GLANCE.map(([kind, many, one]) => { const n = week.counts[kind] ?? 0; return <li key={kind} className={n ? '' : 'cv-week-none'}><Icon kind={kind} /><b>{n || !week.partial ? num(n) : 'n/a'}</b><span>{n === 1 ? one : many}</span></li>; })}</ul>
+      {week.days.length > 0 && <details className="cv-more" style={{ marginTop: 12 }}><summary className="sl-link"><span className="cv-when-shut">Show which shops</span><span className="cv-when-open">Hide the list</span></summary>
+        {week.days.map((d) => <div key={d.date} style={{ marginTop: 16 }}><h3 className="sl-h3">{d.label}</h3><ul className="sl-list">{d.lines.map((l) => <li key={l.text} className="cv-item"><Icon kind={l.kind} /><div><Line line={l} /></div></li>)}</ul></div>)}
+      </details>}
+      {week.days.length === 0 && !week.partial && <p className="sl-p" style={{ marginTop: 12 }}>{week.last ? <>Nothing new. The last thing was on {week.last.label}: <Line line={week.last.line} />.</> : 'Nothing new in the last 30 days.'}</p>}
+    </section>
+  );
+}
+
+const ADS_EMAIL = 'hello@stellarlocal.co.uk';
+const ADS_MAIL = `mailto:${ADS_EMAIL}?subject=${encodeURIComponent('Ad dates for a shop')}&body=${encodeURIComponent('Shop:\nAds started:\nAds ended (leave empty if still running):\nTotal spent, in pounds (optional):\n')}`;
+
+/** Where ad dates and spend come from today. Nothing can be typed in here: we enter them (app/admin/pilot). */
+export function Ads({ shops }: { shops: ConsoleShop[] }) {
+  const list = shops.filter((s) => s.participating && (s.adStartDate || s.adSpend));
+  return (
+    <section className="sl-section" id="ads">
+      <h2 className="sl-h2">Ad dates and spend</h2>
+      <p className="sl-p" style={{ marginTop: 8 }}>You cannot type these in here yet. Send us the shop, the day its ads started, the day they ended and the total spent, and we will add them. The time the ads ran is then shaded on the charts.</p>
+      <p style={{ marginTop: 16 }}><a className="sl-btn" href={ADS_MAIL}>Email us ad dates and spend</a></p>
+      <p className="sl-p sl-muted" style={{ marginTop: 8 }}>This opens an email to {ADS_EMAIL} with the four questions filled in. Shops never see what was spent.</p>
+      {list.length === 0 ? <p className="sl-p" style={{ marginTop: 16 }}>No ad dates have been added for any connected shop.</p> : (
+        <div className="sl-table-wrap"><table className="sl-table">
+          <thead><tr><th scope="col">Shop</th><th scope="col">Ads started</th><th scope="col">Ads ended</th><th scope="col">Spent</th></tr></thead>
+          <tbody>{list.map((s) => <tr key={s.retailerId}><th scope="row">{s.name}</th><td>{s.adStartDate ? day(s.adStartDate, true) : 'Not added'}</td><td>{s.adEndDate ? day(s.adEndDate, true) : 'No end date'}</td><td>{s.adSpend || 'Not added'}</td></tr>)}</tbody>
+        </table></div>
+      )}
+    </section>
+  );
+}
+
 export default function Overview({ data, months }: { data: ConsoleData; /** null: still loading. 'failed': could not be read. */ months: MonthByMonth | 'failed' | null }) {
   const f = data.starting;
   const connected = data.shops.filter((s) => s.participating).length;
   const noLink = data.linksKnown ? data.shops.filter((s) => !s.linkMade && !s.participating).length : 0;
   const note = f && startNote(f);
-  const days = data.week.days, dayOf = (d: Week['days'][number]) => <div key={d.date} style={{ marginTop: 16 }}><h3 className="sl-h3">{d.label}</h3><ul className="sl-list">{d.lines.map((l) => <li key={l.text} className="cv-item"><Icon kind={l.kind} /><div><Line line={l} /></div></li>)}</ul></div>;
   return (
     <>
       <Dots data={data} />
@@ -163,6 +202,8 @@ export default function Overview({ data, months }: { data: ConsoleData; /** null
 
       <Trends months={months} />
 
+      <Ads shops={data.shops} />
+
       <section className="sl-section">
         <h2 className="sl-h2">Who needs a call</h2>
         {data.needsCall.length === 0 && data.linksKnown && <p className="sl-p" style={{ marginTop: 8 }}>Nobody right now.</p>}
@@ -177,14 +218,7 @@ export default function Overview({ data, months }: { data: ConsoleData; /** null
         {noLink > 0 && <p className="sl-p sl-muted" style={{ marginTop: 16 }}>{num(noLink)} {noLink === 1 ? 'shop has' : 'shops have'} no link yet.</p>}
       </section>
 
-      <section className="sl-section">
-        <h2 className="sl-h2">What happened this week</h2>
-        {days.slice(0, FIRST).map(dayOf)}
-        {days.length > FIRST && <details className="cv-more"><summary className="sl-link"><span className="cv-when-shut">Show the earlier days</span><span className="cv-when-open">Hide the earlier days</span></summary>{days.slice(FIRST).map(dayOf)}</details>}
-        {/* Not said when something could not be read: "nothing new" might be untrue. */}
-        {days.length === 0 && !data.week.partial && <p className="sl-p" style={{ marginTop: 8 }}>{data.week.last ? <>Nothing new in the last seven days. The last thing was on {data.week.last.label}: <Line line={data.week.last.line} />.</> : 'Nothing new in the last 30 days.'}</p>}
-        {data.week.partial && <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Some of this could not be read just now, so it may not be everything.</p>}
-      </section>
+      <WeekShort week={data.week} />
     </>
   );
 }
