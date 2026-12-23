@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
@@ -9,7 +9,13 @@ import { DAILY_METRICS, addDaysIso, type MetricRow } from './metrics';
 import { buildNetworkSummary } from './network-summary';
 import { consoleSummaryEmail } from './console-summary';
 import { STELLAR_PRIVACY, STELLAR_TERMS } from './stellar-legal';
-import Overview, { acrossShops, leftOut, startNote } from '../app/console/overview';
+import Overview, { acrossShops, leftOut, noTotal, startNote } from '../app/console/overview';
+import ConsoleClient from '../app/console/console-client';
+
+// The whole console page, drawn without a browser: its first empty state (the data) starts filled in. Off unless a test sets it.
+const given: { data: any } = { data: null };
+vi.mock('react', async (orig) => { const real = await orig<typeof import('react')>(); return { ...real, useState: (first: any) => { if (first === null && given.data) { const d = given.data; given.data = null; return real.useState(d); } return real.useState(first); } }; });
+const wholePage = (data: any, view: 'console' | 'summary') => { given.data = data; try { return text(renderToStaticMarkup(h(ConsoleClient, { view })).replace(/&#x27;/g, "'")); } finally { given.data = null; } };
 
 const NOW = new Date('2026-12-23T10:00:00Z'); // four weeks: 21 Nov to 18 Dec 2026; last year: 22 Nov to 19 Dec 2025
 const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
@@ -138,18 +144,18 @@ describe('who needs a call: every shop with a link that has stopped', () => {
     const [cedar] = x.of('Cedar');
     expect(cedar.group).toBe('tried');
     expect(cedar.reasons).toEqual(['Signed in with a Google account that does not look after any shop on Google Maps. The link then ran out on 20 January']);
-    expect(cedar.say).toMatch(/^Ask Stellar Local for a new link\. Ask who set the shop up on Google Maps\. That person should open the new link/);
+    expect(cedar.say).toMatch(/^Ask Stellar Local for a new link\. Then ask the shop who set it up on Google Maps\. That person should open the new link/);
     for (const issue of ['cancelled', 'unticked', 'no_listing', 'wrong_account', 'google_error']) {
       const [c] = (await call((t) => { t.retailers[2].connect_issue = issue; }, later)).of('Cedar');
-      expect(c.group).toBe('tried'); expect(c.say).toContain('the new link'); expect(c.say).not.toContain('same link');
+      expect(c.group).toBe('tried'); expect(c.say).toContain('open the new link'); expect(c.say).toMatch(/new link\. Then (ring|ask) the shop/); expect(c.say).not.toMatch(/same link|\bthem\b|\bthey\b|undefined/i);
     }
     // One that never tried is still "not used".
     expect(x.of('Dogwood')).toMatchObject([{ group: 'not_opened', reasons: ['The link ran out on 20 January without being used'] }]);
   });
   it('one that pressed Connect, or only opened it, keeps that too when the link runs out', async () => {
     const at = (o: any) => call((t) => { Object.assign(t.retailer_invites[3], o); }, new Date('2027-01-22T10:00:00Z'));
-    expect((await at({ opened_at: '2026-12-18T09:00:00Z', accepted_at: '2026-12-18T09:05:00Z' })).of('Dogwood')[0]).toMatchObject({ group: 'tried', reasons: [expect.stringMatching(/did not come back from Google\. The link then ran out on 20 January/)] });
-    expect((await at({ opened_at: '2026-12-18T09:00:00Z' })).of('Dogwood')[0]).toMatchObject({ group: 'opened', reasons: [expect.stringMatching(/^Opened the link and did not press "Connect"\. The link then ran out/)] });
+    expect((await at({ opened_at: '2026-12-18T09:00:00Z', accepted_at: '2026-12-18T09:05:00Z' })).of('Dogwood')[0]).toMatchObject({ group: 'tried', reasons: [expect.stringMatching(/did not come back from Google\. The link then ran out on 20 January/)], say: expect.stringMatching(/new link\. Then ask the shop where it got stuck/) });
+    expect((await at({ opened_at: '2026-12-18T09:00:00Z' })).of('Dogwood')[0]).toMatchObject({ group: 'opened', reasons: [expect.stringMatching(/^Opened the link and did not press "Connect"\. The link then ran out/)], say: expect.stringMatching(/new link\. Then ring the shop/) });
   });
   it('the order is by what went wrong, connected shops first', async () => {
     const x = await call((t) => { t.retailer_invites[3].opened_at = '2026-12-18T09:00:00Z'; t.retailers[5].invite_bounced_at = '2026-12-20T09:00:00Z'; t.retailer_invites.push(invite('f', '2026-12-17T12:00:00Z')); });
@@ -169,6 +175,24 @@ describe('when the links could not be read', () => {
     expect(d.summary.shops).toMatchObject({ invited: null, notInvited: null });
     const mail = consoleSummaryEmail(d, { consoleUrl: 'https://x.example', logoUrl: 'https://x.example/l.png' }).text;
     expect(mail).toContain('the links could not be read'); expect(mail).toContain('shops that have not joined may be missing');
+  });
+  it('the rest of the page says so too: the folded list, "Link first opened", and "Shops not live yet"', async () => {
+    const d = await load(estate(), ['retailer_invites']);
+    const shops = wholePage(d, 'console');
+    const row = shops.slice(shops.indexOf('Link first opened')).split('Alder Floors')[1].split('Birch Floors')[0];
+    expect(shops).toContain('5 shops have not joined (their links could not be read just now)'); expect(shops).not.toContain('no link yet');
+    expect(row).toContain('n/a');
+    const sum = wholePage(d, 'summary');
+    expect(sum).toContain('Shops not live yet: n/a'); expect(sum).toContain('so shops that have not joined cannot be counted.');
+    expect(sum).not.toContain('These are only the ones we know about');
+    // One that signed in with no listing is known without the links: listed, and still no count.
+    const t = estate(); Object.assign(t.retailers[2], { user_id: 'uc' }); t.users.push({ id: 'uc', token_status: 'valid', profiles: [] });
+    expect(wholePage(await load(t, ['retailer_invites']), 'summary')).toMatch(/Shops not live yet: n\/a Signed in, no listing 1 .*These are only the ones we know about\./);
+  });
+  it('and when they can, the page has its counts and dates', async () => {
+    const d = await load(), shops = wholePage(d, 'console'), sum = wholePage(d, 'summary');
+    expect(shops).toContain('2 shops have no link yet'); expect(shops).toContain('18 Dec'); expect(shops).not.toContain('could not be read');
+    expect(sum).toContain('Shops not live yet: 3'); expect(sum).not.toContain('could not be read');
   });
   it('when they can be read, none of that is said', async () => {
     const d = await load();
@@ -243,6 +267,13 @@ describe('when Google figures could not be read', () => {
     expect(d.starting).toBeNull();
     expect(t).toContain("The latest four weeks Google's figures could not be read just now, so there is no total here.");
     expect(d.summary.totals.note).toBe("Google's figures could not be read just now, so there is no total.");
+  });
+  it('no total because one is unreadable and another has a gap: both reasons, and no promise that a refresh mends it', async () => {
+    expect(noTotal(1, 2)).toBe('There is no total here. The figures for 1 of the 2 connected shops could not be read just now, and for the other we do not hold every day of these weeks.');
+    expect(noTotal(2, 5)).toContain('for the other 3 we do not hold every day');
+    expect(noTotal(2, 2)).toMatch(/could not be read just now, so there is no total here\. Refresh/);
+    const { d } = await failing('pb');
+    const t = text(page({ ...d, starting: null })); expect(t).toContain(noTotal(1, 2)); expect(t).not.toContain('Refresh the page');
   });
   it('one unreadable and one with a gap are given their own reasons', () => {
     expect(leftOut(1, 3, 'these weeks', 1)).toBe(' 1 is left out, because we do not hold every day of these weeks. 1 is left out, because its figures could not be read just now.');

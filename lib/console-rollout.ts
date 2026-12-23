@@ -10,7 +10,6 @@
 import { changeWords } from './estate-console';
 import type { CallEntry } from './console-extra';
 import { issueWhy } from './shop-status';
-import { HELP, type HelpReason } from './connect-help';
 
 export interface RolloutShop {
   retailerId: string; name: string; town: string | null; rep: string | null;
@@ -58,6 +57,19 @@ export interface NotJoinedShop extends RolloutShop {
   linkStage: 'started' | 'opened' | null;
 }
 
+/**
+ * What to say once the link has run out, for each reason a shop could not connect. Written out
+ * here, not borrowed from lib/connect-help.ts: that says "ring them", which straight after
+ * "ask Stellar Local" reads as if it meant us, and "the same link", which no longer works.
+ */
+const AFTER_RUN_OUT: Record<string, string> = {
+  cancelled: 'Then ring the shop. Explain that the permission only covers the shop\'s Google listing and can be removed at any time. Ask the shop to open the new link and press Continue.',
+  unticked: 'Then ask the shop to open the new link, and on Google\'s screen tick the box that mentions business listings before pressing Continue.',
+  no_listing: 'Then ask the shop who set it up on Google Maps. That person should open the new link and sign in. If nobody has access, the shop needs to claim its listing with Google first.',
+  wrong_account: 'Then ask the shop to open the new link and sign in with the Google account that manages this shop.',
+  google_error: 'Then ask the shop to open the new link. If several shops have the same problem at once, tell Stellar Local.',
+};
+
 const shortDay = (iso: string | null) => (iso ? ` on ${new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' })}` : '');
 
 /**
@@ -67,9 +79,9 @@ const shortDay = (iso: string | null) => (iso ? ` on ${new Date(iso).toLocaleDat
 function ranOut(s: NotJoinedShop): Pick<CallEntry, 'group' | 'say'> & { why: string } {
   const ended = `The link then ran out${shortDay(s.since)}`;
   const issue = issueWhy(s.connectIssue);
-  if (issue) return { group: 'tried', why: `${issue} ${ended}`, say: `${NEW_LINK} ${HELP[s.connectIssue as HelpReason].supportAction.replace(/the same link( again)?/g, 'the new link')}` };
-  if (s.linkStage === 'started') return { group: 'tried', why: `Pressed "Connect" and did not come back from Google. ${ended}`, say: `${NEW_LINK} Ask where they got stuck: usually it is a forgotten Google password, or not knowing which Google account to use.` };
-  if (s.linkStage === 'opened') return { group: 'opened', why: `Opened the link and did not press "Connect". ${ended}`, say: `${NEW_LINK} Then ring: say it takes two minutes and that they stay the owner of their listing.` };
+  if (issue) return { group: 'tried', why: `${issue} ${ended}`, say: `${NEW_LINK} ${AFTER_RUN_OUT[s.connectIssue!]}` };
+  if (s.linkStage === 'started') return { group: 'tried', why: `Pressed "Connect" and did not come back from Google. ${ended}`, say: `${NEW_LINK} Then ask the shop where it got stuck: usually it is a forgotten Google password, or not knowing which Google account to use.` };
+  if (s.linkStage === 'opened') return { group: 'opened', why: `Opened the link and did not press "Connect". ${ended}`, say: `${NEW_LINK} Then ring the shop: say it takes two minutes and that the shop stays the owner of its listing.` };
   return { group: 'not_opened', why: `The link ran out${shortDay(s.since)} without being used`, say: NEW_LINK };
 }
 
