@@ -46,8 +46,11 @@ export default function ConnectedPage() {
       // No listing bound yet (several listings, none chosen): go and choose.
       if (!j.connected) { router.replace('/onboarding?select=1'); return; }
       setD(j); setPosts(j.choices.posts); setReplies(j.choices.replies);
+      // Stellar: make the first score now, so nobody has to press a button for it. Nothing here
+      // waits for it or shows how it went, and it carries on if the shop leaves this page.
+      if (tenant.slug === 'stellar') fetch('/api/connected', { method: 'POST', keepalive: true }).catch(() => {});
     }).catch(() => setFailed(true));
-  }, [router]);
+  }, [router, tenant.slug]);
 
   // Saved the moment it is pressed, so there is no "continue" to forget.
   async function choose(field: 'auto_post_enabled' | 'auto_reply_enabled', value: boolean) {
