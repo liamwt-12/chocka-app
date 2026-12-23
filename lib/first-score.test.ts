@@ -12,7 +12,7 @@ vi.mock('./supabase', () => ({
   supabaseAdmin: {
     from(table: string) {
       const tests: Array<(r: any) => boolean> = [];
-      let op = 'select', payload: any, one = false;
+      let op = 'select', payload: any, one = false, cols = '';
       const run = () => {
         const rows = (db.tables[table] ||= []);
         if (op === 'insert') {
@@ -24,11 +24,12 @@ vi.mock('./supabase', () => ({
           if (db.failWrite === table) return { data: null, error: { message: 'down' } };
           for (const r of hit) { Object.assign(r, payload); db.writes.push({ table, op, row: payload }); }
         }
-        const data = hit.map((r) => ({ ...r }));
+        // The brand is only there if it was asked for, as in the real database.
+        const data = hit.map(({ tenants, ...r }) => (cols.includes('tenants (') ? { ...r, tenants } : r));
         return { data: one ? data[0] ?? null : data, error: null };
       };
       const q: any = {
-        select: () => q, order: () => q, limit: () => q,
+        select: (c = '') => { cols = c; return q; }, order: () => q, limit: () => q,
         eq: (c: string, v: any) => { tests.push((r) => r[c] === v); return q; },
         is: (c: string, v: any) => { tests.push((r) => (r[c] ?? null) === v); return q; },
         update: (p: any) => { op = 'update'; payload = p; return q; },
@@ -190,6 +191,72 @@ describe('who is left alone', () => {
     google({ posts: () => { profile().google_location_name = 'locations/other'; return reply(200, { localPosts: [] }); } });
     await connect();
     expect([profile().audit_score, db.writes]).toEqual([null, []]);
+  });
+});
+
+describe('"Look at my listing" pressed while the first score is being made', () => {
+  const press = async () => { const r = await auditPOST(new NextRequest('https://app.example.test/api/audit', { method: 'POST', ...signedIn })); return { status: r.status, body: await r.json() }; };
+  const history = () => db.tables.score_snapshots ?? [];
+  /** Reviews read as normal the first time; the button, reading second, is made to wait and then gets `late`. */
+  const buttonFinishesLast = async (late: () => any) => {
+    let letGo: () => void = () => {};
+    const held = new Promise<void>((ok) => { letGo = ok; });
+    let asked: () => void = () => {};
+    const waiting = new Promise<void>((ok) => { asked = ok; });
+    google({ reviews: async () => { asked(); await held; return late(); } });
+    const button = press();
+    await waiting;
+    const many = Array.from({ length: 30 }, () => ({ starRating: 'FIVE', createTime: new Date().toISOString(), reviewReply: { comment: 'Thanks' } }));
+    google({ reviews: () => reply(200, { reviews: many, averageRating: 5, totalReviewCount: 30 }) });
+    await connect();
+    const first = profile().audit_score;
+    expect(first).toBeGreaterThan(0);
+    letGo();
+    return { first, button: await button };
+  };
+
+  it('the first score stays, with one history row, and the shop still sees its listing', async () => {
+    const { first, button } = await buttonFinishesLast(() => reply(200, { reviews: [] }));
+    expect(button.status).toBe(200);
+    expect(button.body.audit.score).not.toBe(first); // it really did measure something else
+    expect(button.body.scoreAtActivation).toBe(first);
+    expect([profile().audit_score, profile().audit_score_after]).toEqual([first, first]);
+    expect(history().map((h) => [h.source, h.total])).toEqual([['connect', first]]);
+  });
+  it('a lower score, because the button could not read the reviews, does not become the starting point', async () => {
+    const { first, button } = await buttonFinishesLast(() => reply(403, {}));
+    expect(button.body.audit.score).toBeLessThan(first);
+    expect([profile().audit_score, profile().audit_score_after, history().length]).toEqual([first, first, 1]);
+  });
+  it('the button first: its score stays, and the automatic one adds nothing', async () => {
+    const { body } = await press();
+    await connect();
+    expect([profile().audit_score, history().length]).toEqual([body.audit.score, 1]);
+    expect(body.scoreAtActivation).toBe(body.audit.score);
+  });
+  it('a different listing chosen meanwhile does not get this one\'s score', async () => {
+    google({ posts: () => { profile().google_location_name = 'locations/other'; return reply(200, { localPosts: [] }); } });
+    expect((await press()).status).toBe(200);
+    expect([profile().audit_score, history()]).toEqual([null, []]);
+  });
+  it('a first score that cannot be saved leaves no history row, and the shop still sees its listing', async () => {
+    db.failWrite = 'profiles';
+    const { status, body } = await press();
+    expect([status, body.scoreAtActivation, history()]).toEqual([200, body.audit.score, []]);
+    expect(lines.join()).toContain('Failed to save audit scores');
+  });
+  it('looking again later is as before: the first score stays, the latest moves, and it is a re-check in the history', async () => {
+    Object.assign(profile(), { audit_score: 30, audit_score_after: 30 });
+    const { body } = await press();
+    expect([profile().audit_score, profile().audit_score_after, body.scoreAtActivation]).toEqual([30, body.audit.score, 30]);
+    expect(history().map((h) => h.source)).toEqual(['manual']);
+  });
+  it('Chocka saves exactly as it did before', async () => {
+    db.tables.users[0].tenants = { slug: 'chocka' };
+    google({ posts: () => { profile().audit_score = 51; return reply(200, { localPosts: [] }); } });
+    const { body } = await press();
+    expect([profile().audit_score, profile().audit_score_after, body.scoreAtActivation]).toEqual([body.audit.score, body.audit.score, body.audit.score]);
+    expect(history().map((h) => h.source)).toEqual(['connect']);
   });
 });
 

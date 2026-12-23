@@ -34,6 +34,20 @@ export type FirstScore =
   | { status: 'failed'; why: string };
 
 interface Db { from(table: string): any }
+
+/**
+ * Save a score "Look at my listing" has just measured as the shop's first, with its
+ * history row, but only if there is still no first score and it is still the same
+ * listing. The database decides, so of two measurements at once only one is kept.
+ */
+export async function saveFirstScore(db: Db, profile: { id: string; tenant_id: string | null; google_location_name: string }, audit: AuditResult): Promise<{ saved: boolean; error?: string }> {
+  const { data, error } = await db.from('profiles').update({ audit_score: audit.score, audit_score_after: audit.score })
+    .eq('id', profile.id).eq('google_location_name', profile.google_location_name).is('audit_score', null).select('id');
+  if (error) return { saved: false, error: String(error.message) };
+  if (!data?.length) return { saved: false };
+  await recordScoreSnapshot(db, profile.id, profile.tenant_id, audit, 'connect');
+  return { saved: true };
+}
 export interface FirstScoreOptions {
   /** False looks and reports only. Nothing is written anywhere. */
   write: boolean;
