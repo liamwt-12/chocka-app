@@ -123,6 +123,10 @@ describe('what happened this week', () => {
     ]);
     expect(JSON.stringify(d)).not.toContain('SECRET WORDS');
   });
+  it('a shop that connected in the end is not also shown as one that could not', async () => {
+    const t = estate(); Object.assign(t.retailers[0], { connect_issue: 'cancelled', connect_issue_at: '2026-12-19T09:00:00Z' });
+    expect(JSON.stringify((await load(t)).week)).not.toContain('pressed Cancel');
+  });
   it('never asks for the words of a post, review or reply', async () => {
     const x = db(estate()); await loadConsoleData(x, 't', NOW);
     for (const q of x.asked.filter((a) => /^(scheduled_posts|review_replies|change_log)/.test(a))) expect(q).not.toMatch(/content|text|comment|body|before|after|\*/);
@@ -175,6 +179,8 @@ describe('where these shops started', () => {
     expect(f.total.calls).toBe(56);
     expect(f.compared).toMatchObject({ shops: 1, now: { calls: 28 }, lastYear: { calls: 28 } });
     expect(fourWeeks([S('2026-12-22', fresh)], NOW)!.compared).toBeNull();
+    // One day short last year: not compared, because it would read as growth.
+    expect(fourWeeks([S('2026-12-22', ALL.filter((r) => !(r.date === '2025-12-01' && r.metric === 'CALL_CLICKS')))], NOW)!.compared).toBeNull();
     const d = await load(); const t = text(page({ ...d, starting: f }));
     expect(t).toContain("This year, the 1 with last year's figures"); expect(t).toContain('Last year, the same 1');
   });
@@ -238,6 +244,10 @@ describe('nothing empty, nothing claimed', () => {
     const at = async (iso: string) => { const t = estate(); t.daily_metrics = ['pa', 'pb'].flatMap((p) => rowsFor('2025-12-01', '2027-01-31', 1).map((r) => ({ ...r, profile_id: p }))); return (await load(t, [], new Date(iso))).league; };
     expect((await at('2027-01-22T10:00:00Z')).ranked).toHaveLength(0);
     const on = await at('2027-01-23T10:00:00Z'); expect([on.ranked.length, on.earliest]).toEqual([2, null]);
+    // One ranked and one that joined later: the table is there, so no "earliest".
+    const t = estate(); t.users[1].profiles[0].created_at = '2027-01-10T09:00:00Z';
+    t.daily_metrics = ['pa', 'pb'].flatMap((p) => rowsFor('2025-12-01', '2027-01-31', 1).map((r) => ({ ...r, profile_id: p })));
+    const mixed = (await load(t, [], new Date('2027-01-25T10:00:00Z'))).league; expect([mixed.ranked.length, mixed.earliest]).toEqual([1, null]);
   });
   it('review requests keep the three-shop rule', () => { expect(src('lib/console-data.ts')).toContain('if (senders.length >= MIN_SHOPS_FOR_TOTALS)'); });
   it('empty sections and columns are left out, and shops with no link are folded away', () => {

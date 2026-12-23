@@ -5,7 +5,7 @@
  * (console_views). Contact details, review text, anything about shops' customers,
  * review-request data and Google logins are never in the data this page receives.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Page, Header, Footer, Btn, Eyebrow, EndMark } from '@/components/stellar/ui';
 import Overview from './overview';
 import { consoleTabs, PATHS, type View } from '@/lib/console-tabs';
@@ -54,13 +54,13 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
     signedOut: () => { setData(null); setNeedLogin(true); },
   }));
   useEffect(() => tabs.start(), [tabs]);
-  // A year of daily figures is read on its own, so the page never waits for it. Asked again whenever the page's own figures are.
+  // A year of daily figures is read on its own, so the page never waits for it. Asked again only when the page's own figures are, not on every change of tab.
+  const monthsFor = useRef<string | null>(null);
   const loadedFor = view === 'console' ? data?.generatedAt : null;
   useEffect(() => {
-    if (!loadedFor) return;
-    let gone = false;
-    fetch('/api/console/months').then((r) => (r.ok ? r.json() : 'failed')).catch(() => 'failed').then((m) => { if (!gone) setMonths(m); });
-    return () => { gone = true; };
+    if (!loadedFor || monthsFor.current === loadedFor) return;
+    monthsFor.current = loadedFor;
+    fetch('/api/console/months').then((r) => (r.ok ? r.json() : 'failed')).catch(() => 'failed').then((m) => { if (monthsFor.current === loadedFor) setMonths(m); });
   }, [loadedFor]);
 
   const requestLink = async () => {
