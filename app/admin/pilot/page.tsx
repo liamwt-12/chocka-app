@@ -9,6 +9,8 @@ import { needsHelpCsv } from '@/lib/needs-help-csv';
 import { linkCandidates, onAdminList, perRepCsvs, allLinksCsv, repFileName, NO_REP, type ListStatus } from '@/lib/estate-list';
 import VoiceFields, { draftFromVoice, EMPTY_DRAFT, type VoiceDraft } from '@/components/VoiceFields';
 import type { FirstScore } from '@/lib/first-score';
+import type { ShopView } from '@/lib/shop-view';
+import ShopViewPage from '@/components/admin/ShopViewPage';
 
 // Pilot admin: add a retailer, generate invite links (never sends), see who is live.
 // Behind ADMIN_PASSWORD, like /admin. Links are shown once: only their hash is stored.
@@ -213,6 +215,18 @@ export default function PilotAdminPage() {
   const [changesFor, setChangesFor] = useState<Row | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
   const [changesNote, setChangesNote] = useState('');
+  // A read-only look at a connected shop's dashboard. The server records each opening.
+  const [shopView, setShopView] = useState<ShopView | null>(null);
+  const openShopView = async (r: Row) => {
+    setBusy(true); setMsg('');
+    try {
+      const res = await fetch('/api/admin/shop-view', { method: 'POST', headers: { Authorization: `Bearer ${password}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ retailerId: r.id }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || `Failed (${res.status})`);
+      setShopView(d.view); window.scrollTo(0, 0);
+    } catch (e: any) { setMsg(e.message); window.scrollTo(0, 0); }
+    setBusy(false);
+  };
   // A connected shop's first score: always a dry run first, then written only if the person says so.
   const [scoreFor, setScoreFor] = useState<{ row: Row; result: FirstScore } | null>(null);
   const askFirstScore = async (r: Row, expected?: number) => {
@@ -360,6 +374,8 @@ export default function PilotAdminPage() {
       </div>
     );
   }
+
+  if (shopView) return <><StellarAdminSkin /><ShopViewPage view={shopView} onBack={() => setShopView(null)} /></>;
 
   return (
     <div style={{ background: C.bg, minHeight: '100vh', padding: '24px 16px', fontFamily: sans, color: C.text }}>
@@ -727,7 +743,7 @@ export default function PilotAdminPage() {
                           </button>
                         </td>
                       )}
-                      <td style={{ padding: 6, whiteSpace: 'nowrap' }}>{r.state === 'invited' && <button onClick={() => revoke(r.id)} disabled={busy} style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Revoke</button>}{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => openChanges(r)} disabled={busy} title="What we have changed on this shop's listing, with an Undo for each" style={{ ...btn, background: 'transparent', color: C.text, padding: '2px 6px', textDecoration: 'underline' }}>Changes</button>}{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => askFirstScore(r)} disabled={busy} title="For a connected shop with no score yet. Shows what it would be; saves nothing." style={{ ...btn, background: 'transparent', color: C.text, padding: '2px 6px', textDecoration: 'underline' }}>First score (dry run)</button>}<label title="A test or internal shop: left out of the monthly count of live shops, and hidden from the Tarkett console, its campaign figures and campaign posts" style={{ fontSize: 12, color: C.mid, display: 'block', whiteSpace: 'nowrap' }}><input type="checkbox" checked={r.excludedFromCount} disabled={busy} onChange={(e) => act({ action: 'set_excluded', retailerId: r.id, excluded: e.target.checked }, e.target.checked ? `${r.name} will be left out of the monthly count and hidden from the console.` : `${r.name} will be counted and shown in the console.`)} /> test shop</label>{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => resetShop(r)} disabled={busy} title="Remove the connected account and let the shop start again with its link" style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Reset</button>}</td>
+                      <td style={{ padding: 6, whiteSpace: 'nowrap' }}>{r.state === 'invited' && <button onClick={() => revoke(r.id)} disabled={busy} style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Revoke</button>}{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => openChanges(r)} disabled={busy} title="What we have changed on this shop's listing, with an Undo for each" style={{ ...btn, background: 'transparent', color: C.text, padding: '2px 6px', textDecoration: 'underline' }}>Changes</button>}{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => openShopView(r)} disabled={busy} title="A read-only look at this shop's dashboard. Each opening is recorded." style={{ ...btn, background: 'transparent', color: C.text, padding: '2px 6px', textDecoration: 'underline' }}>View as shop</button>}{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => askFirstScore(r)} disabled={busy} title="For a connected shop with no score yet. Shows what it would be; saves nothing." style={{ ...btn, background: 'transparent', color: C.text, padding: '2px 6px', textDecoration: 'underline' }}>First score (dry run)</button>}<label title="A test or internal shop: left out of the monthly count of live shops, and hidden from the Tarkett console, its campaign figures and campaign posts" style={{ fontSize: 12, color: C.mid, display: 'block', whiteSpace: 'nowrap' }}><input type="checkbox" checked={r.excludedFromCount} disabled={busy} onChange={(e) => act({ action: 'set_excluded', retailerId: r.id, excluded: e.target.checked }, e.target.checked ? `${r.name} will be left out of the monthly count and hidden from the console.` : `${r.name} will be counted and shown in the console.`)} /> test shop</label>{(r.state === 'live' || r.state === 'connected_not_live') && <button onClick={() => resetShop(r)} disabled={busy} title="Remove the connected account and let the shop start again with its link" style={{ ...btn, background: 'transparent', color: C.red, padding: '2px 6px' }}>Reset</button>}</td>
                     </tr>
                   );
                 })}
