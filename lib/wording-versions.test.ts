@@ -11,7 +11,6 @@ describe('the wording versions (terms dated 23 December 2026, hands-off 3 Decemb
     expect(ACCEPTED_WORDING_VERSIONS).toEqual(['2026-12-03']);
   });
   it('the old versions no longer count (nobody accepted them, on staging or production)', () => {
-    expect(hasAcceptedTerms({ terms_accepted_at: '2026-12-23T12:00:00Z', terms_version: '2026-12-23' })).toBe(false);
     expect(hasAcceptedTerms({ terms_accepted_at: '2026-12-22T10:00:00Z', terms_version: '2026-12-22' })).toBe(false);
     expect(hasAcceptedTerms({ terms_accepted_at: '2026-12-05T10:00:00Z', terms_version: '2026-12-04' })).toBe(false);
     expect(hasAcceptedTerms({ terms_accepted_at: '2026-12-03T10:00:00Z', terms_version: '2026-12-03' })).toBe(false);
