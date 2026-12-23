@@ -3,11 +3,11 @@ import { LEGAL_VERSION } from './stellar-legal';
 import { HANDS_OFF_WORDING_VERSION, ACCEPTED_WORDING_VERSIONS, isHandsOff } from './automation-mode';
 import { ACCEPTED_TERMS_VERSIONS, hasAcceptedTerms } from './terms-acceptance';
 
-describe('the wording versions (terms dated 24 December 2026, hands-off 3 December 2026)', () => {
-  it('the terms are version 2026-12-24 and the hands-off wording 2026-12-03, and only those are accepted', () => {
-    expect(LEGAL_VERSION).toBe('2026-12-24');
+describe('the wording versions (terms dated 23 December 2026, hands-off 3 December 2026)', () => {
+  it('the terms are version 2026-12-23 and the hands-off wording 2026-12-03, and only those are accepted', () => {
+    expect(LEGAL_VERSION).toBe('2026-12-23');
     expect(HANDS_OFF_WORDING_VERSION).toBe('2026-12-03');
-    expect(ACCEPTED_TERMS_VERSIONS).toEqual(['2026-12-24']);
+    expect(ACCEPTED_TERMS_VERSIONS).toEqual(['2026-12-23']);
     expect(ACCEPTED_WORDING_VERSIONS).toEqual(['2026-12-03']);
   });
   it('the old versions no longer count (nobody accepted them, on staging or production)', () => {

@@ -14,8 +14,8 @@
  * permanent or temporary.
  */
 
-export const LEGAL_VERSION = '2026-12-24';
-export const LEGAL_UPDATED = '24 December 2026';
+export const LEGAL_VERSION = '2026-12-23';
+export const LEGAL_UPDATED = '23 December 2026';
 export const PROVIDER = 'Useful for Humans Ltd';
 
 /**
