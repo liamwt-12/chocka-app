@@ -38,13 +38,13 @@ describe('the console loads quickly', () => {
     expect(reads).toBeLessThanOrEqual(98 * 4 + 20);
   }, 60_000);
 
-  it('twelve months for all 98: read apart from the page, four one-page reads a shop, at most the limit at once', async () => {
+  it('up to eighteen months and the year before for all 98: read apart from the page, at most ten one-page reads a shop, at most the limit at once', async () => {
     await seedConsole(98);
     sim.count.calls.db = 0; const t0 = sim.clock.now;
     const m = await loadMonthByMonth(dbProxy as any, 'tenant-stellar', now, CONSOLE_READS_AT_ONCE);
     expect(m.connected).toBe(98);
-    expect(sim.count.calls.db).toBeLessThanOrEqual(98 * 4 + 2);
-    expect(Math.round((sim.clock.now - t0) / LATENCY.db)).toBeLessThanOrEqual(2 + Math.ceil((98 * 4) / CONSOLE_READS_AT_ONCE));
+    expect(sim.count.calls.db).toBeLessThanOrEqual(98 * 10 + 2);
+    expect(Math.round((sim.clock.now - t0) / LATENCY.db)).toBeLessThanOrEqual(2 + Math.ceil((98 * 10) / CONSOLE_READS_AT_ONCE));
   }, 60_000);
 
   it('never asks more than the limit at once', async () => {

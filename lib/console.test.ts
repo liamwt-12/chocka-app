@@ -219,7 +219,8 @@ describe('flag ON', () => {
     expect(calls.some((c) => c.table === 'retailers' || c.table === 'console_views')).toBe(false);
     joinedShop();
     const res = await monthsGET(req('/api/console/months', cookie));
-    expect([res.status, await res.json()]).toEqual([200, { shops: 0, connected: 1, firstJoined: null, months: [] }]);
+    expect([res.status, await res.json()]).toEqual([200, expect.objectContaining({ shops: 0, connected: 1, firstJoined: null, months: [], ads: [], each: { r1: { joinedOn: '2026-09-01', ad: null, months: [] } } })]);
+    expect(JSON.stringify(calls)).not.toContain('contact_email');
     expect(calls.filter((c) => c.table === 'console_views').map((c) => c.args[0].view)).toEqual(['months']);
     // Only the signed-in person's own programme is ever asked for.
     const shopsAsked = calls.filter((c) => c.table === 'retailers'); expect(shopsAsked).toHaveLength(1); expect(shopsAsked[0].args.join('|')).toContain('tenant_id|t|');

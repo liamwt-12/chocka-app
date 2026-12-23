@@ -58,7 +58,7 @@ export interface NetworkSummary {
   monthLabel: string;
   shops: { total: number; live: number; /** Of the live shops, how many have nothing switched on or are paused. */ liveQuiet: number; connectedNotLive: number; /** Null when the links could not be read. */ invited: number | null; notInvited: number | null };
   /** Network totals for the month, with the month before where it can be compared like for like. */
-  totals: { lines: NetworkLine[]; shopsCounted: number; shopsCompared: number; note: string; basis: TotalsBasis; /** "November 2025", or "the month before". */ beforeLabel: string | null };
+  totals: { lines: NetworkLine[]; shopsCounted: number; shopsCompared: number; note: string; /** Every shop counted was with us for the whole month. */ settled: boolean; basis: TotalsBasis; /** "November 2025", or "the month before". */ beforeLabel: string | null };
   /** How shops are doing against their own starting point. */
   improvement: { rising: number; steady: number; falling: number; tooEarly: number; /** Joined shops whose figures could not be read just now. */ unread: number; medianActionsChange: number | null };
   /** Shops with ads: spend (as text) and what changed alongside. */
@@ -147,7 +147,7 @@ export function buildNetworkSummary(
   return {
     monthLabel,
     shops: { total: shops.length, live: count('live'), liveQuiet: shops.filter((x) => x.pilotState === 'live' && x.quiet).length, connectedNotLive: count('connected_not_live'), invited: unread.links ? null : count('invited') + count('invite_expired'), notInvited: unread.links ? null : count('not_invited') },
-    totals: { lines, shopsCounted: counted.length, shopsCompared: both.length, note, basis, beforeLabel },
+    totals: { lines, shopsCounted: counted.length, shopsCompared: both.length, note, settled: n > 0 && !notWhole, basis, beforeLabel },
     improvement: {
       rising: bands.filter((b) => b === 'Strong rise' || b === 'Rising').length,
       steady: bands.filter((b) => b === 'Steady').length,

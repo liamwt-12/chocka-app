@@ -183,16 +183,16 @@ describe('when the links could not be read', () => {
     expect(shops).toContain('5 shops have not joined (their links could not be read just now)'); expect(shops).not.toContain('no link yet');
     expect(row).toContain('n/a');
     const sum = wholePage(d, 'summary');
-    expect(sum).toContain('Shops not live yet: n/a'); expect(sum).toContain('so shops that have not joined cannot be counted.');
+    expect(sum).toContain('Shops with a link, not live yet: n/a'); expect(sum).toContain('so shops that have not joined cannot be counted.');
     expect(sum).not.toContain('These are only the ones we know about');
     // One that signed in with no listing is known without the links: listed, and still no count.
     const t = estate(); Object.assign(t.retailers[2], { user_id: 'uc' }); t.users.push({ id: 'uc', token_status: 'valid', profiles: [] });
-    expect(wholePage(await load(t, ['retailer_invites']), 'summary')).toMatch(/Shops not live yet: n\/a Signed in, no listing 1 .*These are only the ones we know about\./);
+    expect(wholePage(await load(t, ['retailer_invites']), 'summary')).toMatch(/Shops with a link, not live yet: n\/a Signed in, no listing 1 .*These are only the ones we know about\./);
   });
   it('and when they can, the page has its counts and dates', async () => {
     const d = await load(), shops = wholePage(d, 'console'), sum = wholePage(d, 'summary');
     expect(shops).toContain('2 shops have no link yet'); expect(shops).toContain('18 Dec'); expect(shops).not.toContain('could not be read');
-    expect(sum).toContain('Shops not live yet: 3'); expect(sum).not.toContain('could not be read');
+    expect(sum).toContain('Shops with a link, not live yet: 3'); expect(sum).not.toContain('could not be read');
   });
   it('when they can be read, none of that is said', async () => {
     const d = await load();
@@ -210,12 +210,12 @@ describe('two shops with the same name', () => {
     const t = estate(); Object.assign(t.retailers[0], { town: 'Leeds' }); Object.assign(t.retailers[1], { name: 'ALDER FLOORS', town: 'York' });
     const d = await load(t);
     const lines = d.week.days.find((x) => x.label === '22 December')!.lines;
-    expect(lines.find((l) => /connected/.test(l.text))).toEqual({ text: '2 shops connected', names: 'Alder Floors in Leeds, ALDER FLOORS in York' });
+    expect(lines.find((l) => /connected/.test(l.text))).toEqual({ kind: 'connected', text: '2 shops connected', names: 'Alder Floors in Leeds, ALDER FLOORS in York' });
     expect(lines.find((l) => /first score/.test(l.text))!.names).toBe('ALDER FLOORS in York (64)');
   });
   it('are still two when we hold no town, and a name used once has no town added', () => {
     const e = (shopId: string): RolloutEvent => ({ at: '2026-12-22T10:00:00Z', kind: 'connected', shopId, name: 'A' });
-    expect(whatHappened([e('1'), e('2'), e('2')], NOW).days[0].lines[0]).toEqual({ text: '2 shops connected', names: 'A, A' });
+    expect(whatHappened([e('1'), e('2'), e('2')], NOW).days[0].lines[0]).toEqual({ kind: 'connected', text: '2 shops connected', names: 'A, A' });
     const s = (retailerId: string, name: string, town: string | null) => ({ retailerId, name, town });
     expect(Array.from(shopLabels([s('1', 'A', 'Leeds'), s('2', 'A', null), s('3', 'B', 'York')]).values())).toEqual(['A in Leeds', 'A', 'B']);
   });
@@ -328,10 +328,10 @@ describe('what happened this week', () => {
   });
   it('dates are London dates, long lists are cut short, and a shop is named once', () => {
     const w = whatHappened(Array.from({ length: 9 }, (_, i) => ({ at: '2026-12-20T10:00:00Z', kind: 'link_made' as const, shopId: `s${i}`, name: `S${i}` })), NOW);
-    expect(w.days[0].lines[0]).toEqual({ text: '9 links made', names: 'S0, S1, S2, S3, S4, S5 and 3 more' });
+    expect(w.days[0].lines[0]).toEqual({ kind: 'link_made', text: '9 links made', names: 'S0, S1, S2, S3, S4, S5 and 3 more' });
     expect(whatHappened([{ at: '2026-07-01T23:30:00Z', kind: 'connected', shopId: 'a', name: 'A' }], new Date('2026-07-03T10:00:00Z')).days[0].label).toBe('2 July');
     const two = listingEvents({ shopId: 'a', name: 'A' }, [{ action: 'update_location', target: 'regularHours,profile', created_at: '2026-12-20T10:00:00Z' }, { action: 'add_media', target: null, created_at: '2026-12-20T11:00:00Z' }]);
-    expect(whatHappened(two, NOW).days[0].lines).toEqual([{ text: '1 listing updated', names: 'A (photo, opening hours, description)' }]);
+    expect(whatHappened(two, NOW).days[0].lines).toEqual([{ kind: 'listing', text: '1 listing updated', names: 'A (photo, opening hours, description)' }]);
   });
 });
 
@@ -360,7 +360,7 @@ describe('where these shops started', () => {
     // One day short last year: not compared, because it would read as growth.
     expect(fourWeeks([S('2026-12-22', ALL.filter((r) => !(r.date === '2025-12-01' && r.metric === 'CALL_CLICKS')))], NOW)!.compared).toBeNull();
     const d = await load(); const t = text(page({ ...d, starting: f }));
-    expect(t).toContain("This year, the 1 with last year's figures"); expect(t).toContain('Last year, the same 1');
+    expect(t).toContain("28 against 28 last year, for the 1 with last year's figures");
   });
   it('says whose weeks they are until every shop has been with us for all four', () => {
     const note = (...j: string[]) => startNote(fourWeeks(j.map((x) => S(x)), NOW)!);
@@ -373,31 +373,40 @@ describe('where these shops started', () => {
   it('the heading changes only then', async () => {
     const d = await load();
     expect(page({ ...d, starting: { ...d.starting!, joinedAfter: 0 } })).toContain('The latest four weeks');
-    expect(page({ ...d, starting: null })).not.toMatch(/Where these shops started|latest four weeks/);
+    expect(text(page({ ...d, starting: null }))).toContain('The latest four weeks There is no total here. We do not hold every day of these weeks for any connected shop yet.');
+    expect(noTotal(0, 0)).toBe('No shop is connected yet. This fills when the first one is.'); expect(noTotal(0, 2)).not.toMatch(/Refresh|could not be read/);
+  });
+  it('arrows are grey until every shop counted was with us for all of the weeks, on every page', async () => {
+    const since = (...on: string[]) => { const t = estate(); t.users.forEach((u: any, i: number) => { u.profiles[0].created_at = `${on[i] ?? on[0]}T09:00:00Z`; }); return load(t); };
+    const blue = (d: any) => [page(d).includes('cv-arrow--settled'), d.summary.totals.settled, d.shops.filter((x: any) => x.weeks?.settled).length];
+    expect(blue(await since('2026-12-22'))).toEqual([false, false, 0]);
+    expect(blue(await since('2026-05-05', '2026-12-10'))).toEqual([false, false, 1]);
+    expect(blue(await since('2026-05-05'))).toEqual([true, true, 2]);
   });
 });
 
 describe('twelve months, month by month', () => {
-  it('is twelve whole months, newest first, the same shops in each', async () => {
+  it('is every whole month all of them hold, newest first, the same shops in each', async () => {
     expect([wholeMonths(NOW)[0], wholeMonths(NOW).at(-1), wholeMonths(NOW).length]).toEqual(['2025-12', '2026-11', 12]);
     // On 4 December Google has not finished revising November.
     expect(wholeMonths(new Date('2026-12-04T10:00:00Z')).at(-1)).toBe('2026-10');
     expect(wholeMonths(new Date('2026-12-05T10:00:00Z')).at(-1)).toBe('2026-11');
     const m = await loadMonthByMonth(db(estate()), 't', NOW);
-    expect([m.shops, m.connected, m.firstJoined, m.months.length]).toEqual([2, 2, '2026-12-22', 12]);
-    expect(m.months[0]).toEqual({ month: '2026-11', label: 'November 2026', views: 240, calls: 60, directions: 60, websiteClicks: 60 });
-    expect(m.months.at(-1)).toMatchObject({ month: '2025-12', calls: 62 });
+    expect([m.shops, m.connected, m.firstJoined, m.months.length]).toEqual([2, 2, '2026-12-22', 17]);
+    expect(m.months[0]).toEqual({ month: '2026-11', label: 'November 2026', views: 240, calls: 60, directions: 60, websiteClicks: 60, lastYear: { views: 240, calls: 60, directions: 60, websiteClicks: 60 } });
+    expect(m.months.at(-1)).toMatchObject({ month: '2025-07', calls: 62, lastYear: null });
+    expect(m.months.filter((x) => x.lastYear).map((x) => x.month)).toEqual(['2026-11', '2026-10', '2026-09', '2026-08', '2026-07']);
     const t = text(page(await load(), m));
-    expect(t).toContain('The latest 12 whole months, across the 2 connected shops, the same shops in every row. The first of them joined on 22 December 2026, so every month here is from before that.');
+    expect(t).toContain('The latest 17 whole months, across the 2 connected shops, the same shops in every month. The first of them joined on 22 December 2026, so every month here is from before that.');
     expect(t).toContain('because there are more shops, not because of growth');
   });
   it('a shop with one day missing in any month is left out of every row', () => {
-    const m = monthByMonth([{ joinedOn: '2026-05-05', rows: ALL }, { joinedOn: '2026-12-22', rows: ALL.filter((r) => r.date !== '2026-03-31') }], NOW);
+    const m = monthByMonth([{ retailerId: 'a', joinedOn: '2026-05-05', rows: ALL }, { retailerId: 'b', joinedOn: '2026-12-22', rows: ALL.filter((r) => r.date !== '2026-03-31') }], NOW);
     expect([m.shops, m.connected, m.firstJoined]).toEqual([1, 2, '2026-05-05']);
     expect(m.months.every((x) => x.calls <= 31)).toBe(true);
-    const t = text(renderToStaticMarkup(h(Overview, { data: { rollout: [], needsCall: [], shops: [], week: { days: [], last: null, partial: false }, starting: null } as any, months: m })));
+    const t = text(renderToStaticMarkup(h(Overview, { data: { rollout: [], needsCall: [], shops: [], linksKnown: true, week: { days: [], last: null, partial: false }, starting: null } as any, months: m })));
     expect(t).toContain('across 1 of the 2 connected shops'); expect(t).toContain('1 is left out, because we do not hold every day of these months.'); expect(t).toContain('Months from before a shop joined are included.');
-    expect(monthByMonth([], NOW)).toEqual({ shops: 0, connected: 0, firstJoined: null, months: [] });
+    expect(monthByMonth([], NOW)).toEqual({ shops: 0, connected: 0, firstJoined: null, joins: [], months: [], ads: [], each: {}, today: '2026-12-23' });
   });
   it('skips test shops, shops off the list and shops with no listing, and a failed read is an error, not a short total', async () => {
     const t = estate(); Object.assign(t.retailers[7], { user_id: 'uz' }); t.users.push(user('uz', 'pz', 1));
@@ -406,10 +415,11 @@ describe('twelve months, month by month', () => {
     t.users[0].profiles[0].google_location_name = null as any; expect((await loadMonthByMonth(db(t), 't', NOW)).connected).toBe(0);
     for (const f of ['retailers', 'users', 'daily_metrics']) await expect(loadMonthByMonth(db(estate(), [f]), 't', NOW)).rejects.toThrow();
   });
-  it('while loading, and when empty, there is no section; when it fails it says so', async () => {
-    const d = await load();
-    expect(page(d, null)).not.toContain('Month by month');
-    expect(page(d, { shops: 0, connected: 2, firstJoined: null, months: [] })).not.toContain('Month by month');
+  it('while loading, when empty and when it fails, it says which', async () => {
+    const d = await load(), none = { ...monthByMonth([], NOW) };
+    expect(text(page(d, null))).toContain('Loading the months');
+    expect(text(page(d, { ...none, connected: 2 }))).toContain('We do not hold twelve whole months for any connected shop yet, so there is no chart to draw.');
+    expect(text(page(d, none))).toContain('Month by month No shop is connected yet.');
     expect(page(d, 'failed')).toContain('This could not be loaded just now');
   });
 });

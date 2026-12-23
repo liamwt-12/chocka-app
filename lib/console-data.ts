@@ -15,7 +15,7 @@
  */
 import { scoreTrend, lastMonths, whoNeedsACall, type TrendMonth, type CallEntry } from './console-extra';
 import { rolloutStrip, notJoinedCalls, whatHappened, listingEvents, shopLabels, TRIED_WORDS, LOOK_BACK_DAYS, type NotJoinedShop, type RolloutStep, type RolloutEvent, type Week } from './console-rollout';
-import { fourWeeks, firstRankable, type FourWeeks } from './console-figures';
+import { fourWeeks, firstRankable, type FourWeeks, type Sums } from './console-figures';
 import { daysHeld } from './shop-figures';
 import { onConsole } from './estate-list';
 import { firstOpenedAt, summariseChanges, shopSplit, CHANGE_SUMMARY_COLUMNS, type ShopSplit } from './estate-console';
@@ -67,6 +67,8 @@ export interface ConsoleShop {
   changes: string | null;
   /** Calls, direction requests and website clicks, latest four weeks, with the same weeks last year. */
   split: ShopSplit | null;
+  /** The latest four weeks, only when every day is held, with the same weeks last year. `settled`: with us for all of them. */
+  weeks: { now: Sums; lastYear: Sums | null; settled: boolean } | null;
   actionsChange: number | null;
   viewsChange: number | null;
   improvement: string | null;
@@ -239,7 +241,7 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
       participating, joinedOn: null, scoreAtActivation: null, postsLast30: null, repliesLast30: null,
       actionsChange: null, viewsChange: null, improvement: null, adStartDate: participating ? r.ad_start_date ?? null : null,
       adSpend: participating && r.ad_spend_pence != null ? formatPounds(r.ad_spend_pence) : null, adChange: null,
-      linkOpenedAt: firstOpenedAt(shopInvites), linkMade: shopInvites.length > 0, linkOpened: shopInvites.some((i: any) => i.opened_at || i.accepted_at), statusKey: state === 'unknown' ? 'unknown' : full.key, firstPostApprovedAt: null, postWaiting: false, changes: null, split: null,
+      linkOpenedAt: firstOpenedAt(shopInvites), linkMade: shopInvites.length > 0, linkOpened: shopInvites.some((i: any) => i.opened_at || i.accepted_at), statusKey: state === 'unknown' ? 'unknown' : full.key, firstPostApprovedAt: null, postWaiting: false, changes: null, split: null, weeks: null,
       region: r.region ?? null, rep: repById.get(r.id) ?? null,
       latestScore: null, scoreMovement: null, rating: null, reviewCount: null, unanswered: null,
       accessLost: !!(user as any) && (user as any).token_status === 'invalid',
@@ -315,6 +317,8 @@ export async function loadConsoleData(db: Db, tenantId: string, now: Date = new 
     const rows = figures[i];
     if (!rows) return;
     shop.split = shopSplit(rows, joinedOn, now);
+    const own = fourWeeks([{ joinedOn, rows }], now);
+    shop.weeks = own && { now: own.total, lastYear: own.compared?.lastYear ?? null, settled: !own.joinedAfter && !own.joinedDuring };
     leagueInputs.push({ retailerId: shop.retailerId, name: shop.name, town: shop.town, activatedOn: joinedOn, rows });
     // Days held in full, not days with anything at all, so a "full month" means the same here as on the Shops tab.
     const whole = (from: string, to: string) => ({ ...totalsFor(rows, from, to), daysWithData: daysHeld(rows, from, to) });

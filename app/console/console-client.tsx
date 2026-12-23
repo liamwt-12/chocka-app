@@ -8,6 +8,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Page, Header, Footer, Btn, Eyebrow, EndMark } from '@/components/stellar/ui';
 import Overview from './overview';
+import Shops from './shops';
+import { Arrow, ChangeBar } from './charts';
+import { movedEnough } from '@/lib/year-on-year';
 import { consoleTabs, PATHS, type View } from '@/lib/console-tabs';
 
 const STATE: Record<string, string> = { live: 'Live', connected_not_live: 'Connected, not live', invited: 'Invited', invite_expired: 'Link expired', not_invited: 'Not invited', unknown: 'Not known' };
@@ -20,10 +23,10 @@ function Shell({ view, viewer, onLogout, onView, children }: { view?: View; view
     onClick: (e: React.MouseEvent) => onView?.(v, e),
   })) : undefined;
   return (
-    <Page header={<Header logoVariant="endorsed" nav={nav} />} footer={<Footer links={[{ label: 'Privacy', href: '/privacy' }]} note={viewer ? `Signed in as ${viewer}` : undefined} />}>
+    <div className="sl-console"><Page header={<Header logoVariant="endorsed" nav={nav} />} footer={<Footer links={[{ label: 'Privacy', href: '/privacy' }]} note={viewer ? `Signed in as ${viewer}` : undefined} />}>
       {children}
       {onLogout && <p style={{ marginTop: 24 }}><button type="button" className="sl-link" onClick={onLogout}>Sign out</button></p>}
-    </Page>
+    </Page></div>
   );
 }
 
@@ -148,12 +151,20 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
       <section className="sl-section">
         <h2 className="sl-h2">What customers did, across the connected shops</h2>
         <p className="sl-p sl-muted" style={{ marginTop: 8 }}>{s.totals.note}</p>
-        {s.totals.lines.length > 0 && (
+        {s.totals.lines.length > 0 && <>
+          <dl className="cv-tiles">{s.totals.lines.map((l: any) => (
+            <div key={l.label} className="cv-tile"><dt>{l.label}</dt><dd className="cv-tile-n">{num(l.thisMonth)}</dd>
+              {l.before === null ? <dd className="sl-muted">Nothing to compare with yet</dd> : <><dd><Arrow way={l.change === null ? 'few' : Math.abs(l.change) < 5 || !movedEnough(l.before, l.sameShopsThisMonth) ? 'level' : l.change > 0 ? 'up' : 'down'} settled={s.totals.settled} than={s.totals.basis === 'last_year' ? 'last year' : 'the month before'} /></dd>
+                <dd className="sl-muted">{s.totals.shopsCompared < s.totals.shopsCounted ? `${num(l.sameShopsThisMonth)} against ${num(l.before)} in ${s.totals.beforeLabel}, for the ${s.totals.shopsCompared} with both` : `${num(l.before)} in ${s.totals.beforeLabel}`}</dd></>}
+            </div>
+          ))}</dl>
+          <details className="cv-more" style={{ marginTop: 16 }}><summary className="sl-link"><span className="cv-when-shut">Show as a table</span><span className="cv-when-open">Hide the table</span></summary>
           <div className="sl-table-wrap"><table className="sl-table">
             <thead><tr><th scope="col"></th><th scope="col">{s.totals.shopsCounted} shop{s.totals.shopsCounted === 1 ? '' : 's'}, {s.monthLabel}</th><th scope="col">Shops with both months</th><th scope="col">{s.totals.basis === 'last_year' ? `Same shops, ${s.totals.beforeLabel}` : 'The month before'}</th><th scope="col">Change per day</th></tr></thead>
             <tbody>{s.totals.lines.map((l: any) => <tr key={l.label}><th scope="row">{l.label}</th><td className="sl-strong">{num(l.thisMonth)}</td><td>{num(l.sameShopsThisMonth)}</td><td>{num(l.before)}</td><td>{pct(l.change)}</td></tr>)}</tbody>
           </table></div>
-        )}
+          </details>
+        </>}
         <p className="sl-p sl-muted" style={{ marginTop: 12 }}>These are Google&apos;s own figures for each listing, added up. They show what happened, not what caused it.</p>
       </section>
       {(s.reviews.rating !== null || s.reviews.shareAnswered !== null) && <section className="sl-section">
@@ -193,7 +204,7 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
         <p className="sl-p sl-muted" style={{ marginTop: 12 }}>The four weeks after the ads started against the same four weeks last year (or the four weeks before, where a row says the listing has nothing from last year), set against shops with no ads measured the same way. It shows what changed, not what caused it.</p>
       </section>}
       <section className="sl-section">
-        <h2 className="sl-h2">Shops not live yet: {data.linksKnown ? s.notLive.total : 'n/a'}</h2>
+        <h2 className="sl-h2">Shops with a link, not live yet: {data.linksKnown ? s.notLive.total : 'n/a'}</h2>
         {s.notLive.total > 0 && <ul className="sl-list" style={{ marginTop: 12 }}>{s.notLive.byReason.map((r: any) => <li key={r.label} className="sl-row" style={{ justifyContent: 'space-between' }}><span>{r.label}</span><span className="sl-strong">{r.count}</span></li>)}</ul>}
         {!data.linksKnown && <p className="sl-p sl-muted" style={{ marginTop: 12 }}>The links could not be read just now, so shops that have not joined cannot be counted.{s.notLive.total > 0 ? ' These are only the ones we know about.' : ''}</p>}
         <p className="sl-p sl-muted" style={{ marginTop: 16 }}>Contact details, review text, anything about shops&apos; customers, review-request lists and Google logins are never shown in this console.</p>
@@ -211,7 +222,7 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
         {data.league.ranked.length === 0 ? <p className="sl-p" style={{ marginTop: 16 }}>{notRanked}</p> : (
           <div className="sl-table-wrap"><table className="sl-table">
             <thead><tr><th scope="col">#</th><th scope="col">Shop</th><th scope="col">Town</th><th scope="col">Improvement</th><th scope="col">Customer actions</th><th scope="col">Views</th></tr></thead>
-            <tbody>{data.league.ranked.map((e: any) => <tr key={e.retailerId}><td>{e.rank}</td><th scope="row">{e.name}</th><td>{e.town || ''}</td><td className="sl-strong">{e.band}</td><td>{pct(e.actionsChange)}</td><td>{pct(e.viewsChange)}</td></tr>)}</tbody>
+            <tbody>{data.league.ranked.map((e: any) => <tr key={e.retailerId}><td>{e.rank}</td><th scope="row">{e.name}</th><td>{e.town || ''}</td><td className="sl-strong">{e.band}</td><td>{pct(e.actionsChange)}{e.actionsChange !== null && <ChangeBar change={e.actionsChange} most={Math.max(...data.league.ranked.map((x: any) => Math.abs(x.actionsChange ?? 0)))} />}</td><td>{pct(e.viewsChange)}</td></tr>)}</tbody>
           </table></div>
         )}
         {data.league.excluded.length > 0 && <><h2 className="sl-h3" style={{ marginTop: 24 }}>Not ranked yet</h2><ul className="sl-list">{data.league.excluded.map((e: any) => <li key={e.retailerId}>{e.name}: {e.reason}</li>)}</ul></>}
@@ -254,7 +265,7 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
 
       {trend.length > 0 && <section className="sl-section">
         <h2 className="sl-h2">Score by month</h2>
-        <p className="sl-p sl-muted" style={{ marginTop: 8 }}>The average of each joined shop&apos;s latest score, out of 100. Shops join at different times, so the mix changes month to month.</p>
+        <p className="sl-p sl-muted" style={{ marginTop: 8 }}>The average of each joined shop&apos;s latest score, out of 100. Shops join at different times, so the mix changes month to month.{trend.length === 1 ? ' There is one month of scores so far, so there is no movement to show yet.' : ''}</p>
         <div className="sl-table-wrap"><table className="sl-table">
           <thead><tr><th scope="col">Month</th><th scope="col">Shops</th><th scope="col">Average score</th></tr></thead>
           <tbody>{trend.map((t: any) => <tr key={t.month}><th scope="row">{t.label}</th><td>{t.shops}</td><td>{t.average}</td></tr>)}</tbody>
@@ -269,6 +280,8 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
             {repNames.map((r) => <option key={r} value={r}>{r} ({data.shops.filter((s: any) => (s.rep || 'No rep') === r).length})</option>)}
           </select>
         </label>
+        <Shops shops={shops.filter((x: any) => x.participating)} states={STATE} months={months} />
+        <details className="cv-more" style={{ marginTop: 16 }}><summary className="sl-link"><span className="cv-when-shut">Show as a table, with every shop that has a link</span><span className="cv-when-open">Hide the table</span></summary>
         <p className="sl-p sl-muted" style={{ marginTop: 8 }}>Press a column to sort. Scores and figures only for shops that have joined. &ldquo;Actions on last year&rdquo; is calls, website clicks and direction requests in the latest four weeks against the same four weeks last year. It shows what changed, not what caused it.{hasAds ? <> &ldquo;Change alongside the ads&rdquo; compares the four weeks after the ads started with the same four weeks last year, against shops with no ads.</> : null}</p>
         <div className="sl-table-wrap"><table className="sl-table">
           <thead><tr>{th('Shop', 'name')}{hasRegion && th('Region', 'region')}{th('Rep', 'rep')}{th('Status', 'state')}{th('Score at joining', 'start')}{th('Score now', 'now')}{th('Movement', 'move')}{th('Google rating', 'rating')}{th('Actions on last year', 'actions')}<th scope="col">Link first opened</th><th scope="col">Calls, 4 weeks</th><th scope="col">Directions, 4 weeks</th><th scope="col">Website clicks, 4 weeks</th><th scope="col">What we changed, 30 days</th><th scope="col">Posts, 30 days</th><th scope="col">Replies, 30 days</th>{hasAds && <><th scope="col">Ads from</th><th scope="col">Ad spend</th><th scope="col">Change alongside the ads</th></>}</tr></thead>
@@ -289,6 +302,7 @@ export default function ConsoleClient({ view: firstView }: { view: View }) {
             </tr>
           ))}</tbody>
         </table></div>
+        </details>
         {noLink.length > 0 && <details style={{ marginTop: 24 }}>
           <summary className="sl-link" style={{ cursor: 'pointer' }}>{noLink.length} {noLink.length === 1 ? 'shop has' : 'shops have'} {data.linksKnown ? 'no link yet' : 'not joined (their links could not be read just now)'}</summary>
           <div className="sl-table-wrap"><table className="sl-table">
