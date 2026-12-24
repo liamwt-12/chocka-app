@@ -140,7 +140,12 @@ export const NOT_PROBEABLE: Array<{ migration: string; label: string }> = [
   { migration: '20261120090000_operator_rows_start_off', label: 'An account made through an operator account starts with posts and replies off' },
 ];
 
-export interface ReadinessDb { from(table: string): any }
+/** A database change that adds a function: asked an empty question, which reads and changes nothing. */
+export const FUNCTION_PROBES: Array<{ migration: string; label: string; name: string; args: Record<string, unknown> }> = [
+  { migration: '20261224100000_metric_period_sums', label: 'Adding up the console\'s history', name: 'metric_period_sums', args: { p_periods: [] } },
+];
+
+export interface ReadinessDb { from(table: string): any; rpc?(name: string, args: any): any }
 
 export async function schemaChecks(db: ReadinessDb, env: Env = process.env): Promise<Check[]> {
   const out: Check[] = [];
@@ -152,6 +157,15 @@ export async function schemaChecks(db: ReadinessDb, env: Env = process.env): Pro
       out.push({ key: `${p.table}:${p.columns}`, label: p.label, ok: !error ? true : optional ? null : false, detail: !error ? 'In place.' : optional ? `Not in the database yet. Needed only before ${p.onlyWhenOn}=on: apply migration ${p.migration} first.` : `Not in the database. Apply migration ${p.migration}.` });
     } catch (e) {
       out.push({ key: `${p.table}:${p.columns}`, label: p.label, ok: false, detail: `Could not check (${String((e as any)?.message).slice(0, 80)}).` });
+    }
+  }
+  for (const f of FUNCTION_PROBES) {
+    try {
+      if (!db.rpc) throw new Error('no way to ask');
+      const { error } = await db.rpc(f.name, f.args);
+      out.push({ key: `function:${f.name}`, label: f.label, ok: !error, detail: !error ? 'In place.' : `Not in the database. Apply migration ${f.migration}.` });
+    } catch (e) {
+      out.push({ key: `function:${f.name}`, label: f.label, ok: false, detail: `Could not check (${String((e as any)?.message).slice(0, 80)}).` });
     }
   }
   for (const m of NOT_PROBEABLE) out.push({ key: `rule:${m.migration}`, label: m.label, ok: null, detail: `This cannot be checked from here (it is a database rule, not a column). Confirm migration ${m.migration} was applied.` });

@@ -12,14 +12,13 @@
  * percentages. And weeks from before a shop joined are said to be: they show where it
  * started, not what we did.
  */
-import { HISTORY_DAYS, REPORTING_LAG_DAYS, totalsFor, addDaysIso, isoDate, lastReportableDate, loadMetricRows, type MetricRow } from './metrics';
+import { REPORTING_LAG_DAYS, totalsFor, addDaysIso, isoDate, lastReportableDate, type MetricRow } from './metrics';
 import { leagueWindows, LEAGUE_WINDOW_DAYS } from './league';
 import { hasFigures } from './year-on-year';
 import { daysHeld } from './shop-figures';
-import { lastMonthsOf, monthFigures, monthLabel, monthRangeOf, shiftMonth } from './monthly-figures';
+import { lastMonthsOf, monthLabel, monthRangeOf, shiftMonth } from './monthly-figures';
 import { adBands, adPeriod, type AdBand, type AdPeriod } from './console-visual';
 import { onConsole } from './estate-list';
-import { limiter } from './limit';
 
 export interface Sums { views: number; calls: number; directions: number; websiteClicks: number }
 export interface FourWeeks {
@@ -81,30 +80,37 @@ export interface MonthByMonth {
   each: Record<string, ShopTrend>;
   today: string;
 }
-export interface TrendShop { retailerId: string; joinedOn: string; rows: MetricRow[]; adStart?: string | null; adEnd?: string | null }
+/** What was added up over one period, and how many of its days we hold in full. */
+export interface PeriodSum extends Sums { days: number }
+/** One shop's figures over any period asked for. */
+export type SumOver = (from: string, to: string) => PeriodSum;
+export interface TrendShop { retailerId: string; joinedOn: string; sum: SumOver; adStart?: string | null; adEnd?: string | null }
 
 /** The latest `n` months that are over and that Google has finished revising, oldest first. */
 export function wholeMonths(now: Date, n = CONSOLE_MONTHS): string[] {
   return lastMonthsOf(n + 2, now).filter((m) => monthRangeOf(m).to <= lastReportableDate(now)).slice(-n);
 }
 
+/** The rule for one period, over days already in hand. The database applies the same one (metric_period_sums), and is checked against this. */
+export const sumOver = (rows: MetricRow[]): SumOver => (from, to) => ({ days: daysHeld(rows, from, to), ...pick(totalsFor(rows, from, to)) });
+
 /** One shop's figures for each month held in full. */
-function heldMonths(rows: MetricRow[], now: Date): (month: string) => Sums | null {
-  const byMonth = new Map<string, MetricRow[]>();
-  for (const r of rows) { const m = r.date.slice(0, 7); const list = byMonth.get(m); if (list) list.push(r); else byMonth.set(m, [r]); }
+function heldMonths(sum: SumOver): (month: string) => Sums | null {
   const known = new Map<string, Sums | null>();
   return (month) => {
     if (!known.has(month)) {
-      const own = byMonth.get(month) || [], { from, to } = monthRangeOf(month);
-      known.set(month, daysHeld(own, from, to) === Number(to.slice(8)) ? pick(monthFigures(own, month, now)) : null);
+      const { from, to } = monthRangeOf(month), s = sum(from, to);
+      known.set(month, s.days === Number(to.slice(8)) ? pick(s) : null);
     }
     return known.get(month)!;
   };
 }
-/** The four weeks up to the day before a shop joined, or up to the last day Google has finished with if that is sooner. Null unless every day is held. */
-export function weeksBefore(rows: MetricRow[], joinedOn: string, now: Date): BeforeWeeks | null {
-  const to = [addDaysIso(joinedOn, -1), lastReportableDate(now)].sort()[0], from = addDaysIso(to, -27);
-  return daysHeld(rows, from, to) === 28 ? { from, to, ...pick(totalsFor(rows, from, to)) } : null;
+/** The four weeks up to the day before a shop joined, or up to the last day Google has finished with if that is sooner. */
+const beforeWindow = (joinedOn: string, now: Date) => { const to = [addDaysIso(joinedOn, -1), lastReportableDate(now)].sort()[0]; return { from: addDaysIso(to, -27), to }; };
+/** Those four weeks' figures. Null unless every day is held. */
+export function weeksBefore(sum: SumOver, joinedOn: string, now: Date): BeforeWeeks | null {
+  const { from, to } = beforeWindow(joinedOn, now), s = sum(from, to);
+  return s.days === 28 ? { from, to, ...pick(s) } : null;
 }
 /** Noughts from before a listing existed are not "last year" (lib/year-on-year.ts). */
 const real = (s: Sums | null) => (s && s.views + s.calls + s.directions + s.websiteClicks > 0 ? s : null);
@@ -116,7 +122,7 @@ const real = (s: Sums | null) => (s && s.views + s.calls + s.directions + s.webs
  */
 export function monthByMonth(shops: TrendShop[], now: Date): MonthByMonth {
   const longest = wholeMonths(now, MOST_MONTHS), today = isoDate(now);
-  const all = shops.map((s) => ({ ...s, held: heldMonths(s.rows, now), ad: adPeriod(s.adStart, s.adEnd, today) }));
+  const all = shops.map((s) => ({ ...s, held: heldMonths(s.sum), ad: adPeriod(s.adStart, s.adEnd, today) }));
   const whole = all.filter((s) => longest.slice(-CONSOLE_MONTHS).every((m) => s.held(m)));
   let n = CONSOLE_MONTHS;
   while (n < MOST_MONTHS && whole.every((s) => s.held(longest[MOST_MONTHS - n - 1]))) n++;
@@ -129,12 +135,18 @@ export function monthByMonth(shops: TrendShop[], now: Date): MonthByMonth {
     firstJoined: whole.map((s) => s.joinedOn).sort()[0] ?? null, joins: whole.map((s) => s.joinedOn).sort(),
     months: whole.length ? longest.slice(-n).map((m) => line(whole, m)).reverse() : [],
     ads: adBands(whole.flatMap((s) => (s.ad ? [s.ad] : []))),
-    each: Object.fromEntries(all.map((s) => [s.retailerId, { joinedOn: s.joinedOn, before: weeksBefore(s.rows, s.joinedOn, now), ad: s.ad, months: longest.filter((m) => s.held(m)).map((m) => line([s], m)) }])),
+    each: Object.fromEntries(all.map((s) => [s.retailerId, { joinedOn: s.joinedOn, before: weeksBefore(s.sum, s.joinedOn, now), ad: s.ad, months: longest.filter((m) => s.held(m)).map((m) => line([s], m)) }])),
   };
 }
 
-/** Read apart from the rest of the console, so the page never waits for the history. */
-export async function loadMonthByMonth(db: { from(table: string): any }, tenantId: string, now: Date = new Date(), atOnce = 50): Promise<MonthByMonth> {
+/** Shops asked about in one question. */
+const SHOPS_AT_ONCE = 25;
+/**
+ * Read apart from the rest of the console, so the page never waits for the history.
+ * The database adds up the days and sends back only the sums: three trips, one after
+ * another, however many shops. Nothing is kept between visits, so it is never out of date.
+ */
+export async function loadMonthByMonth(db: { from(table: string): any; rpc(name: string, args: any): any }, tenantId: string, now: Date = new Date()): Promise<MonthByMonth> {
   const { data: retailers, error } = await db.from('retailers').select('id, user_id, list_status, exclude_from_count, ad_start_date, ad_end_date').eq('tenant_id', tenantId).order('id');
   if (error) throw new Error(`could not read the shops: ${error.message}`);
   const byUser = new Map<string, any>((retailers || []).filter((r: any) => onConsole(r) && r.user_id).map((r: any) => [r.user_id, r]));
@@ -142,19 +154,22 @@ export async function loadMonthByMonth(db: { from(table: string): any }, tenantI
   const { data: users, error: usersError } = await db.from('users').select('id, profiles ( id, created_at, google_location_name )').in('id', Array.from(byUser.keys()));
   if (usersError) throw new Error(`could not read the accounts: ${usersError.message}`);
   const joined = (users || []).map((u: any) => ({ r: byUser.get(u.id), p: u.profiles?.[0] })).filter((x: any) => x.r && x.p?.google_location_name);
-  // The months shown and the year before each. Three months at a time, so each read is one page.
-  const months = wholeMonths(now, MOST_MONTHS + 12);
-  const spans = Array.from({ length: months.length / 3 }, (_, i) => ({ from: monthRangeOf(months[i * 3]).from, to: monthRangeOf(months[i * 3 + 2]).to }));
-  const limit = limiter(atOnce);
-  const shops: TrendShop[] = await Promise.all(joined.map(async ({ r, p }: any) => {
-    const joinedOn = isoDate(new Date(p.created_at));
-    // Nothing is stored from before Google's own history began, so it is not asked for.
-    const earliest = addDaysIso(joinedOn, -(HISTORY_DAYS + 7));
-    // A shop that has only just joined: the days before it did are later than the last whole month.
-    const lastMonth = spans[spans.length - 1].to, soon = joinedOn > addDaysIso(lastMonth, 1) ? [{ from: addDaysIso(lastMonth, 1), to: lastReportableDate(now) }] : [];
-    return { retailerId: r.id, joinedOn, adStart: r.ad_start_date ?? null, adEnd: r.ad_end_date ?? null,
-      rows: (await Promise.all([...spans.filter((x) => x.to >= earliest), ...soon.filter((x) => x.to >= x.from)].map((x) => limit(() => loadMetricRows(db, p.id, x.from, x.to))))).flat() };
-  }));
+  // The months shown and the year before each, and the four weeks before each shop joined.
+  const months = wholeMonths(now, MOST_MONTHS + 12).map(monthRangeOf);
+  const shops: TrendShop[] = [];
+  const read = async (some: any[]) => {
+    const asked = some.flatMap(({ r, p }) => {
+      const joinedOn = isoDate(new Date(p.created_at)), sums = new Map<string, PeriodSum>();
+      // A period nobody asked for is a mistake in this file, never a nought.
+      shops.push({ retailerId: r.id, joinedOn, adStart: r.ad_start_date ?? null, adEnd: r.ad_end_date ?? null, sum: (from, to) => { const s = sums.get(from + to); if (!s) throw new Error(`the history was not read for ${from} to ${to}`); return s; } });
+      return [...months, beforeWindow(joinedOn, now)].map((x) => ({ sums, id: p.id as string, ...x }));
+    });
+    const { data, error: failed } = await db.rpc('metric_period_sums', { p_periods: asked.map((x) => [x.id, x.from, x.to]) });
+    if (failed) throw new Error(`could not add up the history: ${failed.message}`);
+    if (!Array.isArray(data) || data.length !== asked.length) throw new Error('could not add up the history: the answer was incomplete');
+    asked.forEach((x, i) => { const [days, views, calls, directions, websiteClicks] = data[i].map(Number); x.sums.set(x.from + x.to, { days, views, calls, directions, websiteClicks }); });
+  };
+  await Promise.all(Array.from({ length: Math.ceil(joined.length / SHOPS_AT_ONCE) }, (_, i) => read(joined.slice(i * SHOPS_AT_ONCE, (i + 1) * SHOPS_AT_ONCE))));
   return monthByMonth(shops, now);
 }
 

@@ -25,7 +25,7 @@ function chain(table: string) {
   });
   return q;
 }
-vi.mock('@/lib/supabase', () => ({ supabaseAdmin: { from: (t: string) => chain(t) } }));
+vi.mock('@/lib/supabase', () => ({ supabaseAdmin: { from: (t: string) => chain(t), rpc: (name: string, args: any) => { calls.push({ table: name, op: 'rpc', args: [args] }); return Promise.resolve((handlers[name] ?? (() => ({ data: args.p_periods.map(() => [0, 0, 0, 0, 0]), error: null })))('rpc', [args])); } } }));
 
 import { POST as loginPOST } from '@/app/api/console/login/route';
 import { GET as verifyGET, POST as verifyPOST } from '@/app/api/console/verify/route';
@@ -227,7 +227,7 @@ describe('flag ON', () => {
     handlers.funder_users = () => ({ data: { id: FUNDER, tenant_id: 'another', active: true }, error: null }); calls.length = 0;
     await monthsGET(req('/api/console/months', cookie));
     expect(calls.find((c) => c.table === 'retailers')!.args.join('|')).toContain('tenant_id|another|');
-    handlers.daily_metrics = () => ({ data: null, error: { message: 'timeout' } });
+    handlers.metric_period_sums = () => ({ data: null, error: { message: 'timeout' } });
     expect((await monthsGET(req('/api/console/months', cookie))).status).toBe(500);
   });
 

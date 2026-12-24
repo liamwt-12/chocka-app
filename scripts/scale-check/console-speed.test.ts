@@ -9,7 +9,7 @@ import { sim, dbProxy, SIM_START, DAY } from './harness';
 import { LATENCY } from './sim';
 import { seedConsole } from './console-seed';
 import { loadConsoleData, CONSOLE_READS_AT_ONCE } from '@/lib/console-data';
-import { loadMonthByMonth } from '@/lib/console-figures';
+import { loadMonthByMonth, sumOver } from '@/lib/console-figures';
 import { leagueWindows } from '@/lib/league';
 import { totalsFor, previousMonth, addDaysIso } from '@/lib/metrics';
 
@@ -38,13 +38,19 @@ describe('the console loads quickly', () => {
     expect(reads).toBeLessThanOrEqual(98 * 4 + 20);
   }, 60_000);
 
-  it('up to eighteen months and the year before for all 98: read apart from the page, at most eleven one-page reads a shop, at most the limit at once', async () => {
+  it('up to eighteen months and the year before for all 98: three trips, four questions about the history, and no day fetched', async () => {
     await seedConsole(98);
-    sim.count.calls.db = 0; const t0 = sim.clock.now;
-    const m = await loadMonthByMonth(dbProxy as any, 'tenant-stellar', now, CONSOLE_READS_AT_ONCE);
-    expect(m.connected).toBe(98);
-    expect(sim.count.calls.db).toBeLessThanOrEqual(98 * 11 + 2);
-    expect(Math.round((sim.clock.now - t0) / LATENCY.db)).toBeLessThanOrEqual(2 + Math.ceil((98 * 11) / CONSOLE_READS_AT_ONCE));
+    sim.count.calls.db = 0; sim.count.dbByTable = {}; const t0 = sim.clock.now; let carried = 0;
+    const db = { from: dbProxy.from, rpc: async (_: string, { p_periods }: any) => {
+      sim.count.calls.db++; await sim.clock.wait(LATENCY.db);
+      const by = new Map<string, any>(), data = p_periods.map(([id, from, to]: string[]) => { if (!by.has(id)) by.set(id, sumOver(sim.tables.daily_metrics.filter((r) => r.profile_id === id))); const s = by.get(id)(from, to); return [s.days, s.views, s.calls, s.directions, s.websiteClicks]; });
+      carried += JSON.stringify(data).length; return { data, error: null };
+    } };
+    const m = await loadMonthByMonth(db as any, 'tenant-stellar', now);
+    expect(m.connected).toBe(98); expect(Object.keys(m.each)).toHaveLength(98);
+    expect(sim.count.calls.db).toBe(2 + 4); expect(sim.count.dbByTable.daily_metrics).toBeUndefined();
+    expect(Math.round((sim.clock.now - t0) / LATENCY.db)).toBe(3);
+    expect(carried).toBeLessThan(150_000);
   }, 60_000);
 
   it('never asks more than the limit at once', async () => {

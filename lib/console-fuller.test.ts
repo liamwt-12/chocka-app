@@ -3,7 +3,7 @@ import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { rolloutStrip, notJoinedCalls, whatHappened, listingEvents, shopLabels, type RolloutEvent } from './console-rollout';
-import { fourWeeks, monthByMonth, wholeMonths, firstRankable, loadMonthByMonth } from './console-figures';
+import { fourWeeks, sumOver, monthByMonth, wholeMonths, firstRankable, loadMonthByMonth } from './console-figures';
 import { loadConsoleData } from './console-data';
 import { DAILY_METRICS, addDaysIso, type MetricRow } from './metrics';
 import { buildNetworkSummary } from './network-summary';
@@ -25,7 +25,10 @@ const ALL = rowsFor('2025-06-29', '2026-12-21', 1);
 // ── the whole console over a small made-up database that applies its filters ──
 function db(tables: Record<string, any[]>, fail: string[] = []) {
   const asked: string[] = [];
-  return { asked, from(t: string) {
+  // The database's own adding up (metric_period_sums), by the same rule.
+  const rpc = async (_: string, { p_periods }: any) => fail.includes('daily_metrics') ? { data: null, error: { message: 'down' } }
+    : { data: p_periods.map(([id, from, to]: string[]) => { const s = sumOver((tables.daily_metrics || []).filter((r) => r.profile_id === id))(from, to); return [s.days, s.views, s.calls, s.directions, s.websiteClicks]; }), error: null };
+  return { asked, rpc, from(t: string) {
     const tests: Array<(r: any) => boolean> = []; let range: [number, number] | null = null; let cols = '';
     const get = (r: any, c: string) => c.split('.').reduce((x: any, k) => x?.[k], r);
     const q: any = {
@@ -419,7 +422,7 @@ describe('twelve months, month by month', () => {
     expect(t).toContain('because there are more shops, not because of growth');
   });
   it('a shop with one day missing in any month is left out of every row', () => {
-    const m = monthByMonth([{ retailerId: 'a', joinedOn: '2026-05-05', rows: ALL }, { retailerId: 'b', joinedOn: '2026-12-22', rows: ALL.filter((r) => r.date !== '2026-03-31') }], NOW);
+    const m = monthByMonth([{ retailerId: 'a', joinedOn: '2026-05-05', sum: sumOver(ALL) }, { retailerId: 'b', joinedOn: '2026-12-22', sum: sumOver(ALL.filter((r) => r.date !== '2026-03-31')) }], NOW);
     expect([m.shops, m.connected, m.firstJoined]).toEqual([1, 2, '2026-05-05']);
     expect(m.months.every((x) => x.calls <= 31)).toBe(true);
     const t = text(renderToStaticMarkup(h(Overview, { data: { rollout: [], needsCall: [], shops: [], linksKnown: true, week: { days: [], counts: {}, last: null, partial: false }, starting: null } as any, months: m })));

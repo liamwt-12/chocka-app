@@ -3,7 +3,7 @@ import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { monthOpen, whyNone, wayOf, stageOf, adPeriod, adBands, axisMonths, placeOf, bandPlace, scaleFor, smallNumbers } from './console-visual';
-import { monthByMonth, loadMonthByMonth, type TrendShop } from './console-figures';
+import { monthByMonth, loadMonthByMonth, sumOver, type TrendShop } from './console-figures';
 import { DAILY_METRICS, addDaysIso, type MetricRow } from './metrics';
 import { STELLAR_PRIVACY, STELLAR_TERMS } from './stellar-legal';
 import { Arrow, ChangeBar, ScoreBar, ScoreRing, Spark, TrendChart } from '../app/console/charts';
@@ -22,7 +22,7 @@ const NOW = new Date('2026-12-23T10:00:00Z');
 const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const rowsFor = (from: string, to: string, value: number): MetricRow[] => { const out: MetricRow[] = []; for (let d = from; d <= to; d = addDaysIso(d, 1)) for (const metric of DAILY_METRICS) out.push({ date: d, metric, value }); return out; };
 const ALL = rowsFor('2025-06-29', '2026-12-21', 1);
-const S = (retailerId: string, o: Partial<TrendShop> = {}): TrendShop => ({ retailerId, joinedOn: '2026-12-22', rows: ALL, ...o });
+const S = (retailerId: string, { rows = ALL, ...o }: Partial<TrendShop> & { rows?: MetricRow[] } = {}): TrendShop => ({ retailerId, joinedOn: '2026-12-22', sum: sumOver(rows), ...o });
 const draw = (el: any) => renderToStaticMarkup(el).replace(/&#x27;/g, "'");
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const chart = (m: ReturnType<typeof monthByMonth>, o: any = {}) => draw(h(TrendChart, { months: [...m.months].reverse(), figure: 'calls', name: 'Calls', today: m.today, joins: m.joins, across: 'across the 2 connected shops', bands: m.ads.map((b) => ({ ...b, label: adLabel(b.shops, m.shops) })), ...o }));
@@ -65,16 +65,32 @@ describe('the months', () => {
     const e = monthByMonth([S('a'), S('b', { rows: ALL.filter((r) => r.date !== '2026-03-31') })], NOW).each;
     expect(e.a.months).toHaveLength(17); expect(e.b.months.map((m) => m.month)).not.toContain('2026-03'); expect(e.b.months).toHaveLength(16);
   });
-  it('asks for the ad dates, and for nothing from before Google\'s history', async () => {
-    const asked: any[] = [];
-    const db = { from: (t: string) => { const q: any = { sel: '', f: {} }; for (const k of ['select', 'eq', 'in', 'order', 'gte', 'lte', 'range']) q[k] = (...a: any[]) => { q.f[k + (k === 'select' ? '' : a[0])] = a; return q; };
-      q.then = (ok: any) => { asked.push([t, q.f]); return ok({ error: null, data: t === 'retailers' ? [{ id: 'r', user_id: 'u', ad_start_date: '2026-10-01', ad_end_date: '2026-11-15' }] : t === 'users' ? [{ id: 'u', profiles: [{ id: 'p', created_at: '2026-12-22T09:00:00Z', google_location_name: 'l' }] }] : ALL.filter((r) => r.date >= q.f.gtedate[1] && r.date <= q.f.ltedate[1]) }); }; return q; } };
-    const m = await loadMonthByMonth(db as any, 't', NOW);
+  // A stand-in database for one shop that joined on 22 December, holding every day in ALL.
+  const one = (answer?: (asked: string[][]) => any) => {
+    const asked: any[] = [], selects: string[] = [];
+    const db: any = { asked, selects,
+      from: (t: string) => { const q: any = {}; for (const k of ['eq', 'in', 'order']) q[k] = () => q; q.select = (c: string) => { selects.push(`${t}: ${c}`); return q; };
+        q.then = (ok: any) => ok({ error: null, data: t === 'retailers' ? [{ id: 'r', user_id: 'u', ad_start_date: '2026-10-01', ad_end_date: '2026-11-15' }] : [{ id: 'u', profiles: [{ id: 'p', created_at: '2026-12-22T09:00:00Z', google_location_name: 'l' }] }] }); return q; },
+      rpc: async (name: string, a: any) => { asked.push([name, a.p_periods]); return answer ? answer(a.p_periods) : { error: null, data: a.p_periods.map(([, from, to]: string[]) => { const s = sumOver(ALL)(from, to); return [s.days, s.views, s.calls, s.directions, s.websiteClicks]; }) }; } };
+    return db;
+  };
+  it('asks the database for sums only, in one question: thirty months and the four weeks before joining, never the days themselves', async () => {
+    const db = one(), m = await loadMonthByMonth(db, 't', NOW);
     expect(m.ads).toEqual([{ from: '2026-10-01', to: '2026-11-15', shops: 1 }]); expect(m.each.r.ad).toEqual({ from: '2026-10-01', to: '2026-11-15', running: false });
-    expect(asked[0][1].select[0]).toContain('ad_start_date, ad_end_date');
-    const from = asked.filter(([t]) => t === 'daily_metrics').map(([, f]) => f.gtedate[1]).sort(); expect(from).toHaveLength(7); expect(from[0]).toBe('2025-06-01');
-    // It joined after the last whole month, so the days just before it joined are read too.
-    expect(from[6]).toBe('2026-12-01'); expect(m.each.r.before).toMatchObject({ from: '2026-11-21', to: '2026-12-18' });
+    expect(db.selects[0]).toContain('ad_start_date, ad_end_date'); expect(db.selects.join()).not.toContain('daily_metrics');
+    expect(db.asked).toHaveLength(1); const [name, periods] = db.asked[0]; expect(name).toBe('metric_period_sums'); expect(periods).toHaveLength(31);
+    expect(periods[0]).toEqual(['p', '2024-06-01', '2024-06-30']); expect(periods[29]).toEqual(['p', '2026-11-01', '2026-11-30']); expect(periods[30]).toEqual(['p', '2026-11-21', '2026-12-18']);
+    expect(m.each.r.before).toMatchObject({ from: '2026-11-21', to: '2026-12-18', calls: 28 });
+    expect(m).toEqual(monthByMonth([S('r', { adStart: '2026-10-01', adEnd: '2026-11-15' })], NOW));
+  });
+  it('each figure lands under its own name', async () => {
+    const m = await loadMonthByMonth(one((a) => ({ error: null, data: a.map(([, from, to]) => [sumOver(ALL)(from, to).days, 400, 30, 20, 10]) })), 't', NOW), as = { views: 400, calls: 30, directions: 20, websiteClicks: 10 };
+    expect(m.months[0]).toMatchObject({ ...as, lastYear: as }); expect(m.each.r.before).toMatchObject(as);
+  });
+  it('an error, or an answer with anything missing, is a failure and never a short total', async () => {
+    await expect(loadMonthByMonth(one(() => ({ data: null, error: { message: 'timeout' } })), 't', NOW)).rejects.toThrow(/timeout/);
+    await expect(loadMonthByMonth(one((a) => ({ error: null, data: a.slice(1).map(() => [30, 1, 1, 1, 1]) })), 't', NOW)).rejects.toThrow(/incomplete/);
+    await expect(loadMonthByMonth(one(() => ({ error: null, data: null })), 't', NOW)).rejects.toThrow(/incomplete/);
   });
 });
 
@@ -197,9 +213,9 @@ describe('what a score could reach', () => {
 
 describe('before and after', () => {
   it('before is the four weeks up to the day before joining, held in full, and only days Google has finished', () => {
-    expect(weeksBefore(ALL, '2026-06-10', NOW)).toMatchObject({ from: '2026-05-13', to: '2026-06-09', calls: 28 });
-    expect(weeksBefore(ALL, '2026-12-22', NOW)).toMatchObject({ from: '2026-11-21', to: '2026-12-18' });
-    expect(weeksBefore(ALL.filter((r) => r.date !== '2026-05-20'), '2026-06-10', NOW)).toBeNull();
+    expect(weeksBefore(sumOver(ALL), '2026-06-10', NOW)).toMatchObject({ from: '2026-05-13', to: '2026-06-09', calls: 28 });
+    expect(weeksBefore(sumOver(ALL), '2026-12-22', NOW)).toMatchObject({ from: '2026-11-21', to: '2026-12-18' });
+    expect(weeksBefore(sumOver(ALL.filter((r) => r.date !== '2026-05-20')), '2026-06-10', NOW)).toBeNull();
   });
   const opened = (o: any, joinedOn = '2026-06-10') => { const s: any = { retailerId: 'r0', name: 'Shop', town: null, pilotState: 'live', statusNote: null, rep: null, participating: true, joinedOn, scoreAtActivation: 55, latestScore: 64, reach: null, weeks: null, weeksReadyOn: null, improvement: null, ...o };
     return words(draw(h(Panel, { shop: s, trend: monthByMonth([S('r0', { joinedOn })], NOW).each.r0, today: '2026-12-23', months: monthByMonth([], NOW) }))); };
