@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
-import { settingChecks, schemaChecks, dataChecks, summary, SCHEMA_PROBES, NOT_PROBEABLE } from './readiness';
+import { settingChecks, schemaChecks, dataChecks, summary, SCHEMA_PROBES, FUNCTION_PROBES, NOT_PROBEABLE } from './readiness';
 
 const FULL = { BILLING_TERM_START: '2030-01-01', BILLING_TERM_END: '2030-12-31', SESSION_SECRET: 's'.repeat(32), SECRET_ENCRYPTION_KEY: 'k', CANCEL_HASH_SECRET: 'c', CRON_SECRET: 'x', GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'sec', ANTHROPIC_API_KEY: 'a', STELLAR_APP_URL: 'https://app.example', ADMIN_PASSWORD: 'p'.repeat(24), RESEND_API_KEY: 'r', SESSION_ACCEPT_LEGACY_COOKIE: 'false', CRON_ACCEPT_QUERY_SECRET: 'false' };
 
@@ -77,16 +77,22 @@ describe('review requests', () => {
 
 describe('database', () => {
   it('a missing column names the migration to apply', async () => {
-    const db = { from: (t: string) => ({ select: (cols: string) => ({ limit: async () => ({ error: t === 'live_months' || cols.includes('welcome_email_sent_at') ? { message: 'column does not exist' } : null }) }) }) };
+    const db = { rpc: async () => ({ error: null }), from: (t: string) => ({ select: (cols: string) => ({ limit: async () => ({ error: t === 'live_months' || cols.includes('welcome_email_sent_at') ? { message: 'column does not exist' } : null }) }) }) };
     const checks = await schemaChecks(db);
     const bad = checks.filter((c) => c.ok === false);
     expect(bad.map((c) => c.detail)).toEqual(['Not in the database. Apply migration 20261117100000_welcome_email_marker.', 'Not in the database. Apply migration 20261117110000_ad_spend_and_live_months.']);
+  });
+  it('a missing function names the migration to apply, and asking about it asks nothing of the figures', async () => {
+    const asked: any[] = [], from = () => ({ select: () => ({ limit: async () => ({ error: null }) }) });
+    const look = async (error: any) => (await schemaChecks({ from, rpc: async (...a: any[]) => { asked.push(a); return { error }; } })).find((c) => c.key === 'function:metric_period_sums');
+    expect(await look(null)).toMatchObject({ ok: true }); expect(await look({ message: 'no function' })).toMatchObject({ ok: false, detail: 'Not in the database. Apply migration 20261224100000_metric_period_sums.' });
+    expect(asked[0]).toEqual(['metric_period_sums', { p_periods: [] }]);
   });
   it('every migration this work adds is probed, and every probe names a migration that exists', () => {
     const files = readdirSync(new URL('../supabase/migrations', import.meta.url)).map((f) => f.replace(/\.sql$/, ''));
     for (const p of SCHEMA_PROBES) expect(files).toContain(p.migration);
     // Each is either probed, or named as one that cannot be (a rule, not a column) and listed for a person to confirm.
-    for (const mine of files.filter((f) => f >= '20261117')) expect(SCHEMA_PROBES.some((p) => p.migration === mine) || NOT_PROBEABLE.some((p) => p.migration === mine), mine).toBe(true);
+    for (const mine of files.filter((f) => f >= '20261117')) expect(SCHEMA_PROBES.some((p) => p.migration === mine) || FUNCTION_PROBES.some((p) => p.migration === mine) || NOT_PROBEABLE.some((p) => p.migration === mine), mine).toBe(true);
     for (const p of NOT_PROBEABLE) expect(files).toContain(p.migration);
   });
   it('the columns probed are really in the migration named', () => {
